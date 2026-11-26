@@ -3,7 +3,7 @@
 //
 // Floor 2 is taller than the other floors (ARCADE_H) and laid out in zones, with walkways between the bands:
 //
-//   back wall:  CLASSIC ARCADE cabinets + leaderboard kiosk | SPORTS LOUNGE (big screen, couches) | BEAT BATTLE x2
+//   back wall:  CLASSIC ARCADE cabinets + leaderboard kiosk | SPORTSBOOK kiosk + SPORTS LOUNGE (big screen, couches) | BEAT BATTLE x2
 //   walkway
 //   middle:     elevator | NEON DRIFT GP racing rigs | BLACKJACK | ROULETTE (+ watch spot)
 //   walkway
@@ -21,6 +21,7 @@ export const ARCADE_H = FLOOR2_H;
 export type ArcadeGame =
   | "slots" | "mines" | "moon" | "penguin" | "board" | "fighter" | "racer" | "beat" // cabinets and the kiosk
   | "plinko" | "huff" | "huffBonus" | "lottery" // the casino wing: Plinko table, the two Huff & Xtra Puff slots, the lottery booth
+  | "sportsbook" // the sports lounge: the Pixel Sportsbook kiosk (four live fictional sports, Cafe Bean bets)
   | "blackjack" | "roulette" | "poker" | "pool"; // tables (you sit down to play)
 
 export type Machine = {
@@ -56,6 +57,8 @@ export const MACHINES: Machine[] = [
   cabinet("fighter", "fighter", "cab_fighter", 332, "play Pixel Fighter II", 0xd9304a, "FIGHTER II"),
   cabinet("deco-d", null, "cab_deco0", 396, "", 0x9b5de5),
   machine("kiosk", "board", "kiosk", 462, 96, 56, 68, "view the Leaderboards", 0xf28fad, "TOP SCORES"),
+  // SPORTS LOUNGE: the betting kiosk beside the big screen
+  machine("sportsbook", "sportsbook", "kiosk_sports", 524, 96, 48, 68, "open the Pixel Sportsbook", 0x7fe0a9, "SPORTSBOOK"),
   // BEAT BATTLE (back wall, right): two stations, each with a dance pad on the floor in front (the pad is the Press E spot)
   { ...cabinet("beat-a", "beat", "cab_beat", 858, "play Beat Battle (station 1)", 0xff5fa8, "P1"), spot: { x: X0 + 880, y: 196 } },
   { ...cabinet("beat-b", "beat", "cab_beat", 926, "play Beat Battle (station 2)", 0xff5fa8, "P2"), spot: { x: X0 + 948, y: 196 } },
@@ -104,6 +107,8 @@ export const LOUNGE_SOFAS = [
 ];
 export const LOUNGE_TABLES = [{ x: X0 + 618, y: 112 }, { x: X0 + 740, y: 112 }];
 export const LOUNGE_AREA = { x: X0 + 566, y: 100, w: 270, h: 228 };
+/** Stand here, between the snack tables and the couches, to change the channel on the big screen. */
+export const SCREEN_SPOT = { x: BIG_SCREEN.x + BIG_SCREEN.w / 2, y: 160 };
 export function loungeSeats(): Seat[] {
   return LOUNGE_SOFAS.flatMap((s) => [24, 72].map((dx, n) => ({
     id: `f2-${s.id}-${n + 1}`, kind: "sofa" as const, x: s.x + dx, y: s.y + 4, depth: s.y + 43, flipX: false, exit: { x: s.x + dx, y: s.y - 28 },
@@ -116,7 +121,7 @@ export const DANCE_PADS = MACHINES.filter((m) => m.game === "beat").map((m) => (
 
 // ---- decoration ----------------------------------------------------------------------------------
 
-export const ARCADE_PLANTS: [number, number][] = [[X0 + 62, ARCADE_H - 40], [X0 + 962, ARCADE_H - 40], [X0 + 962, 360], [X0 + 548, 160], [X0 + 620, 700], [X0 + 962, 700]];
+export const ARCADE_PLANTS: [number, number][] = [[X0 + 62, ARCADE_H - 40], [X0 + 962, ARCADE_H - 40], [X0 + 962, 360], [X0 + 556, 250], [X0 + 620, 700], [X0 + 962, 700]];
 
 /** Zone signs hung over each area (text, world x of the centre, world y of the baseline, colour). */
 export const ZONE_SIGNS: { text: string; x: number; y: number; color: string }[] = [

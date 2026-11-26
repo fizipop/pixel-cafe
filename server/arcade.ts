@@ -14,6 +14,7 @@ import { PoolEngine } from "./pool.ts";
 import { LOWER_IS_BETTER, type BoardId, type Repository } from "./repository.ts";
 import { RouletteEngine } from "./roulette.ts";
 import { SoloGames } from "./solo.ts";
+import { Sportsbook, type SportsbookOpts } from "./sportsbook.ts";
 import { Wallets } from "./wallet.ts";
 
 export type ArcadeHost = {
@@ -23,6 +24,10 @@ export type ArcadeHost = {
   socketsOf: (clientId: string) => string[];
   who: (sockId: string) => Who | undefined;
   floorOf: (sockId: string) => Floor | undefined;
+  /** Every socket on a floor (the sports lounge's big screen is shown to all of Floor 2). */
+  floorSockets?: (floor: Floor) => string[];
+  /** Sportsbook pacing (tests run short matches). */
+  sports?: SportsbookOpts;
 };
 
 const BOARD_ROWS = 10;
@@ -37,6 +42,7 @@ export class Arcade {
   readonly pool: PoolEngine;
   readonly fighter: FighterEngine;
   readonly hourly: HourlyLottery;
+  readonly sportsbook: Sportsbook;
 
   private repo: Repository;
   private host: ArcadeHost;
@@ -53,6 +59,11 @@ export class Arcade {
     this.blackjack = new BlackjackEngine(ctx, () => this.pushBlackjack());
     this.poker = new PokerEngine(ctx, () => this.pushPoker());
     this.pool = new PoolEngine(ctx, () => this.pushPool());
+    this.sportsbook = new Sportsbook(ctx, repo, {
+      view: (sockId, view) => this.host.emitTo(sockId, "sb:state", view),
+      screen: (screen) => { for (const s of this.host.floorSockets?.(2) ?? []) this.host.emitTo(s, "sb:screen", screen); },
+      settled: (clientId, ticket) => { for (const s of this.host.socketsOf(clientId)) this.host.emitTo(s, "sb:settled", ticket); },
+    }, host.sports);
     this.fighter = new FighterEngine(ctx, {
       push: (sockId, view) => this.host.emitTo(sockId, "fg:state", view),
       onStreak: (who, streak) => { this.solo.record("fighter", who, streak); },
@@ -119,6 +130,7 @@ export class Arcade {
     this.crash.leave(sockId);
     this.roulette.leave(sockId);
     this.fighter.leave(sockId);
+    this.sportsbook.leave(sockId);
   }
 
   // ------------------------------------------------------------ requests
@@ -171,6 +183,10 @@ export class Arcade {
       case "beat:start": return this.solo.runStart("beat", w, x.diff);
       case "beat:finish": return this.solo.beatFinish(w, x.token, x.seq);
       case "arcade:board": return { ok: true, view: this.board(w.clientId) };
+      case "sb:join": return this.sportsbook.join(w, x.sport);
+      case "sb:leave": this.sportsbook.leave(sockId); return { ok: true };
+      case "sb:bet": return this.sportsbook.bet(w, x);
+      case "sb:channel": return this.sportsbook.setChannel(w, x.sport);
       default: return fail("Unknown request.");
     }
   }
@@ -182,6 +198,7 @@ export class Arcade {
     this.blackjack.tick(now);
     this.poker.tick(now);
     this.pool.tick(now);
+    this.sportsbook.tick(now, (this.host.floorSockets?.(2).length ?? 0) > 0); // the live sports world + settlement
   }
 
   /** The fast clock (about 30 times a second): real-time fights. */

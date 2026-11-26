@@ -8,6 +8,8 @@
 //                         (server/data.json by default, gitignored)
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isPackedSprite, type PackedSprite } from "../src/shared/rooftop.ts";
+import { SPORTS, type Sport } from "../src/shared/sports.ts";
+import type { Leg, MarketKind } from "../src/shared/sportsbook.ts";
 
 export type RumourRecord = { id: string; text: string; createdAt: number; author: string };
 export type GuestRecord = { id: string; name: string; text: string; createdAt: number; author: string };
@@ -28,6 +30,11 @@ export type WishRecord = { id: string; text: string; ts: number; author: string 
 export type LotteryTicketRecord = { id: string; clientId: string; name: string; pick: number; drawAt: number; boughtAt: number };
 /** A finished hourly draw, with every ticket that was in it. */
 export type LotteryDrawRecord = { at: number; number: number; entries: { clientId: string; name: string; pick: number; won: boolean }[] };
+/** A Pixel Sportsbook ticket (a single or a parlay), staked in Cafe Beans with its odds locked at placement. */
+export type SbTicketRecord = {
+  id: string; clientId: string; name: string; stake: number; odds: number; legs: Leg[]; placedAt: number;
+  status: "open" | "won" | "lost" | "void"; payout: number; settledAt: number; results: ("won" | "lost" | "open" | "void")[];
+};
 export type PolaroidRecord = { id: string; ts: number; by: string; people: { name: string; sprite: PackedSprite }[] };
 
 export interface Repository {
@@ -67,6 +74,11 @@ export interface Repository {
   setLotteryTickets(t: LotteryTicketRecord[]): void;
   listLotteryDraws(): LotteryDrawRecord[];
   addLotteryDraw(d: LotteryDrawRecord, cap: number): void;
+  // the Pixel Sportsbook: open tickets, and settled ones (newest first)
+  listSbTickets(): SbTicketRecord[];
+  setSbTickets(t: SbTicketRecord[]): void;
+  listSbHistory(): SbTicketRecord[];
+  addSbHistory(t: SbTicketRecord[], cap: number): void;
   /** Write anything pending to durable storage (no-op for memory). */
   flush(): void;
 }
@@ -89,11 +101,13 @@ export type PersistedData = {
   polaroids: PolaroidRecord[];
   lotteryTickets: LotteryTicketRecord[];
   lotteryDraws: LotteryDrawRecord[];
+  sbTickets: SbTicketRecord[];
+  sbHistory: SbTicketRecord[];
 };
 
 export const emptyData = (): PersistedData => ({
   version: 1, rumours: [], rumourLikes: {}, guestbook: [], guestbookDays: {}, outfits: {}, votes: [],
-  wallets: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], lotteryTickets: [], lotteryDraws: [],
+  wallets: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], lotteryTickets: [], lotteryDraws: [], sbTickets: [], sbHistory: [],
 });
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -160,7 +174,31 @@ export function sanitizeData(raw: unknown): PersistedData {
     for (const e of list(d.entries)) if (isObj(e) && isStr(e.clientId) && isStr(e.name) && isPick(e.pick)) entries.push({ clientId: e.clientId, name: e.name, pick: e.pick, won: e.pick === d.number });
     out.lotteryDraws.push({ at: d.at, number: d.number, entries });
   }
+  for (const t of list(raw.sbTickets)) { const ok = sbTicket(t); if (ok) out.sbTickets.push(ok); }
+  for (const t of list(raw.sbHistory)) { const ok = sbTicket(t); if (ok && ok.status !== "open") out.sbHistory.push(ok); }
   return out;
+}
+
+const KINDS: MarketKind[] = ["ml", "spread", "total", "ou", "anytime"];
+const STATUSES = ["open", "won", "lost", "void"] as const;
+function sbLeg(l: unknown): Leg | null {
+  if (!isObj(l) || !isStr(l.matchId) || !SPORTS.includes(l.sport as Sport) || !isStr(l.market) || !KINDS.includes(l.kind as MarketKind) || !isStr(l.sel) || !isNum(l.odds) || l.odds < 1 || !isStr(l.label) || !isStr(l.match)) return null;
+  return {
+    matchId: l.matchId, sport: l.sport as Sport, market: l.market, kind: l.kind as MarketKind, sel: l.sel, odds: l.odds, label: l.label, match: l.match,
+    ...(isNum(l.line) ? { line: l.line } : {}), ...(isStr(l.player) ? { player: l.player } : {}), ...(isStr(l.stat) ? { stat: l.stat as Leg["stat"] } : {}),
+  };
+}
+/** A stored ticket, or null if anything about it is malformed (so a bad file can never pay out). */
+function sbTicket(t: unknown): SbTicketRecord | null {
+  if (!isObj(t) || !isStr(t.id) || !isStr(t.clientId) || !isStr(t.name) || !Number.isInteger(t.stake) || (t.stake as number) <= 0 || !isNum(t.odds) || !Array.isArray(t.legs)) return null;
+  const legs = t.legs.map(sbLeg);
+  if (!legs.length || legs.some((l) => !l) || !STATUSES.includes(t.status as SbTicketRecord["status"])) return null;
+  const results = list(t.results).filter((r): r is SbTicketRecord["results"][number] => STATUSES.includes(r as never));
+  return {
+    id: t.id, clientId: t.clientId, name: t.name, stake: t.stake as number, odds: t.odds, legs: legs as Leg[], placedAt: isNum(t.placedAt) ? t.placedAt : 0,
+    status: t.status as SbTicketRecord["status"], payout: Number.isInteger(t.payout) ? (t.payout as number) : 0, settledAt: isNum(t.settledAt) ? t.settledAt : 0,
+    results: results.length === legs.length ? results : legs.map(() => "open" as const),
+  };
 }
 
 export class MemoryRepository implements Repository {
@@ -265,6 +303,15 @@ export class MemoryRepository implements Repository {
   addLotteryDraw(d: LotteryDrawRecord, cap: number) {
     this.data.lotteryDraws.unshift(d);
     if (this.data.lotteryDraws.length > cap) this.data.lotteryDraws.length = cap;
+    this.changed();
+  }
+
+  listSbTickets() { return this.data.sbTickets; }
+  setSbTickets(t: SbTicketRecord[]) { this.data.sbTickets = t; this.changed(); }
+  listSbHistory() { return this.data.sbHistory; }
+  addSbHistory(t: SbTicketRecord[], cap: number) {
+    this.data.sbHistory.unshift(...t);
+    if (this.data.sbHistory.length > cap) this.data.sbHistory.length = cap;
     this.changed();
   }
 

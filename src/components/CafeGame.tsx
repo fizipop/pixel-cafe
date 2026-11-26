@@ -17,6 +17,9 @@ import RooftopHost from "./rooftop/RooftopHost";
 import FloorPicker from "./FloorPicker";
 import { Sfx, type SfxName } from "@/lib/sfx";
 import { Announcer, moodOf, type AnnounceLine } from "@/lib/announcer";
+import { sportsFeed } from "@/game/sportsFeed";
+import { SPORT_LABEL } from "@/shared/sports";
+import type { SbTicketView } from "@/shared/protocol";
 import { moodName } from "@/lib/moods";
 import { addBeans, loadProfile } from "@/lib/profile";
 import { PLAYER_ID } from "@/game/constants";
@@ -97,6 +100,21 @@ export default function CafeGame() {
   const closeModal = useCallback(() => setModal(null), []);
   const playSfx = useCallback((n: SfxName) => sfxRef.current?.play(n), []);
   const announce = useCallback((line: AnnounceLine) => announcerRef.current?.say(line), []);
+  const flash = useCallback((text: string, ms = 4000) => {
+    setToast(text);
+    window.setTimeout(() => setToast((t) => (t === text ? null : t)), ms);
+  }, []);
+  /** A sportsbook ticket settled (wherever you are in the cafe): a toast, and the arena PA for a win. */
+  const onTicketSettled = useCallback((t: SbTicketView) => {
+    const legs = t.legs.length;
+    if (t.status === "won") {
+      announcerRef.current?.say(legs > 1 ? "PARLAY WINNER!" : t.payout >= t.stake * 8 ? "BIG PAYOUT!" : "WINNER!");
+      flash(`🎟 ${legs > 1 ? `${legs}-leg parlay` : "Ticket"} won! +${t.payout} Cafe Beans`, 6000);
+    } else if (t.status === "lost") {
+      if (legs > 1 && t.legs.filter((l) => l.result === "lost").length === 1) announcerRef.current?.say("SO CLOSE!");
+      flash(`🎟 ${legs > 1 ? "Parlay" : "Ticket"} lost: ${t.legs.find((l) => l.result === "lost")?.label ?? ""}`, 5000);
+    } else if (t.status === "void") flash(`🎟 Ticket void: ${t.payout} Cafe Beans refunded`, 5000);
+  }, [flash]);
 
   // Which floor you are on, your server-side Cafe Beans and the daily top-up notice all come from the NetClient.
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
@@ -110,6 +128,15 @@ export default function CafeGame() {
     const t = setTimeout(() => setToast(null), 7000);
     return () => clearTimeout(t);
   }, [topup]);
+
+  // The sports lounge: the big screen's headline moments get an arena call, but only while you can see the screen
+  // (or have the Sportsbook open), so the rest of the arcade isn't shouted at every few seconds.
+  const floorRef = useRef<Floor>(1);
+  const arcadeRef = useRef<ArcadeGame | null>(null);
+  useEffect(() => { floorRef.current = floor; arcadeRef.current = arcade; }, [floor, arcade]);
+  useEffect(() => sportsFeed.onCall((line) => {
+    if (floorRef.current === 2 && (sportsFeed.visible || arcadeRef.current === "sportsbook")) announcerRef.current?.say(line);
+  }), []);
 
   // Floor 2 windows only make sense on Floor 2 (and while connected)
   useEffect(() => {
@@ -156,6 +183,10 @@ export default function CafeGame() {
       if (cancelled || !containerRef.current) { connection?.close(); return; }
       netRef.current = connection;
       setNet(connection);
+      if (connection) {
+        connection.on("sb:screen", (s) => sportsFeed.push(s)); // the lounge's big screen (shared channel)
+        connection.on("sb:settled", (t) => onTicketSettled(t));
+      }
       setConnecting(false);
       handle = createCafeGame(containerRef.current, {
         ...initialRef.current,
@@ -171,6 +202,12 @@ export default function CafeGame() {
           onOpenArcade: (game) => setArcade(game),
           onOpenFloors: () => setModal("floors"),
           onOpenRooftop: (game) => setRooftop(game),
+          onChannel: () => {
+            const next = sportsFeed.nextChannel();
+            const n = netRef.current;
+            if (n && !n.closed) void n.call("sb:channel", { sport: next }).then((r) => { if (!r.ok) flash(r.reason); });
+            else { sportsFeed.setLocalChannel(next); flash(`Now showing: ${SPORT_LABEL[next]}`); }
+          },
           onSfx: (n) => sfxRef.current?.play(n),
           onBeans: (n, made) => { setBeans(addBeans(n, made).beans); netRef.current?.earn(n); },
         },
@@ -185,7 +222,7 @@ export default function CafeGame() {
       netRef.current = null;
       setNet(null);
     };
-  }, [entered, world]);
+  }, [entered, world, flash, onTicketSettled]);
 
   // Pause the game keyboard while a modal is open so typing never walks the character.
   useEffect(() => {
@@ -229,7 +266,7 @@ export default function CafeGame() {
   }, [floor, entered, arcade]);
 
   // Stop the audio if the player leaves the page.
-  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.stop(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); }, []);
+  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.dispose(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); }, []);
 
   const selected = chars.find((c) => c.id === selectedId);
 
@@ -385,7 +422,7 @@ export default function CafeGame() {
           className={`px-btn secondary ${voiceOn ? "active" : ""}`}
           onClick={(e) => { setVoiceOn((v) => !v); e.currentTarget.blur(); }}
           aria-pressed={voiceOn}
-          title="Toggle the arcade announcer voice"
+          title="Toggle the arena announcer voice (sound effects stay on the SFX switch)"
         >
           {voiceOn ? "Voice on" : "Voice off"}
         </button>
@@ -395,7 +432,7 @@ export default function CafeGame() {
 
       <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 bg-espresso/80 px-4 py-1 text-latte">
         WASD move · E interact · G gift drink · 1-4 emotes
-        {floor === 2 && " · E at a machine to play, sit at a table to join"}
+        {floor === 2 && " · E at a machine to play, sit at a table to join · E at the big screen to change the channel"}
         {floor === 3 && " · sit at the campfire (E) to roast · E at the telescope, photo stand or wall"}
       </div>
 

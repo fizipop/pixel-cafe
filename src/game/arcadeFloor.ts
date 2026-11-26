@@ -5,7 +5,8 @@ import {
   TABLE_SOLIDS, ZONE_SIGNS, arcadeWalls, loungeSolids, plantBox, rigSeats, rigSolids, tableSeatList,
 } from "./arcadeLayout";
 import { FLOOR2_X, STAIRS } from "@/shared/floors";
-import { drawMatch, newMatch, stepMatch } from "./sportsSim";
+import { drawBroadcast, newAnim, stepAnim } from "./sportsBroadcast";
+import { sportsFeed } from "./sportsFeed";
 
 /** What the scene lends this builder: its own furniture helpers (so collisions and depth behave the same everywhere). */
 export type FloorBuilder = {
@@ -121,7 +122,11 @@ export function buildArcadeFloor(b: FloorBuilder) {
   scene.add.image(FLOOR2_X, 0, "vignette").setOrigin(0).setDisplaySize(WORLD_W, ARCADE_H).setDepth(100000);
 }
 
-/** The big screen shows an endless fictional football match, redrawn about 12 times a second, only while it is in view. */
+/**
+ * The big screen: a live broadcast of whichever of the four Pixel Sports World leagues is on (the channel is shared
+ * through the server; offline, a local league keeps it running). It animates about 12 times a second, and only paints
+ * while it is actually in view: off screen it costs nothing but a timer tick.
+ */
 function buildLounge(b: FloorBuilder) {
   const { scene } = b;
   const S = BIG_SCREEN;
@@ -130,20 +135,24 @@ function buildLounge(b: FloorBuilder) {
   scene.add.image(S.x, S.y, "sports_live").setOrigin(0).setDepth(WALL_H - 9);
   const glare = scene.add.image(S.x + S.w / 2, S.y + S.h / 2 + 30, "glow").setScale(2.2, 1).setTint(0x7fe0a9).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.12).setDepth(90001);
   void glare;
-  const match = newMatch(20261125);
-  let frame = 0, last = scene.time.now;
+  const anim = newAnim();
+  let idle = 0;
   const draw = () => {
-    const now = scene.time.now, dt = Math.min(0.25, (now - last) / 1000);
-    last = now;
     const view = scene.cameras.main.worldView;
-    stepMatch(match, dt); // the match keeps playing even off screen (cheap), but is only painted when visible
-    if (view.right < S.x || view.x > S.x + S.w || view.bottom < S.y || view.y > S.y + S.h + 200) return;
-    frame++;
-    drawMatch(tex.getContext(), match, S.w, S.h, frame);
+    const visible = !(view.right < S.x || view.x > S.x + S.w || view.bottom < S.y || view.y > S.y + S.h + 200);
+    sportsFeed.visible = visible;
+    if (!visible) { // out of view: just keep the feed (and its announcer calls) moving, about once a second
+      if (++idle % 12 === 0) sportsFeed.current();
+      return;
+    }
+    const screen = sportsFeed.current();
+    stepAnim(anim, screen);
+    drawBroadcast(tex.getContext(), screen, anim, S.w, S.h);
     tex.refresh();
   };
   draw();
-  scene.time.addEvent({ delay: 83, loop: true, callback: draw });
+  const timer = scene.time.addEvent({ delay: 83, loop: true, callback: draw });
+  scene.events.once("shutdown", () => { timer.remove(); sportsFeed.visible = false; });
   for (const s of LOUNGE_SOFAS) b.place("sofa_front", s.x, s.y);
   for (const t of LOUNGE_TABLES) b.place("lounge_table", t.x, t.y);
   for (const s of loungeSolids()) b.solid(s.x, s.y, s.w, s.h);

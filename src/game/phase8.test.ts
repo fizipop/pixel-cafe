@@ -471,8 +471,9 @@ test("floor 2 layout: the new cabinets and tables are collision-safe, reachable,
   const from = nav.nearestFree(STAIRS[2].arrive.x, STAIRS[2].arrive.y)!;
   const games = MACHINES.filter((m) => m.game).map((m) => m.game);
   // Neon Drift GP moved from a stand-up cabinet to two sit-down rigs (seats), Beat Battle is now two stations, and the
-  // casino row added Huff & Xtra Puff, its BONUS machine, Plinko and the lottery booth (four slot machines in all)
-  assert.deepEqual([...games].sort(), ["board", "beat", "beat", "fighter", "huff", "huffBonus", "lottery", "mines", "moon", "penguin", "plinko", "slots", "slots"].sort());
+  // casino row added Huff & Xtra Puff, its BONUS machine, Plinko and the lottery booth (four slot machines in all), and the
+  // sports lounge has its Sportsbook kiosk
+  assert.deepEqual([...games].sort(), ["board", "beat", "beat", "fighter", "huff", "huffBonus", "lottery", "mines", "moon", "penguin", "plinko", "slots", "slots", "sportsbook"].sort());
   assert.ok(!games.includes("ice" as never), "Cat Ice Jump is gone");
   const goals = [
     ...MACHINES.filter((m) => m.game).map((m) => ({ name: m.id, ...m.spot })),

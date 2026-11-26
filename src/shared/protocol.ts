@@ -10,6 +10,9 @@ import type { FightMatch } from "./fighter.ts";
 import type { HuffMachine, HuffResult, PlinkoGate } from "./casino.ts";
 import type { PoolGroup } from "./pool.ts";
 import type { PackedSprite, RoastGrade } from "./rooftop.ts";
+import type { Sport } from "./sports.ts";
+import type { SbMatchView, SbScreen } from "./sportsLeague.ts";
+export type { SbMatchView, SbScreen } from "./sportsLeague.ts";
 
 // ------------------------------------------------------------------ limits
 export const CHAT_MAX = 150; // characters
@@ -98,6 +101,25 @@ export type PlinkoResult = { seed: number; gate: PlinkoGate; path: (-1 | 1)[]; s
 export type HuffResultMsg = HuffResult & { machine: HuffMachine; bet: number; beans: number };
 export type LotteryResult = { ticket: number; pick: number; draw: number; won: boolean; win: number; beans: number };
 /** The hourly draw: when the next one runs (server clock), your tickets waiting for it, the last draw and your results. */
+/** A Pixel Sportsbook ticket as its owner sees it. */
+export type SbTicketView = {
+  id: string; stake: number; odds: number; potential: number; status: "open" | "won" | "lost" | "void"; payout: number; placedAt: number; settledAt: number;
+  legs: { label: string; match: string; sport: Sport; odds: number; result: "won" | "lost" | "open" | "void" }[];
+};
+/** The Sportsbook window: all four channels' scoreboards, the markets for the sport you're looking at, your tickets. */
+export type SbView = {
+  now: number;
+  channel: Sport; // what the lounge's big screen is showing
+  sport: Sport; // the sport whose markets are included
+  board: Record<Sport, { live: SbMatchView; next: SbMatchView }>;
+  form: Record<string, number[]>; // player id -> last 5 games of their key stat
+  standings: Record<string, { w: number; l: number; d: number }>;
+  tickets: SbTicketView[]; // open, newest first
+  history: SbTicketView[]; // settled, newest first
+  limits: { min: number; max: number; maxLegs: number; maxOdds: number; liveClose: number };
+};
+export type SbBetLeg = { m: string; k: string; s: string; o: number }; // match, market, selection, the odds you saw
+
 export type HourlyLotteryView = {
   now: number; nextDrawAt: number; maxTickets: number;
   mine: { id: string; pick: number; drawAt: number }[];
@@ -325,6 +347,11 @@ export interface ClientToServer {
   "beat:start": (p: { diff?: string }, ack: (r: Ack<RunStart>) => void) => void;
   "beat:finish": (p: { token: number; seq: string }, ack: (r: Ack<RunFinish & { rankLetter: string; score: number; maxCombo: number }>) => void) => void;
   "arcade:board": (ack: (r: Ack<{ view: BoardView }>) => void) => void;
+  // ---- Floor 2: the Pixel Sportsbook in the sports lounge
+  "sb:join": (p: { sport: Sport }, ack: (r: Ack<{ view: SbView }>) => void) => void; // open the window / switch sport tab
+  "sb:leave": (ack: (r: Ack) => void) => void;
+  "sb:bet": (p: { legs: SbBetLeg[]; stake: number; mode: "parlay" | "singles" }, ack: (r: Ack<{ tickets: SbTicketView[]; view: SbView }> | { ok: false; reason: string; view?: SbView }) => void) => void;
+  "sb:channel": (p: { sport: Sport }, ack: (r: Ack<{ channel: Sport }>) => void) => void; // change the big screen
   // ---- Floor 3 rooftop (every one answers with an Ack)
   "roast:start": (ack: (r: Ack<RoastStart>) => void) => void;
   "roast:pull": (ack: (r: Ack<RoastResult>) => void) => void;
@@ -346,6 +373,7 @@ export const ARCADE_EVENTS = [
   "penguin:state", "penguin:start", "penguin:step", "penguin:cashout", "pk:buyin", "pk:act", "pk:bot",
   "pl:start", "pl:accept", "pl:shot", "pl:resign", "fg:join", "fg:cancel", "fg:input",
   "racer:start", "racer:finish", "beat:start", "beat:finish", "arcade:board",
+  "sb:join", "sb:leave", "sb:bet", "sb:channel",
 ] as const;
 export type ArcadeEvent = (typeof ARCADE_EVENTS)[number];
 
@@ -375,6 +403,9 @@ export interface ServerToClient {
   "pk:state": (p: PokerView | null) => void; // only while you sit at the poker table
   "pl:state": (p: PoolView | null) => void; // only while you sit at the pool table
   "fg:state": (p: FighterView | null) => void; // only while you play Pixel Fighter II
+  "sb:state": (p: SbView) => void; // only while the Sportsbook window is open
+  "sb:screen": (p: SbScreen) => void; // the sports lounge's big screen (everyone on Floor 2)
+  "sb:settled": (p: SbTicketView) => void; // one of your tickets was just settled
   "stars:wishes": (p: { wishes: StarWishView[]; fresh: string | null }) => void; // only while you are at the telescope; `fresh` = id of a wish that just arrived
   "polaroid:new": (p: PolaroidView) => void; // a photo was just pinned (sent to everyone on Floor 3)
 }

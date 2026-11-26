@@ -22,7 +22,9 @@ import { buildArcadeFloor } from "./arcadeFloor";
 import { buildRooftopTextures } from "./rooftopArt";
 import { buildRooftopFloor } from "./rooftopFloor";
 import { PHOTO_STAND, POLAROID_WALL, TELESCOPE, isFireSeat, type RooftopGame } from "./rooftopLayout";
-import { ARCADE_H, MACHINES, ROULETTE_WATCH, TABLE_GAME, TABLE_NAME, arcadeSeatInfo, arcadeSolids, arcadeWalls, isRigSeat, type ArcadeGame, type Machine } from "./arcadeLayout";
+import { SPORT_LABEL } from "@/shared/sports";
+import { sportsFeed } from "./sportsFeed";
+import { ARCADE_H, MACHINES, ROULETTE_WATCH, SCREEN_SPOT, TABLE_GAME, TABLE_NAME, arcadeSeatInfo, arcadeSolids, arcadeWalls, isRigSeat, type ArcadeGame, type Machine } from "./arcadeLayout";
 import { FLOOR2_X, FLOOR3_X, STAIRS, WORLD_TOTAL_H, WORLD_TOTAL_W, floorBounds, type Floor } from "@/shared/floors";
 import { buildCasinoTextures } from "./casinoArt";
 import { ARCADE_CROWD, CAFE_REGULARS, CREW, ROOFTOP_CROWD, TALK_GROUPS } from "./crowd";
@@ -49,6 +51,8 @@ export type CafeCallbacks = {
   onOpenFloors: () => void;
   /** A Floor 3 window: roast a marshmallow, stargaze, take a Polaroid or look at the Polaroid Wall. */
   onOpenRooftop: (game: RooftopGame) => void;
+  /** E at the lounge's big screen: put the next sport on (shared through the server). */
+  onChannel: () => void;
   onSfx: (name: SfxName) => void;
   onBeans: (amount: number, drinkMade: boolean) => void;
 };
@@ -91,6 +95,7 @@ type Target =
   | { kind: "elevator" }
   | { kind: "machine"; machine: Machine }
   | { kind: "watch" }
+  | { kind: "screen" }
   | { kind: "stars" }
   | { kind: "photo" }
   | { kind: "wall" };
@@ -644,6 +649,8 @@ export class CafeScene extends Phaser.Scene {
       }
       const wd = Math.hypot(px - ROULETTE_WATCH.x, py - ROULETTE_WATCH.y);
       if (wd <= 40) offer(wd, { kind: "watch" });
+      const tv = Math.hypot(px - SCREEN_SPOT.x, py - SCREEN_SPOT.y);
+      if (tv <= 38) offer(tv + 2, { kind: "screen" });
     }
     if (this.floor === 3) {
       const near = (spot: { x: number; y: number }) => Math.hypot(px - spot.x, py - spot.y);
@@ -667,7 +674,7 @@ export class CafeScene extends Phaser.Scene {
       const arc = this.arcadeSeat();
       if (arc) return `Press E to open the ${TABLE_NAME[arc.table]} table\nMove to stand up`;
       if (isRigSeat(this.seated.id)) return "Press E to race Neon Drift GP\nMove to climb out";
-      if (this.seated.id.startsWith("f2-ls-")) return "Watching the Pixel League\nPress E to stand";
+      if (this.seated.id.startsWith("f2-ls-")) return `Watching ${SPORT_LABEL[sportsFeed.channel]} on the big screen\nPress E for the Sportsbook · Move to stand`;
       if (isFireSeat(this.seated.id)) return "Press E to roast a marshmallow\nMove to stand up";
       if (this.atGameTable()) return "Press E to play Tic-Tac-Toe\nMove to stand up";
       if (privateTableOf(this.seated.id)) return "Private Table: chat stays at this table\nPress E to stand";
@@ -699,6 +706,7 @@ export class CafeScene extends Phaser.Scene {
         return "Press E to use the elevator\n(Floors 1 · 2 · 3)";
       case "machine": return `Press E to ${t.machine.label}`;
       case "watch": return "Press E to watch & bet at the Roulette table";
+      case "screen": return `Press E to change the channel\nNow: ${SPORT_LABEL[sportsFeed.channel]} · Next: ${SPORT_LABEL[sportsFeed.nextChannel()]}`;
       case "stars": return this.net ? "Press E to stargaze through the telescope" : "The stars need the cafe server\n(npm run dev:all)";
       case "photo": return this.net ? "Press E to take a group Polaroid" : "The photo stand needs the cafe server\n(npm run dev:all)";
       case "wall": return this.net ? "Press E to look at the Polaroid Wall" : "The wall needs the cafe server\n(npm run dev:all)";
@@ -719,6 +727,7 @@ export class CafeScene extends Phaser.Scene {
       case "elevator": this.openElevator(); break;
       case "machine": this.sfx("interact"); if (t.machine.game) cb?.onOpenArcade(t.machine.game); break;
       case "watch": this.sfx("interact"); cb?.onOpenArcade("roulette"); break;
+      case "screen": this.sfx("click"); cb?.onChannel(); break;
       case "stars": this.roofWindow("stars"); break;
       case "photo": this.roofWindow("photo"); break;
       case "wall": this.roofWindow("wall"); break;
@@ -920,6 +929,7 @@ export class CafeScene extends Phaser.Scene {
           if (isFireSeat(this.seated.id)) this.roofWindow("roast"); // E at the campfire: roast a marshmallow
           else if (arc) this.cb()?.onOpenArcade(TABLE_GAME[arc.table]); // E re-opens the table
           else if (isRigSeat(this.seated.id)) this.cb()?.onOpenArcade("racer"); // E in the rig: race again
+          else if (this.seated.id.startsWith("f2-ls-")) this.cb()?.onOpenArcade("sportsbook"); // E on a lounge couch: the Sportsbook comes to you
           else if (this.atGameTable()) this.cb()?.onOpenGame(); // E re-opens the board; walking away stands you up
           else this.standUp();
         }

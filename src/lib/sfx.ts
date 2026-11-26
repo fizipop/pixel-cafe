@@ -15,7 +15,9 @@ export type SfxName =
   | "coin" | "select" | "peg" | "land" | "engine" | "screech" | "whoosh" | "kick" | "combo" | "beatHit" | "perfect" | "streak"
   | "drawTick" | "drawReveal" | "bonus" | "nearMiss" | "stinger" | "stingerBig"
   // game-show backing for the announcer: brass fanfares, a drumroll, a riser, the crowd, and a PA chime with echo
-  | "fanfare" | "fanfareBig" | "drumroll" | "riser" | "crowdCheer" | "crowdGasp" | "crowdAww" | "paEcho";
+  | "fanfare" | "fanfareBig" | "drumroll" | "riser" | "crowdCheer" | "crowdGasp" | "crowdAww" | "paEcho"
+  // the arena PA layer: a deep brass arena horn, a stadium organ stab, a full-house crowd roar
+  | "arenaHorn" | "organHit" | "crowdRoar";
 
 export const SFX_NAMES: SfxName[] = [
   "click", "interact", "sit", "stand", "pour", "froth", "ding", "beans",
@@ -25,6 +27,7 @@ export const SFX_NAMES: SfxName[] = [
   "coin", "select", "peg", "land", "engine", "screech", "whoosh", "kick", "combo", "beatHit", "perfect", "streak",
   "drawTick", "drawReveal", "bonus", "nearMiss", "stinger", "stingerBig",
   "fanfare", "fanfareBig", "drumroll", "riser", "crowdCheer", "crowdGasp", "crowdAww", "paEcho",
+  "arenaHorn", "organHit", "crowdRoar",
 ];
 
 /** Sounds that may legitimately repeat fast (peg bounces, draw ticks) get a shorter repeat guard than the default. */
@@ -444,6 +447,28 @@ const RECIPES: Record<SfxName, Recipe> = {
     tone(c, send, t, { f0: 988, dur: 0.35, vel: 0.14, attack: 0.002 });
     tone(c, send, t + 0.16, { f0: 1319, dur: 0.5, vel: 0.12, attack: 0.002 });
     globalThis.setTimeout(() => { try { fb.disconnect(); d.disconnect(); wet.disconnect(); send.disconnect(); } catch { /* already gone */ } }, 2500); // tidy up the feedback loop
+  },
+  arenaHorn: (c, out, t) => {
+    // the goal horn: a long, deep brass blast (low saws a fifth apart) that swells and holds, with a sub thump under it
+    for (const f of [73.4, 110, 146.8]) brass(c, out, t, f, 1.5, f < 100 ? 0.12 : 0.08);
+    tone(c, out, t, { type: "sine", f0: 55, f1: 45, dur: 0.5, vel: 0.3 });
+  },
+  organHit: (c, out, t) => {
+    // a stadium organ stab: a bright major chord of square-ish drawbars that cuts off sharply ("da-DUM!")
+    const chord = (at: number, root: number, dur: number) => {
+      for (const m of [1, 1.26, 1.5, 2]) {
+        tone(c, out, at, { type: "square", f0: root * m, dur, vel: 0.035, attack: 0.006 });
+        tone(c, out, at, { type: "sine", f0: root * m * 2, dur, vel: 0.03, attack: 0.006 });
+      }
+    };
+    chord(t, 349, 0.12);
+    chord(t + 0.16, 466, 0.42);
+  },
+  crowdRoar: (c, out, t, n) => {
+    // a full arena on its feet: dense crowd layers swelling over two seconds, a low rumble and a few whistles
+    for (let k = 0; k < 6; k++) crowd(c, out, n, t + k * 0.05, 420 + k * 300, 2.2, 0.065);
+    burst(c, out, n, t, { filter: "lowpass", f0: 260, dur: 2, vel: 0.1, attack: 0.3 });
+    for (let k = 0; k < 2; k++) tone(c, out, t + 0.3 + k * 0.5, { type: "sine", f0: 2400 + k * 300, f1: 2900 + k * 200, dur: 0.25, vel: 0.02 });
   },
   jukebox: (c, out, t, n) => {
     burst(c, out, n, t, { filter: "highpass", f0: 2500, dur: 0.3, vel: 0.12, attack: 0.02 });

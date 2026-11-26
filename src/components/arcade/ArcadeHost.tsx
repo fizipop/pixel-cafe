@@ -17,10 +17,11 @@ import Mines from "./Mines";
 import Moon from "./Moon";
 import Roulette from "./Roulette";
 import Slots from "./Slots";
+import Sportsbook from "./Sportsbook";
 import type { ArcadeProps } from "./ui";
 
 /** Games that announce their own big moments; the rest get the shared bridge below. */
-const SELF_ANNOUNCING = new Set<ArcadeGame>(["slots", "plinko", "huff", "huffBonus", "lottery", "fighter", "racer", "beat", "roulette", "board"]);
+const SELF_ANNOUNCING = new Set<ArcadeGame>(["slots", "plinko", "huff", "huffBonus", "lottery", "fighter", "racer", "beat", "roulette", "board", "sportsbook"]);
 
 /**
  * The shared announcer bridge for the games that only play result sounds (Cafe Mines, To the Moon, Penguin Cross,
@@ -62,5 +63,6 @@ export default function ArcadeHost({ game, ...props }: { game: ArcadeGame } & Ar
     case "board": return <ArcadeBoard {...p} />;
     case "blackjack": return <Blackjack {...p} />;
     case "roulette": return <Roulette {...p} />;
+    case "sportsbook": return <Sportsbook {...p} />; // calls come from the big screen and from settled tickets (see CafeGame)
   }
 }

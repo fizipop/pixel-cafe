@@ -53,6 +53,7 @@ export type RoomOptions = {
   maxPlayers?: number;
   repo?: Repository; // where rumours, guestbook, outfit votes, wallets and arcade scores are stored (default: in memory)
   rng?: () => number; // randomness for the arcade games (tests pass a seeded one)
+  sports?: { matchMs?: number; breakMs?: number; mcRuns?: number; rng?: () => number }; // the sportsbook's pacing and randomness (tests run short, seeded matches)
 };
 
 export const MAX_PLAYERS = 40;
@@ -102,6 +103,8 @@ export class Room {
       socketsOf: (clientId) => [...this.players.values()].filter((q) => q.clientId === clientId).map((q) => q.conn.id),
       who: (id) => { const q = this.players.get(id); return q ? { sockId: id, clientId: q.clientId, name: q.state.name } : undefined; },
       floorOf: (id) => this.players.get(id)?.floor,
+      floorSockets: (floor) => [...this.players.values()].filter((q) => q.floor === floor).map((q) => q.conn.id),
+      sports: opts.sports,
     });
     this.rooftop = new Rooftop(this.repo, {
       now: () => this.now(),
