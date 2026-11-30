@@ -4,12 +4,16 @@
 // EVERYTHING uses Cafe Beans: a fictional, non-purchasable, non-redeemable token. There is no way to
 // buy beans or turn them into anything real.
 
-export const MIN_BET = 5;
-export const MAX_BET = 500;
+/** The most Cafe Beans any wallet can hold (a trillion). Every stake is bounded by this, so no payout can ever overflow a JavaScript integer. */
+export const BEANS_MAX = 1_000_000_000_000;
+export const MIN_BET = 1;
+/** There is no table cap any more: you can bet whatever you have (the server checks you do), up to the wallet ceiling. */
+export const MAX_BET = BEANS_MAX;
 export const START_BEANS = 50; // a brand-new wallet (or the local drink-making balance, whichever is higher, up to SEED_MAX)
 export const SEED_MAX = 500;
-export const TOPUP_BEANS = 50; // daily starter top-up when you are below MIN_BET
-export const BET_PRESETS = [5, 10, 25, 50, 100];
+export const TOPUP_BEANS = 50; // daily starter top-up when you are down to the last few beans
+export const TOPUP_BELOW = 5;
+export const BET_PRESETS = [10, 50, 100, 500, 1000, 5000];
 
 export const validBet = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= MIN_BET && (n as number) <= MAX_BET;
 export type Rng = () => number;

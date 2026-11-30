@@ -17,7 +17,11 @@ export type SfxName =
   // game-show backing for the announcer: brass fanfares, a drumroll, a riser, the crowd, and a PA chime with echo
   | "fanfare" | "fanfareBig" | "drumroll" | "riser" | "crowdCheer" | "crowdGasp" | "crowdAww" | "paEcho"
   // the arena PA layer: a deep brass arena horn, a stadium organ stab, a full-house crowd roar
-  | "arenaHorn" | "organHit" | "crowdRoar";
+  | "arenaHorn" | "organHit" | "crowdRoar"
+  // Pixel Mart: snacks, lobby toys, golden beans, scratch-offs
+  | "crunch" | "sip" | "airhorn" | "confettiPop" | "splat" | "goldBean" | "scratch" | "register"
+  // Bean Street Exchange: the bells, the circuit-breaker alarm and a bull-surge rise
+  | "bellOpen" | "bellClose" | "alarm" | "bullRise";
 
 export const SFX_NAMES: SfxName[] = [
   "click", "interact", "sit", "stand", "pour", "froth", "ding", "beans",
@@ -28,10 +32,12 @@ export const SFX_NAMES: SfxName[] = [
   "drawTick", "drawReveal", "bonus", "nearMiss", "stinger", "stingerBig",
   "fanfare", "fanfareBig", "drumroll", "riser", "crowdCheer", "crowdGasp", "crowdAww", "paEcho",
   "arenaHorn", "organHit", "crowdRoar",
+  "crunch", "sip", "airhorn", "confettiPop", "splat", "goldBean", "scratch", "register",
+  "bellOpen", "bellClose", "alarm", "bullRise",
 ];
 
 /** Sounds that may legitimately repeat fast (peg bounces, draw ticks) get a shorter repeat guard than the default. */
-const MIN_GAP: Partial<Record<SfxName, number>> = { peg: 28, drawTick: 30, beatHit: 30, coin: 35 };
+const MIN_GAP: Partial<Record<SfxName, number>> = { peg: 28, drawTick: 30, beatHit: 30, coin: 35, scratch: 45, goldBean: 40 };
 /** At most this many effects may start in any 250 ms window: a burst of events never turns into a wall of noise. */
 const BURST_MAX = 6;
 
@@ -448,6 +454,37 @@ const RECIPES: Record<SfxName, Recipe> = {
     tone(c, send, t + 0.16, { f0: 1319, dur: 0.5, vel: 0.12, attack: 0.002 });
     globalThis.setTimeout(() => { try { fb.disconnect(); d.disconnect(); wet.disconnect(); send.disconnect(); } catch { /* already gone */ } }, 2500); // tidy up the feedback loop
   },
+  crunch: (c, out, t, n) => {
+    for (let i = 0; i < 3; i++) burst(c, out, n, t + i * 0.07, { filter: "bandpass", f0: 2400 - i * 300, q: 1.6, dur: 0.06, vel: 0.22, attack: 0.002 });
+  },
+  sip: (c, out, t, n) => {
+    burst(c, out, n, t, { filter: "bandpass", f0: 900, f1: 2200, q: 2.5, dur: 0.28, vel: 0.12, attack: 0.04 });
+    tone(c, out, t + 0.3, { type: "sine", f0: 520, f1: 300, dur: 0.12, vel: 0.08 });
+  },
+  airhorn: (c, out, t) => {
+    for (const f of [466, 587, 698]) tone(c, out, t, { type: "sawtooth", f0: f, f1: f * 0.985, dur: 0.75, vel: 0.07, attack: 0.02 });
+    tone(c, out, t + 0.02, { type: "square", f0: 233, dur: 0.7, vel: 0.05, attack: 0.02 });
+  },
+  confettiPop: (c, out, t, n) => {
+    burst(c, out, n, t, { filter: "lowpass", f0: 1600, f1: 300, dur: 0.12, vel: 0.3, attack: 0.002 });
+    burst(c, out, n, t + 0.04, { filter: "highpass", f0: 4200, dur: 0.5, vel: 0.08, attack: 0.02 });
+    [1047, 1319, 1568].forEach((f, i) => tone(c, out, t + 0.05 + i * 0.05, { type: "triangle", f0: f, dur: 0.12, vel: 0.05 }));
+  },
+  splat: (c, out, t, n) => {
+    burst(c, out, n, t, { filter: "lowpass", f0: 1400, f1: 200, dur: 0.18, vel: 0.28, attack: 0.002 });
+    tone(c, out, t, { type: "sine", f0: 240, f1: 70, dur: 0.14, vel: 0.12 });
+  },
+  goldBean: (c, out, t) => {
+    tone(c, out, t, { type: "triangle", f0: 1319, dur: 0.07, vel: 0.12 });
+    tone(c, out, t + 0.06, { type: "triangle", f0: 1760, dur: 0.14, vel: 0.12 });
+  },
+  scratch: (c, out, t, n) => {
+    burst(c, out, n, t, { filter: "highpass", f0: 3500, dur: 0.07, vel: 0.1, attack: 0.005 });
+  },
+  register: (c, out, t, n) => {
+    burst(c, out, n, t, { filter: "highpass", f0: 5000, dur: 0.05, vel: 0.14, attack: 0.002 });
+    tone(c, out, t + 0.05, { type: "sine", f0: 2093, dur: 0.5, vel: 0.1 });
+  },
   arenaHorn: (c, out, t) => {
     // the goal horn: a long, deep brass blast (low saws a fifth apart) that swells and holds, with a sub thump under it
     for (const f of [73.4, 110, 146.8]) brass(c, out, t, f, 1.5, f < 100 ? 0.12 : 0.08);
@@ -469,6 +506,27 @@ const RECIPES: Record<SfxName, Recipe> = {
     for (let k = 0; k < 6; k++) crowd(c, out, n, t + k * 0.05, 420 + k * 300, 2.2, 0.065);
     burst(c, out, n, t, { filter: "lowpass", f0: 260, dur: 2, vel: 0.1, attack: 0.3 });
     for (let k = 0; k < 2; k++) tone(c, out, t + 0.3 + k * 0.5, { type: "sine", f0: 2400 + k * 300, f1: 2900 + k * 200, dur: 0.25, vel: 0.02 });
+  },
+  // the opening bell: a rapid rising ring of metal strikes that ends on a long ding, plus a floor roar
+  bellOpen: (c, out, t, n) => {
+    for (let k = 0; k < 10; k++) { tone(c, out, t + k * 0.1, { type: "triangle", f0: 1568, dur: 0.35, vel: 0.07 }); tone(c, out, t + k * 0.1, { type: "sine", f0: 2349, dur: 0.3, vel: 0.04 }); }
+    tone(c, out, t + 1.05, { type: "sine", f0: 1175, dur: 1.4, vel: 0.12 });
+    tone(c, out, t + 1.05, { type: "triangle", f0: 2350, dur: 1.2, vel: 0.05 });
+    crowd(c, out, n, t + 0.4, 900, 1.6, 0.05);
+  },
+  // the closing bell: slower, lower, three heavy strikes and a fading murmur
+  bellClose: (c, out, t, n) => {
+    for (let k = 0; k < 3; k++) { tone(c, out, t + k * 0.55, { type: "sine", f0: 784, dur: 1.1, vel: 0.14 }); tone(c, out, t + k * 0.55, { type: "triangle", f0: 1568, dur: 0.6, vel: 0.05 }); }
+    crowd(c, out, n, t + 0.3, 600, 1.8, 0.04);
+  },
+  // the circuit-breaker alarm: a two-tone klaxon that repeats, with a low thump
+  alarm: (c, out, t) => {
+    for (let k = 0; k < 6; k++) tone(c, out, t + k * 0.22, { type: "sawtooth", f0: k % 2 ? 520 : 780, dur: 0.2, vel: 0.07, attack: 0.01 });
+    tone(c, out, t, { type: "sine", f0: 70, f1: 45, dur: 0.5, vel: 0.25 });
+  },
+  // a bull surge: a bright arpeggio climbing up
+  bullRise: (c, out, t) => {
+    [523, 659, 784, 1047, 1319].forEach((f, k) => tone(c, out, t + k * 0.08, { type: "triangle", f0: f, dur: 0.3, vel: 0.08 }));
   },
   jukebox: (c, out, t, n) => {
     burst(c, out, n, t, { filter: "highpass", f0: 2500, dur: 0.3, vel: 0.12, attack: 0.02 });
@@ -492,6 +550,7 @@ export function makeNoise(c: Ctx, seconds = 2): AudioBuffer {
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private muffle: BiquadFilterNode | null = null;
   private noise: AudioBuffer | null = null;
   private last = new Map<SfxName, number>();
   private volume = 0.5;
@@ -509,7 +568,10 @@ export class Sfx {
     this.ctx = new AC();
     this.master = this.ctx.createGain();
     const comp = this.ctx.createDynamicsCompressor();
-    this.master.connect(comp);
+    this.muffle = this.ctx.createBiquadFilter(); // a lowpass that stays wide open until a bottle muffles the world
+    this.muffle.type = "lowpass"; this.muffle.frequency.value = 22000;
+    this.master.connect(this.muffle);
+    this.muffle.connect(comp);
     comp.connect(this.ctx.destination);
     this.noise = makeNoise(this.ctx);
     this.applyVolume();
@@ -525,6 +587,11 @@ export class Sfx {
   setVolume(v: number) {
     this.volume = Math.min(1, Math.max(0, v));
     this.applyVolume();
+  }
+
+  /** Dr. Sketchy's muffled world: a heavy low-pass over everything. */
+  setMuffled(on: boolean) {
+    if (this.ctx && this.muffle) this.muffle.frequency.setTargetAtTime(on ? 380 : 22000, this.ctx.currentTime, 0.12);
   }
 
   setMuted(m: boolean) {

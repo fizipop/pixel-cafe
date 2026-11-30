@@ -79,7 +79,7 @@ test("sportsbook: a single takes the stake once and locks the odds; bad slips ar
   const leg = sel(v, "hockey", "next", "ml", "home");
   const start = beans("a");
   const bad = [
-    { legs: [leg], stake: 3 }, { legs: [leg], stake: 10.5 }, { legs: [leg], stake: SB.MAX_STAKE + 1 }, { legs: [leg], stake: "10" },
+    { legs: [leg], stake: 0 }, { legs: [leg], stake: -3 }, { legs: [leg], stake: 10.5 }, { legs: [leg], stake: SB.MAX_STAKE + 1 }, { legs: [leg], stake: "10" },
     { legs: [], stake: 10 }, { legs: "x", stake: 10 }, { legs: [{ ...leg, o: "2" }], stake: 10 },
     { legs: [{ ...leg, k: "nope" }], stake: 10 }, { legs: [{ ...leg, s: "draw" }], stake: 10 }, { legs: [{ ...leg, m: "zzz" }], stake: 10 },
     { legs: [leg, leg], stake: 10, mode: "singles" },

@@ -15,7 +15,7 @@ export type NpcSpec = {
   /** barista / sitter / walker (Floor 1, original), stander (keeps to one spot), wanderer (visits waypoints in turn) */
   behavior: "barista" | "sitter" | "walker" | "stander" | "wanderer";
   /** Which floor they live on (default 1). Floor 2 NPCs use the Arcade's own path-finding grid. */
-  floor?: 1 | 2 | 3;
+  floor?: 1 | 2 | 3 | 4 | 5 | 7;
   /** Said once when the player walks up to them (then not again for a while). */
   greet?: string[];
   /** What they say when the announcer calls a result nearby. */
@@ -213,6 +213,9 @@ export class Npc {
     this.faceOverride = { dir: p.x < this.x ? -1 : 1, until: now + 4000 };
   }
 
+  /** Bounce excitedly for a while (a cheering or panicking trader). */
+  cheer(ms: number) { this.hypeUntil = Math.max(this.hypeUntil, this.w.scene.time.now + ms); }
+
   /** Keep quiet (no idle chatter or greetings) for `ms`: used while a scripted conversation is playing. */
   hold(ms: number) {
     const until = this.w.scene.time.now + ms;
@@ -359,6 +362,31 @@ export class Npc {
     this.path = path;
     this.mode = "walk";
     return true;
+  }
+
+  // ----------------------------------------------------------- bean scramble
+
+  private rushState: "go" | "wait" | "back" | null = null;
+  private rushWait = 0;
+
+  /** Golden Bean Rain: dash to a bean, grab it, and stroll back. False for people who are seated (or the barista). */
+  rush(x: number, y: number): boolean {
+    if (this.spec.behavior === "barista" || this.mode === "sit" || this.rushState) return false;
+    if (!this.startPath({ x, y })) return false;
+    this.rushState = "go";
+    return true;
+  }
+  get rushing() { return this.rushState !== null; }
+
+  private updateRush(dt: number) {
+    if (this.rushState === "go") {
+      if (this.follow(dt, 120)) { this.rushState = "wait"; this.rushWait = 700; this.mode = "stand"; this.say("Mine!", 1200); }
+    } else if (this.rushState === "wait") {
+      this.rushWait -= dt;
+      if (this.rushWait <= 0) this.rushState = this.startPath(this.spec.home) ? "back" : null;
+    } else if (this.rushState === "back") {
+      if (this.follow(dt, 70)) { this.rushState = null; this.mode = "stand"; if (this.spec.face) this.sprite.setFlipX(this.spec.face < 0); }
+    }
   }
 
   // -------------------------------------------------------------- barista
@@ -520,7 +548,8 @@ export class Npc {
   // ----------------------------------------------------------------- tick
 
   update(time: number, dt: number) {
-    if (this.spec.behavior === "barista") this.updateBarista(time, dt);
+    if (this.rushState) this.updateRush(dt);
+    else if (this.spec.behavior === "barista") this.updateBarista(time, dt);
     else if (this.spec.behavior === "walker") this.updateWalker(time, dt);
     else if (this.spec.behavior === "wanderer") this.updateWanderer(time, dt);
 

@@ -2,7 +2,8 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import CharacterPreview from "../CharacterPreview";
 import type { NetClient } from "@/net/client";
-import { BET_PRESETS, MAX_BET, MIN_BET, type SlotSymbol } from "@/shared/arcade";
+import { MIN_BET, type SlotSymbol } from "@/shared/arcade";
+import { QUICK_CHIPS, betFromText, commitBet, halfBet, maxBet, sanitizeBetText } from "@/shared/betInput";
 import type { SfxName } from "@/lib/sfx";
 import type { AnnounceLine } from "@/lib/announcer";
 
@@ -51,32 +52,48 @@ export function ArcadeFrame({
         </div>
         <div className="overflow-y-auto pr-1">{children}</div>
         <p className="mt-3 text-sm text-latte">
-          Cafe Beans are a fictional play currency: they can&apos;t be bought, cashed out or traded for anything. Just for fun. Min bet {MIN_BET}, max {MAX_BET}.
+          Cafe Beans are a fictional play currency: they can&apos;t be bought, cashed out or traded for anything. Just for fun. Bet any amount from {MIN_BET} up to the Cafe Beans you have: there is no table maximum.
         </p>
       </div>
     </div>
   );
 }
 
-/** Preset chips + a number box. `value` is always kept inside the table limits. */
+/**
+ * Quick-bet chips (10, 50, 100, 500, 1K, 5K, 1/2, MAX) and a number box you can type in freely: while it has focus it may be empty
+ * or half-typed ("2", "20", "200"), and the bet is only settled when you leave the box (an empty box goes back to your last bet,
+ * a number above your balance comes down to it). There is no table maximum: bet anything up to your Cafe Beans.
+ */
 export function BetPicker({
   value, onChange, balance, disabled, label = "Bet",
 }: { value: number; onChange: (n: number) => void; balance: number; disabled?: boolean; label?: string }) {
-  const clamp = (n: number) => Math.max(MIN_BET, Math.min(MAX_BET, Math.floor(Number.isFinite(n) ? n : MIN_BET)));
+  const [editing, setEditing] = useState<string | null>(null); // the text while the box has focus
+  const shown = editing ?? String(value);
+  const chip = (text: string, amount: number, off = false, active = false) => (
+    <button key={text} className={`px-btn !px-2 !py-1 ${active ? "active" : "secondary"}`} disabled={disabled || off} onClick={() => onChange(amount)} aria-pressed={active} aria-label={`${label} ${text}`}>{text}</button>
+  );
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={label}>
       <span className="text-latte">{label}:</span>
-      {BET_PRESETS.map((p) => (
-        <button key={p} className={`px-btn !px-2 !py-1 ${value === p ? "active" : "secondary"}`} disabled={disabled} onClick={() => onChange(p)} aria-pressed={value === p}>{p}</button>
-      ))}
-      <button className="px-btn secondary !px-2 !py-1" disabled={disabled || balance < MIN_BET} onClick={() => onChange(clamp(Math.min(balance, MAX_BET)))}>Max</button>
+      {QUICK_CHIPS.map((p) => chip(p.label, p.amount, p.amount > balance, value === p.amount))}
+      {chip("½", halfBet(value), balance < MIN_BET)}
+      {chip("MAX", maxBet(balance), balance < MIN_BET, balance >= MIN_BET && value === maxBet(balance))}
       <input
-        className="px-input !w-24 !py-1 !text-lg"
-        type="number" inputMode="numeric" min={MIN_BET} max={MAX_BET}
-        value={value}
+        className={`px-input !w-32 !py-1 !text-lg ${value > balance ? "!text-ember" : ""}`}
+        type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off"
+        value={shown}
         disabled={disabled}
-        onChange={(e) => onChange(clamp(Number(e.target.value)))}
+        onFocus={(e) => { setEditing(String(value)); e.currentTarget.select(); }}
+        onChange={(e) => {
+          const t = sanitizeBetText(e.target.value);
+          setEditing(t);
+          const n = betFromText(t);
+          if (n !== null) onChange(n); // a valid number takes effect as you type; an empty box waits
+        }}
+        onBlur={() => { const v = commitBet(editing ?? "", value, balance); setEditing(null); if (v !== value) onChange(v); }}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
         aria-label={`${label} amount`}
+        aria-invalid={value > balance}
       />
     </div>
   );

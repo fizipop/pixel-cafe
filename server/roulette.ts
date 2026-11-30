@@ -7,7 +7,7 @@ import { fail, type EngineCtx, type Fail, type Who } from "./arcadeTypes.ts";
 export const ROULETTE_BET_MS = 15000;
 export const ROULETTE_SPIN_MS = 5000;
 export const ROULETTE_REST_MS = 5000;
-export const ROULETTE_TABLE_LIMIT = MAX_BET * 2; // total staked per player per spin
+export const ROULETTE_TABLE_LIMIT = MAX_BET; // total staked per player per spin: the wallet ceiling (the real limit is what you can afford)
 export const ROULETTE_MAX_BETS = 12; // separate bets per player per spin
 
 export class RouletteEngine {
@@ -81,7 +81,9 @@ export class RouletteEngine {
       const n = this.result as number;
       this.returned.clear();
       for (const [clientId, entry] of this.bets) {
-        const back = entry.list.reduce((sum, b) => sum + rouletteReturn(b, n), 0);
+        const staked = entry.list.reduce((sum, b) => sum + b.amount, 0);
+        const raw = entry.list.reduce((sum, b) => sum + rouletteReturn(b, n), 0);
+        const back = this.ctx.boost?.(clientId, raw, staked) ?? raw;
         this.returned.set(clientId, back);
         if (back > 0) { this.ctx.wallets.credit(clientId, back); this.ctx.touch(clientId); }
       }

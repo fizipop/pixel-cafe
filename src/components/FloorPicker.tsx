@@ -6,17 +6,21 @@ const BLURB: Record<Floor, string> = {
   1: "Coffee, the jukebox, tic-tac-toe, the cat and the Rumour Board.",
   2: "Neon arcade: poker, pool, fighting, racing, rhythm, slots, mines and more.",
   3: "Fairy lights, a campfire, a telescope and a Polaroid Wall under the stars.",
+  4: "Party games: Spelling Bee, UNO, Sketch, Trivia and Pass the Bomb. NPCs join if you are solo.",
+  5: "Yes Frills & Beyond: groceries, energy drinks, scratchers, and home decor for your own room.",
+  6: "Your private room.",
+  7: "Bean Street Exchange: a trading pit, 24 tickers (stocks, ETFs, crypto) and options, all in pretend Cafe Beans.",
 };
-const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙" };
+const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙", 4: "🎉", 5: "🛒", 6: "🏠", 7: "📈" };
 
-/** The elevator's buttons: pick a floor (or press 1, 2 or 3). Esc closes. */
+/** The elevator's buttons: pick a floor (or press 1-5). Esc closes. */
 export default function FloorPicker({ current, onPick, onClose }: { current: Floor; onPick: (f: Floor) => void; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.key === "Escape") { onClose(); return; }
       const n = Number(e.key);
-      if (n === 1 || n === 2 || n === 3) { if (n !== current) onPick(n); }
+      if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5 || n === 7) { if (n !== current) onPick(n); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -48,7 +52,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm text-latte">Press 1, 2 or 3 to go straight to a floor.</p>
+        <p className="mt-3 text-sm text-latte">Press 1-5 or 7 to go straight to a floor.</p>
       </div>
     </div>
   );

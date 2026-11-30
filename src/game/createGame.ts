@@ -3,6 +3,8 @@ import { CafeScene, type CafeCallbacks } from "./CafeScene";
 import type { DrinkKind, Rating } from "@/lib/drinks";
 import type { WorldStore } from "./worldState";
 import type { NetClient } from "@/net/client";
+import type { LiveStore } from "@/net/live";
+import type { HomeStore } from "@/net/home";
 import type { Floor } from "@/shared/floors";
 
 export type { CafeCallbacks, DrinkKind, Rating };
@@ -25,7 +27,7 @@ export type CafeHandle = {
 /** Boots the Phaser game inside `parent`. Only ever import this from client-side code. */
 export function createCafeGame(
   parent: HTMLElement,
-  opts: { username: string; pixels: string[]; callbacks: CafeCallbacks; world: WorldStore; net: NetClient | null },
+  opts: { username: string; pixels: string[]; callbacks: CafeCallbacks; world: WorldStore; net: NetClient | null; home: HomeStore | null; live: LiveStore | null; livePos: ((x: number, y: number, flip: boolean) => void) | null },
 ): CafeHandle {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -44,6 +46,9 @@ export function createCafeGame(
         g.registry.set("callbacks", opts.callbacks);
         g.registry.set("world", opts.world);
         g.registry.set("net", opts.net);
+        g.registry.set("live", opts.live);
+        g.registry.set("home", opts.home);
+        g.registry.set("livePos", opts.livePos);
       },
     },
   });

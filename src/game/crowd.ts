@@ -2,7 +2,7 @@
 //   * the Pixel Restaurant startup crew: four friends at one Floor 1 table, laptops out, building a website
 //   * the Arcade & Casino crowd on Floor 2: Togi at the roulette table, plus a cast of regulars with their own habits
 // All gambling talk is about Cafe Beans, the cafe's fictional play currency.
-import { FLOOR2_X } from "../shared/floors.ts";
+import { FLOOR2_X, FLOOR4_X, FLOOR5_X } from "../shared/floors.ts";
 import { TILE } from "./constants.ts";
 import { NPC_SEATS, TABLES, type Seat } from "./layout.ts";
 import type { NpcSpec } from "./npcs.ts";
@@ -305,14 +305,65 @@ export const ROOFTOP_CROWD: NpcSpec[] = [
   },
 ];
 
+// ------------------------------------------------------------------ the party crew (Floor 4)
+// One host per table. They explain their game, and when you sit down alone they are the NPCs who "join the table"
+// (the bots at each table carry these names, see BOT_NAMES in src/shared/party/common.ts). All stakes are Cafe Beans.
+
+const P0 = FLOOR4_X;
+
+export const PARTY_CROWD: NpcSpec[] = [
+  {
+    id: "webster", name: "Webster", tag: "Spelling Host", behavior: "stander", floor: 4, home: { x: P0 + 205, y: 262 }, face: 1, idle: "gesture",
+    greet: ["Ah, a speller! Take a seat at the Bee.", "Three hearts, shrinking clock. Care to try?"],
+    lines: ["Spelling Bee rules: I give you a clue, you spell the word. Miss it or run out of time and you lose a heart.", "Sitting alone? I'll join your table, and so will Lexi and Quill.", "Words get harder every two rounds. 'Rhythm' has no vowels but a Y. You're welcome.", "Free tables are always on. No beans needed to play."],
+    ambientSay: ["Necessary: one collar, two sleeves.", "I before E... except after the pot.", "Spell 'onomatopoeia'. Go on."],
+  },
+  {
+    id: "ollie", name: "Ollie", tag: "UNO Dealer", behavior: "stander", floor: 4, home: { x: P0 + 610, y: 264 }, face: -1, idle: "bob",
+    greet: ["Cards? Always. Grab a chair.", "Two to four players, and I'm happy to fill the empty seats."],
+    lines: ["Match the colour or the number. Skips, Reverses, Draw Twos and Wilds make it spicy.", "Don't forget to hit UNO on your second-to-last card, or you draw two!", "A Wild Draw Four never hurts anybody. Except the next player.", "Playing solo? Rhea, Max and I will deal ourselves in."],
+    ambientSay: ["UNO!", "Skip you!", "Draw four, my friend."],
+  },
+  {
+    id: "doodle", name: "Doodle", tag: "Sketch Artist", behavior: "stander", floor: 4, home: { x: P0 + 880, y: 262 }, face: -1, idle: "gesture",
+    greet: ["Pssst, want to draw something?", "The booth's open! Bring a steady hand."],
+    lines: ["Pick one of three secret words and draw it. Everyone else races to guess.", "The faster someone guesses, the more points they get. You score for being guessable.", "Brush, colours, eraser. No words in the drawing though, that's cheating!", "Alone? Pixie and Skye will draw and guess with you."],
+    ambientSay: ["Is that a cat or a potato?", "I draw like I'm riding a bus.", "Squint and it's art."],
+  },
+  {
+    id: "quizzy", name: "Quizzy", tag: "Trivia Host", behavior: "stander", floor: 4, home: { x: P0 + 205, y: 548 }, face: 1, idle: "hype",
+    greet: ["Fingers on buzzers! Rapid-Fire Trivia is open.", "Welcome to the showdown!"],
+    lines: ["Eight questions: gaming, sports, pop culture, science and general knowledge.", "Four options and a 12-second clock. The faster you're right, the more you score.", "Wrong answers score nothing, but nobody loses beans for them. Only the entry fee is at stake.", "Play free or put up 10, 25 or 50 Cafe Beans. Winner takes the pot."],
+    ambientSay: ["Which planet is the Red Planet? Easy one.", "Fastest finger wins!", "Ooh, a tough one coming."],
+  },
+  {
+    id: "fuse", name: "Fuse", tag: "Bomb Squad", behavior: "stander", floor: 4, home: { x: P0 + 676, y: 548 }, face: -1, idle: "hype",
+    greet: ["Tick tick tick... want to hold it?", "Pass the Bomb! I promise it's mostly harmless."],
+    lines: ["Solve the prompt on your screen to pass the bomb: a sum, a category word, or a key sequence.", "A wrong answer burns the fuse faster. You never know how long it has left.", "Whoever holds it when it blows is out. Last one standing wins the pot.", "Boomer and Tick will sit in if you're short on friends."],
+    ambientSay: ["Don't look at me, I'm not holding it.", "Tick... tick... tick...", "Pass it! PASS IT!"],
+  },
+  {
+    id: "spark", name: "DJ Spark", tag: "DJ", behavior: "stander", floor: 4, home: { x: P0 + 790, y: 700 }, face: -1, idle: "hype",
+    greet: ["Welcome to the party floor!", "Request line's open. I only take requests I can spell."],
+    lines: ["Five tables, zero pressure: pull up a chair and a game starts.", "Every table can run free, so friends with an empty wallet still get a seat.", "Cafe Beans are just for fun. You can't buy them, cash them out or trade them.", "The couches are for chatting while you wait your turn."],
+    ambientSay: ["♪ drop the beat ♪", "Put your hands up for Cafe Beans!", "Next up: you."],
+  },
+];
+
 /** Groups that chat among themselves: each step is who speaks and what they say (the others turn to look). */
-export const TALK_GROUPS: { id: string; floor: 1 | 2 | 3; members: string[]; talks: [string, string][][] }[] = [
+export const TALK_GROUPS: { id: string; floor: 1 | 2 | 3 | 4; members: string[]; talks: [string, string][][] }[] = [
   { id: "crew", floor: 1, members: CREW.map((c) => c.id), talks: CREW_TALKS },
   {
     id: "friends", floor: 1, members: ["ben", "chloe"], talks: [
       [["ben", "Okay, beach trip. Sun, sand, ice cream."], ["chloe", "Or mountains. Fresh air, no sand in your shoes."]],
       [["chloe", "Have you tried the new matcha?"], ["ben", "Twice today. Don't tell Mina, she'll cut me off."]],
       [["ben", "Did you see Togi upstairs? He was yelling at the roulette wheel."], ["chloe", "He does that. The wheel never listens."]],
+    ],
+  },
+  {
+    id: "hosts", floor: 4, members: ["webster", "ollie"], talks: [
+      [["webster", "How many hearts do your players have left?"], ["ollie", "Fewer than my players have cards."]],
+      [["ollie", "Wild Draw Four. Never gets old."], ["webster", "Neither does being spelled correctly."]],
     ],
   },
   {
@@ -326,3 +377,77 @@ export const TALK_GROUPS: { id: string; floor: 1 | 2 | 3; members: string[]; tal
 
 /** Every chair an NPC sits in all day, on any floor: the server marks them all taken. */
 export const ALL_NPC_SEATS: Record<string, string> = { ...NPC_SEATS, ...CREW_SEATS, ...CROWD_SEATS, ...Object.fromEntries(CAFE_REGULARS.filter((s) => s.seatId).map((s) => [s.seatId!, `npc:${s.id}`])) };
+
+
+// ------------------------------------------------------------------ Yes Frills & Beyond (Floor 5 crew, Floor 1 greeters)
+// The superstore's clerk, a shopper and a home-goods advisor on Floor 5, and two people hanging around the glass doors on Floor 1.
+// The Floor 1 pair also scramble for Golden Beans when it rains. Cafe Beans only: pretend money.
+
+const S0 = FLOOR5_X;
+
+export const STORE_CREW_BASE: NpcSpec[] = [
+  {
+    id: "marty", name: "Marty", tag: "Store Clerk", behavior: "stander", floor: 5, home: { x: S0 + 520, y: 628 }, face: -1, idle: "bob",
+    greet: ["Welcome to Yes Frills & Beyond. Everything's cold except the chips.", "Hey. Snacks, slushies, scratchers, and a whole home section. Take your time."],
+    lines: [
+      "Coolers on the back wall have the energy drinks: Beast Mode and Popstar. The racks have the snacks. Slushie machine's yours to pour.",
+      "Beast Mode is +40% speed for a minute. Popstar's +30% and you bounce. Don't blame me for the jitters.",
+      "The Slopeyes biscuit sandwich is warm and it knows it. Honey sparkle aura, free of charge.",
+      "Scratchers and toys are at the registers. Match three prizes and you're in the beans.",
+      "The mystery bag? No idea what's in it. Honestly neither do I.",
+      "Over on the right is Home & Electronics: PS5, a 65 inch TV, couches, even a vault. Buy it, then decorate your own room.",
+      "It's all Cafe Beans in here: pretend money, can't be bought, cashed out or traded. Just fun.",
+    ],
+    ambientSay: ["Restocking the chips.", "Anyone need a slushie?", "Checkout lane two is open."],
+  },
+  {
+    id: "bea", name: "Bea", tag: "Snack Shopper", behavior: "stander", floor: 5, home: { x: S0 + 520, y: 330 }, face: 1, idle: "look",
+    greet: ["Ooh, have you tried the honey bun?", "Deciding between Takis and a slushie. Help?"],
+    lines: ["Takis make steam come out of my ears. It's a whole experience.", "I'm here for the honey biscuit. Worth every bean.", "I'm saving up for the aquarium. Six thousand five hundred beans. Don't laugh.", "Golden beans rain down on Floor 1 now and then. Run!"],
+    ambientSay: ["Hmm, which flavour...", "Beast Mode or Popstar?"],
+  },
+  {
+    id: "greta", name: "Greta", tag: "Home Advisor", behavior: "stander", floor: 5, home: { x: S0 + 790, y: 340 }, face: -1, idle: "gesture",
+    greet: ["Looking to redo your room? You're in the right aisle.", "Welcome to Home & Electronics!"],
+    lines: [
+      "Every player gets a private room. Buy decor here, then use My Room to place and rotate it.",
+      "Your room is locked to you. Invite friends from the room's panel and only they can walk in.",
+      "Wall items hang on the back wall: TVs, windows, neon signs, LED strips. Floor items go on the grid. Carpets can sit under furniture.",
+      "The big-ticket goals: a 65 inch OLED, a penthouse window, an aquarium, a golden trophy. Start with a beanbag and a lamp.",
+      "Paint, wallpaper and flooring are in the catalogue too. Some are free.",
+    ],
+    ambientSay: ["Beanbags are on sale. Not really.", "That sofa seats three!"],
+  },
+];
+
+export const SKETCHY: NpcSpec = {
+  id: "sketchy", name: "Dr. Sketchy", tag: "Mysterious Dealer", behavior: "stander", floor: 5, home: { x: S0 + 928, y: 626 }, face: -1, idle: "look",
+  greet: ["Psst. Over here. You didn't see a curtain.", "Looking for something... experimental?"],
+  lines: [
+    "Thirteen bottles, no labels worth reading. Pay in Cafe Beans, forget my name.",
+    "What's in them? Pixels, cafe magic and questionable decisions. The surprise is the whole point.",
+    "No refunds. No spoilers. Drink it and see what happens.",
+    "Some bottles are kind to your pockets. Some are... educational. I'm not telling you which.",
+    "Whatever happens wears off on its own, and you can always shake it off. Probably.",
+    "All of it is pretend play money, like everything in this cafe. You can't buy beans, cash them out or trade them.",
+  ],
+  ambientSay: ["Psst...", "Keep your voice down.", "Don't tell Marty."],
+};
+
+export const MART_CREW: NpcSpec[] = [
+  {
+    id: "dex", name: "Dex", tag: "Door Greeter", behavior: "stander", home: { x: 868, y: 372 }, face: 1, idle: "gesture",
+    greet: ["Yes Frills & Beyond is right here. Doors open on the hour, every hour. And the other hours.", "Welcome, welcome!"],
+    lines: ["Through the glass doors: snacks, drinks, a whole home section. Press E at the doors.", "Rumour: they have a golden vault safe in there. Eight and a half thousand beans.", "If beans start raining, run for the floor and grab them. I will, too.", "Everything is Cafe Beans. Pretend money, real fun."],
+    ambientSay: ["Welcome to Yes Frills!", "Mind the doors."],
+  },
+  {
+    id: "ivy", name: "Ivy", tag: "Window Shopper", behavior: "stander", home: { x: 958, y: 420 }, face: -1, idle: "look",
+    greet: ["I'm just looking. For the third week.", "Have you seen the neon signs in there?"],
+    lines: ["I want the Persian rug. Nine hundred beans. I keep saying next week.", "You can invite friends over to your room and they can sit on your couch. Only if you invite them though.", "Mini fridge gives free drinks forever. That's the one I want."],
+    ambientSay: ["Just looking...", "So many lamps."],
+  },
+];
+
+/** Everyone who works or hangs out in the superstore, including the dealer in the back room. */
+export const STORE_CREW: NpcSpec[] = [...STORE_CREW_BASE, SKETCHY];

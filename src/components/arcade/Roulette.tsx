@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  BET_PRESETS, WHEEL_ORDER, rouletteColor, type RouletteBet, type RouletteBetKind,
+  WHEEL_ORDER, rouletteColor, type RouletteBet, type RouletteBetKind,
 } from "@/shared/arcade";
-import { ArcadeFrame, useBeans, useCountdown, type ArcadeProps } from "./ui";
+import { ArcadeFrame, BetPicker, useBeans, useCountdown, type ArcadeProps } from "./ui";
 
 const COLORS = { red: "#d9304a", black: "#1f140d", green: "#1f6b4a" } as const;
 const SLICE = 360 / WHEEL_ORDER.length;
@@ -146,8 +146,7 @@ export default function Roulette({ net, onClose, sfx, onStand, announce }: Arcad
 
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-latte">Chip:</span>
-            {BET_PRESETS.map((p) => <button key={p} className={`px-btn !px-2 !py-1 ${chip === p ? "active" : "secondary"}`} onClick={() => setChip(p)} aria-pressed={chip === p}>{p}</button>)}
+            <BetPicker value={chip} onChange={setChip} balance={beans} label="Chip" />
           </div>
           <div className="overflow-x-auto">
             <div className="min-w-[26rem]">

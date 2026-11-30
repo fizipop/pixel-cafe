@@ -70,6 +70,7 @@ export type Graph = {
   amb: GainNode; // crackle, murmur, clinks
   wobble: GainNode; // slow pitch drift ("tape wow")
   master: GainNode;
+  muffle: BiquadFilterNode; // wide open, until a back-room bottle muffles the world
   noise: AudioBuffer;
   delay: DelayNode; // the echo (retimed per mood)
   feedback: GainNode;
@@ -78,7 +79,8 @@ export type Graph = {
 export function buildGraph(ctx: BaseAudioContext): Graph {
   const master = ctx.createGain();
   master.gain.value = 0.6;
-  master.connect(ctx.destination);
+  const muffle = ctx.createBiquadFilter(); muffle.type = "lowpass"; muffle.frequency.value = 22000;
+  master.connect(muffle); muffle.connect(ctx.destination);
 
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -20;
@@ -142,7 +144,7 @@ export function buildGraph(ctx: BaseAudioContext): Graph {
   const nd = noise.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
 
-  return { ctx, music, low, drums, amb, wobble, master, noise, delay, feedback };
+  return { ctx, music, low, drums, amb, wobble, master, muffle, noise, delay, feedback };
 }
 
 /** Retime the echo for a mood (a dotted eighth), a little longer and wetter for the rainy keys. */
@@ -680,6 +682,11 @@ export class LofiPlayer {
       this.nextTime += stepSeconds(this.mood);
       this.step++;
     }
+  }
+
+  /** The muffled lo-fi effect: a heavy low-pass over the whole mix. */
+  setMuffled(on: boolean) {
+    if (this.ctx && this.graph) this.graph.muffle.frequency.setTargetAtTime(on ? 380 : 22000, this.ctx.currentTime, 0.12);
   }
 
   private applyVolume() {

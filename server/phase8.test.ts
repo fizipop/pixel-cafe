@@ -111,7 +111,7 @@ test("penguin cross: reaching the shore pays automatically; the biggest cash-out
 test("penguin cross: bad bets, bad lanes and a thin wallet are refused", () => {
   const { add, up, call, beans } = setup();
   add("a", "Ann", "dev-a", 5); up("a");
-  for (const bad of [0, 4, 501, 7.5, "10", null]) assert.equal(call("a", "penguin:start", { bet: bad, lane: "calm" }).ok, false, String(bad));
+  for (const bad of [0, -4, 1e13, 7.5, "10", null]) assert.equal(call("a", "penguin:start", { bet: bad, lane: "calm" }).ok, false, String(bad));
   for (const lane of ["", "easy", null, 3, "__proto__"]) assert.equal(call("a", "penguin:start", { bet: 5, lane }).ok, false, String(lane));
   assert.equal(call("a", "penguin:start", { bet: 100, lane: "calm" }).ok, false, "can't afford it");
   assert.equal(call("a", "penguin:start").ok, false, "missing payload");
@@ -608,12 +608,14 @@ test("real sockets: penguin, poker seat state, and a fight stream over Socket.IO
     });
   const ask = (ev: string, d?: any) => (d === undefined ? s.timeout(2000).emitWithAck(ev) : s.timeout(2000).emitWithAck(ev, d));
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // the server applies a move a moment after it arrives, so ask again until it has caught up (a fixed sleep is flaky on a busy machine)
+  const askUntilOk = async (ev: string, d?: any) => { let r: any; for (let i = 0; i < 40; i++) { r = await ask(ev, d); if (r.ok) return r; await pause(50); } return r; };
   try {
     const j = await ask("join", { clientId: "k1", name: "Kim", pixels, beans: 300 });
     assert.equal(j.ok, true);
     s.emit("move", { x: STAIRS[1].spot.x, y: STAIRS[1].spot.y, flip: false, moving: false });
     await pause(100);
-    assert.equal((await ask("floor:go", { floor: 2 })).ok, true);
+    assert.equal((await askUntilOk("floor:go", { floor: 2 })).ok, true);
 
     assert.equal((await ask("penguin:start", { bet: 10, lane: "calm" })).ok, true);
     assert.equal((await ask("penguin:step")).ok, true);
@@ -624,7 +626,7 @@ test("real sockets: penguin, poker seat state, and a fight stream over Socket.IO
     s.emit("move", { x: seat.exit.x, y: seat.exit.y, flip: false, moving: false });
     await pause(100);
     const seated = waitFor<any>("pk:state", (v) => !!v && v.mySeat === 1);
-    assert.equal((await ask("sit", { seatId: "f2-pk0-2" })).ok, true);
+    assert.equal((await askUntilOk("sit", { seatId: "f2-pk0-2" })).ok, true);
     assert.equal((await seated).phase, "wait");
     const upd = waitFor<any>("pk:state", (v) => !!v && v.seats[1]?.stack === 200);
     assert.equal((await ask("pk:buyin", { amount: 200 })).ok, true);
@@ -637,7 +639,7 @@ test("real sockets: penguin, poker seat state, and a fight stream over Socket.IO
     s.emit("stand");
     await pause(100);
     const fighting = waitFor<any>("fg:state", (v) => v?.mode === "fight" && v.match?.phase === "fight", 8000);
-    const jf = await ask("fg:join", { char: 2, ladder: true });
+    const jf = await askUntilOk("fg:join", { char: 2, ladder: true }); // (standing up is processed a moment after it is sent)
     assert.equal(jf.ok, true);
     assert.equal(jf.view.chars[0], 2);
     const state = await fighting;

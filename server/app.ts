@@ -1,8 +1,10 @@
 // Builds the HTTP + Socket.IO server around a Room. index.ts starts it; tests start it on port 0.
-import { createServer, type Server as HttpServer } from "node:http";
+import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
+import { createReadStream } from "node:fs";
 import { Server, type Socket } from "socket.io";
 import type { ClientToServer, ServerToClient } from "../src/shared/protocol.ts";
-import { ARCADE_EVENTS, MOVE_HZ, ROOFTOP_EVENTS } from "../src/shared/protocol.ts";
+import { ARCADE_EVENTS, EXCHANGE_EVENTS, HOME_EVENTS, ROOM_EVENTS, MART_EVENTS, MOVE_HZ, PARTY_EVENTS, POSTER_EVENTS, ROOFTOP_EVENTS } from "../src/shared/protocol.ts";
+import { MEDIA_FILE_RE, POSTER_LIMITS, POSTER_TYPES, mimeOfFile } from "../src/shared/posters.ts";
 import { Room, type Conn, type RoomOptions } from "./room.ts";
 
 export type CafeServer = { room: Room; http: HttpServer; io: Server<ClientToServer, ServerToClient>; close: () => Promise<void> };
@@ -10,7 +12,50 @@ export type CafeServer = { room: Room; http: HttpServer; io: Server<ClientToServ
 export function createCafeServer(opts: { origins?: string[]; room?: RoomOptions } = {}): CafeServer {
   const room = new Room(opts.room);
 
+  // CORS for the poster endpoints: the same origins the socket accepts (any, when none are configured)
+  const allowOrigin = (req: IncomingMessage) => { const o = req.headers.origin; return !opts.origins?.length ? "*" : o && opts.origins.includes(o) ? o : opts.origins[0]; };
+  const json = (req: IncomingMessage, res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": allowOrigin(req), vary: "origin" }); res.end(JSON.stringify(body)); };
+
+  /** POST /posters/upload/<token>: the bytes for an upload ticket. Read with a hard size limit, then the Room checks and saves them. */
+  const handleUpload = (req: IncomingMessage, res: ServerResponse, tok: string) => {
+    const type = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+    if (!POSTER_TYPES[type]) return json(req, res, 415, { ok: false, reason: "Pictures (PNG, JPEG, GIF, WebP) and short videos (MP4, WebM) only." });
+    const limit = POSTER_LIMITS.videoBytes;
+    if (Number(req.headers["content-length"] ?? 0) > limit) { json(req, res, 413, { ok: false, reason: "That file is too big." }); req.destroy(); return; }
+    const chunks: Buffer[] = []; let total = 0, over = false;
+    req.on("data", (c: Buffer) => { total += c.length; if (total > limit) { over = true; chunks.length = 0; return; } if (!over) chunks.push(c); });
+    req.on("end", () => {
+      if (over) return json(req, res, 413, { ok: false, reason: "That file is too big." });
+      const r = room.posterUpload(tok, Buffer.concat(chunks));
+      json(req, res, r.ok ? 200 : 400, r.ok ? { ok: true } : r);
+    });
+    req.on("error", () => { try { json(req, res, 400, { ok: false, reason: "The upload was interrupted." }); } catch { /* the connection is gone */ } });
+  };
+
+  /** GET /media/<file>: a poster's picture or video, only by the random name the server made (anything else is a 404). */
+  const handleMedia = (req: IncomingMessage, res: ServerResponse, file: string) => {
+    if (!MEDIA_FILE_RE.test(file) || !room.posters.store.has(file)) { res.writeHead(404, { "access-control-allow-origin": "*" }).end("Not found"); return; }
+    const size = room.posters.store.size(file), mime = mimeOfFile(file) ?? "application/octet-stream";
+    const base = { "content-type": mime, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "cache-control": "public, max-age=86400, immutable", "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin", "accept-ranges": "bytes" };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""));
+    let start = 0, end = size - 1, status = 200;
+    if (m && (m[1] || m[2])) { // a byte range (so videos can seek)
+      if (m[1] === "") { start = Math.max(0, size - Number(m[2])); } else { start = Number(m[1]); if (m[2]) end = Math.min(end, Number(m[2])); }
+      if (start > end || start >= size) { res.writeHead(416, { ...base, "content-range": `bytes */${size}` }).end(); return; }
+      status = 206;
+    }
+    res.writeHead(status, { ...base, "content-length": end - start + 1, ...(status === 206 ? { "content-range": `bytes ${start}-${end}/${size}` } : {}) });
+    if (req.method === "HEAD") { res.end(); return; }
+    createReadStream(room.posters.store.path(file), { start, end }).on("error", () => res.destroy()).pipe(res);
+  };
+
   const http = createServer((req, res) => {
+    const path = (req.url ?? "").split("?")[0];
+    if (req.method === "OPTIONS" && path.startsWith("/posters/upload/")) { res.writeHead(204, { "access-control-allow-origin": allowOrigin(req), "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "600", vary: "origin" }).end(); return; }
+    const up = /^\/posters\/upload\/([0-9a-f]{32})$/.exec(path);
+    if (req.method === "POST" && up) return handleUpload(req, res, up[1]);
+    const media = /^\/media\/([^/]+)$/.exec(path);
+    if ((req.method === "GET" || req.method === "HEAD") && media) return handleMedia(req, res, media[1]);
     if (req.url === "/health") {
       res.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*" });
       res.end(JSON.stringify({ ok: true, online: room.online }));
@@ -45,6 +90,7 @@ export function createCafeServer(opts: { origins?: string[]; room?: RoomOptions 
     socket.on("profile", safe((d) => room.profile(id, d)));
     socket.on("drink", safe((d) => room.drink(id, d)));
     socket.on("emote", safe((d) => room.emote(id, d)));
+    socket.on("afk", safe((d) => room.afk(id, d)));
     socket.on("sit", safe((d, ack) => reply(ack, room.sit(id, d))));
     socket.on("stand", safe(() => room.stand(id)));
     socket.on("chat", safe((d, ack) => reply(ack, room.chat(id, d))));
@@ -66,11 +112,56 @@ export function createCafeServer(opts: { origins?: string[]; room?: RoomOptions 
       }));
     }
     // every Floor 3 request goes to the rooftop, which answers through the ack
+    // the Poster Wall (tickets, likes, comments; the file bytes themselves arrive over HTTP above)
+    for (const ev of POSTER_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        reply(ack, room.posterEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
+      }));
+    }
     for (const ev of ROOFTOP_EVENTS) {
       (socket as Socket).on(ev, safe((...args: unknown[]) => {
         const ack = args.at(-1);
         const payload = typeof args[0] === "function" ? undefined : args[0];
         reply(ack, room.rooftopEvent(id, ev, payload));
+      }));
+    }
+    // homes (buying and decorating decor) and private rooms (enter, invite, kick, close)
+    for (const ev of HOME_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        reply(ack, room.homeEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
+      }));
+    }
+    for (const ev of ROOM_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        const d = typeof args[0] === "function" ? undefined : args[0];
+        reply(ack, ev === "room:enter" ? room.roomEnter(id, d as never) : ev === "room:leave" ? room.roomLeave(id) : ev === "room:invite" ? room.roomInvite(id, d as never) : ev === "room:kick" ? room.roomKick(id, d as never) : ev === "room:who" ? room.roomWho(id) : room.roomClose(id));
+      }));
+    }
+    // the Pixel Mart, bean pickups and the event trigger
+    for (const ev of MART_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        const payload = typeof args[0] === "function" ? undefined : args[0];
+        reply(ack, room.martEvent(id, ev, payload));
+      }));
+    }
+    // Bean Street Exchange (Floor 7): orders, stops and options
+    for (const ev of EXCHANGE_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        const payload = typeof args[0] === "function" ? undefined : args[0];
+        reply(ack, room.exchangeEvent(id, ev, payload));
+      }));
+    }
+    // every Floor 4 party-table request goes to the party games, which answer through the ack
+    for (const ev of PARTY_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        const payload = typeof args[0] === "function" ? undefined : args[0];
+        reply(ack, room.partyEvent(id, ev, payload));
       }));
     }
     socket.on("disconnect", safe(() => room.leave(id)));

@@ -44,3 +44,6 @@ next-env.d.ts
 /server/data.json
 /server/data.json.tmp
 /server/data.json.corrupt-*
+
+# uploaded Poster Wall pictures and videos (saved by the cafe server)
+/server/media/

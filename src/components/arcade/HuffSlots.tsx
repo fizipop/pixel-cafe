@@ -4,6 +4,8 @@ import { HUFF, HUFF_BONUS, HUFF_NAMES, type HuffMachine, type HuffSpin, type Huf
 import type { HuffResultMsg } from "@/shared/protocol";
 import { ArcadeFrame, BetPicker, useBeans, type ArcadeProps } from "./ui";
 import { HuffSprite } from "./huffArt";
+import { SLOT_AUTO, speed } from "@/shared/autoplay";
+import { AutoHud, AutoPanel, sleep, useAutoPlay } from "./autoplay";
 
 // Two machines in one family. Each has its own reels, frame, paytable and bonus presentation; the server settles the
 // paid spin and any free spins in one request, and this window plays them back one after another.
@@ -23,8 +25,12 @@ const CONF = {
 const LEVEL_SYM: HuffSym[] = ["straw", "wood", "brick", "brick"];
 const rnd = (syms: readonly HuffSym[]) => syms[Math.floor(Math.random() * syms.length)];
 
-export default function HuffSlots({ machine, net, onClose, sfx, announce }: ArcadeProps & { machine: HuffMachine }) {
+export default function HuffSlots({ machine, net, onClose, sfx, announce: rawAnnounce }: ArcadeProps & { machine: HuffMachine }) {
   const cf = CONF[machine];
+  const auto = useAutoPlay(net, rawAnnounce);
+  const announce = auto.say; // during auto-play only jackpots, big wins and bonus rounds are announced
+  const alive = useRef(true);
+  const busyRef = useRef(false);
   const reels = machine === "huff" ? HUFF.reels : HUFF_BONUS.reels;
   const rows = 3;
   const beans = useBeans(net);
@@ -40,7 +46,7 @@ export default function HuffSlots({ machine, net, onClose, sfx, announce }: Arca
   const spinRef = useRef<boolean[]>(new Array(reels).fill(false));
 
   const clear = useCallback(() => { timers.current.forEach((t) => { window.clearTimeout(t); window.clearInterval(t); }); timers.current = []; }, []);
-  useEffect(() => () => { clear(); net.release(); }, [clear, net]);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; clear(); net.release(); }; }, [clear, net]);
   const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
 
   /** Which cells take part in a spin's wins (to light them up). */
@@ -60,10 +66,11 @@ export default function HuffSlots({ machine, net, onClose, sfx, announce }: Arca
     setWinCells(new Set());
     spinRef.current = new Array(reels).fill(true);
     setSpinning([...spinRef.current]);
-    sfx("spin");
+    if (!auto.turboRef.current && !auto.isActive()) sfx("spin");
     const iv = window.setInterval(() => setGrid((g) => g.map((col, r) => (spinRef.current[r] ? col.map(() => rnd(cf.reelSyms)) : col))), 70);
     timers.current.push(iv);
-    const step = fast ? 160 : 300, first = fast ? 380 : 650;
+    const t = auto.turboRef.current;
+    const step = speed(fast ? 160 : 300, t), first = speed(fast ? 380 : 650, t);
     for (let r = 0; r < reels; r++) later(first + r * step, () => {
       spinRef.current[r] = false;
       setSpinning([...spinRef.current]);
@@ -74,23 +81,28 @@ export default function HuffSlots({ machine, net, onClose, sfx, announce }: Arca
       window.clearInterval(iv);
       setWinCells(cellsOf(s));
       if (s.win > 0) sfx(s.win >= bet * 10 ? "jackpot" : "coin");
-      later(s.win > 0 || s.scatters >= 3 ? (fast ? 650 : 900) : fast ? 250 : 120, done);
+      later(speed(s.win > 0 || s.scatters >= 3 ? (fast ? 650 : 900) : fast ? 250 : 120, t), done);
     });
-  }, [bet, cellsOf, cf.reelSyms, reels, sfx]);
+  }, [auto, bet, cellsOf, cf.reelSyms, reels, sfx]);
 
-  const spin = useCallback(async () => {
-    if (busy) return;
+  /** One paid spin (plus any bonus free spins the server rolled). Resolves when it has all been shown; null if it could not be played. */
+  const spin = useCallback(async (): Promise<{ total: number; bonus: boolean; jackpot: boolean; mult: number } | null> => {
+    if (busyRef.current) return null;
     const before = net.beans;
-    if (before < bet) { setMsg({ text: "Not enough Cafe Beans for that bet.", good: false }); return; }
+    if (before < bet) { setMsg({ text: "Not enough Cafe Beans for that bet.", good: false }); return null; }
+    busyRef.current = true;
     setBusy(true); setMsg(null); setBonus(null); setBanner(null);
     const r = await net.call<HuffResultMsg>("huff:spin", { machine, bet });
-    if (!r.ok) { setBusy(false); setMsg({ text: r.reason, good: false }); return; }
+    if (!r.ok) { busyRef.current = false; setBusy(false); setMsg({ text: r.reason, good: false }); return null; }
     net.hold(before - bet);
     const [base, ...free] = r.spins;
     let shown = base.win;
+    return new Promise((resolve) => {
     const end = () => {
       net.release();
+      busyRef.current = false;
       setBusy(false);
+      resolve({ total: r.total, bonus: !!r.bonus, jackpot: !!r.jackpot, mult: r.total / bet });
       setBonus((b) => (b ? { ...b, left: 0 } : b));
       if (r.jackpot) { sfx("jackpot"); announce("JACKPOT!"); setBanner(machine === "huff" ? "★ BRICK HOUSE JACKPOT ★" : "★ MANSION JACKPOT ★"); }
       else if (r.total >= bet * 15) { sfx("jackpot"); announce("BIG WIN!"); }
@@ -133,15 +145,30 @@ export default function HuffSlots({ machine, net, onClose, sfx, announce }: Arca
           next();
         });
       };
-      later(900, next);
+      later(speed(900, auto.turboRef.current), next);
     });
-  }, [announce, bet, busy, machine, net, play, sfx]);
+    });
+  }, [announce, auto, bet, machine, net, play, sfx]);
+
+  /** Auto-Spin with the guardrails: stops on a bonus, big win / jackpot, low beans, the count, or Stop. */
+  const startAuto = useCallback(async (count: number) => {
+    if (busyRef.current || auto.isActive()) return;
+    auto.start(count);
+    while (alive.current && auto.isActive()) {
+      const out = await spin();
+      if (!alive.current) return;
+      if (!out) { auto.stop("funds"); return; }
+      const why = auto.record({ stake: bet, win: out.total, bestMult: out.mult, jackpot: out.jackpot, bonus: out.bonus }, net.beans, bet);
+      if (why) { setMsg({ text: `Auto-spin stopped (${why}). ${out.total > 0 ? `+${out.total} beans.` : ""}`, good: out.total > 0 }); return; }
+      await sleep(speed(300, auto.turboRef.current));
+    }
+  }, [auto, bet, net, spin]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.key === "Enter" || e.key === " ") && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); void spin(); } };
+    const onKey = (e: KeyboardEvent) => { if ((e.key === "Enter" || e.key === " ") && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); if (!auto.isActive()) void spin(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [spin]);
+  }, [auto, spin]);
 
   const cell = machine === "huff" ? 6 : 4;
   return (
@@ -181,9 +208,11 @@ export default function HuffSlots({ machine, net, onClose, sfx, announce }: Arca
               ))}
             </div>
           </div>
-          <div className="mb-3 flex justify-center"><BetPicker value={bet} onChange={setBet} balance={beans} disabled={busy} /></div>
+          <AutoHud auto={auto} label="AUTO-SPIN" />
+          <div className="mb-3 flex justify-center"><BetPicker value={bet} onChange={setBet} balance={beans} disabled={busy || auto.view.active} /></div>
           <div className="flex flex-col items-center gap-2">
-            <button className="px-btn !px-8 !py-4 !text-sm" disabled={busy || beans < bet} onClick={() => void spin()}>{busy ? "Spinning…" : `Spin (${bet})`}</button>
+            <button className="px-btn !px-8 !py-4 !text-sm" disabled={busy || auto.view.active || beans < bet} onClick={() => void spin()}>{busy ? "Spinning…" : `Spin (${bet})`}</button>
+            <AutoPanel auto={auto} counts={SLOT_AUTO} onStart={(n) => void startAuto(n)} disabled={busy || beans < bet} />
             <p className="min-h-7 text-xl" role="status">{msg && <span className={msg.good ? "text-mint" : "text-latte"}>{msg.text}</span>}</p>
           </div>
         </div>

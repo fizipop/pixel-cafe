@@ -5,6 +5,8 @@ import {
   TABLE_SOLIDS, ZONE_SIGNS, arcadeWalls, loungeSolids, plantBox, rigSeats, rigSolids, tableSeatList,
 } from "./arcadeLayout";
 import { FLOOR2_X, STAIRS } from "@/shared/floors";
+import type { LiveStore } from "@/net/live";
+import { buildBowlingAlley } from "./bowlingFloor";
 import { drawBroadcast, newAnim, stepAnim } from "./sportsBroadcast";
 import { sportsFeed } from "./sportsFeed";
 
@@ -29,8 +31,8 @@ function neonGlow(scene: Phaser.Scene, x: number, y: number, scale: number, tint
   return g;
 }
 
-/** The elevator on Floor 1 (so you can get up) plus everything on Floor 2, the Arcade & Casino. */
-export function buildArcadeFloor(b: FloorBuilder) {
+/** The elevator on Floor 1 (so you can get up) plus everything on Floor 2, the Arcade & Casino and the Bowling Alley below it. */
+export function buildArcadeFloor(b: FloorBuilder, live: LiveStore | null = null) {
   const { scene } = b;
 
   // ---- Floor 1: the elevator by the front windows
@@ -73,6 +75,7 @@ export function buildArcadeFloor(b: FloorBuilder) {
 
   // ---- cabinets, the casino machines and the leaderboard kiosk
   for (const m of MACHINES) {
+    if (m.game === "bowling") continue; // (the bowling stands are built with the alley)
     b.place(m.art, m.x, m.y);
     b.solid(m.solid.x, m.solid.y, m.solid.w, m.solid.h);
     neonGlow(scene, m.x + m.w / 2, m.y + 28, m.game ? 1.1 : 0.8, m.glow, m.game ? 0.3 : 0.18);
@@ -118,6 +121,9 @@ export function buildArcadeFloor(b: FloorBuilder) {
     const pb = plantBox([x, y]);
     b.solid(pb.x, pb.y, pb.w, pb.h);
   }
+
+  // ---- the bowling alley, directly below the poker and pool area
+  buildBowlingAlley(b, live);
 
   scene.add.image(FLOOR2_X, 0, "vignette").setOrigin(0).setDisplaySize(WORLD_W, ARCADE_H).setDepth(100000);
 }

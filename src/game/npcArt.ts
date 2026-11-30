@@ -176,6 +176,31 @@ Object.assign(LOOKS, {
   // Rosa, the rumour fan: grey curls, purple shawl
   rosa: { pal: { h: "#b8b8c4", s: "#e8c4a0", e: "#1f140d", t: "#7a3a8a", T: "#5a2a6a", a: "#7a3a8a", p: "#3a2a4a", b: "#2a1a10" }, overlays: [[0, 3, "hhhhhhhh"], [1, 2, "hhhhhhhhhh"], [3, 2, "h"], [3, 11, "h"]] },
   // Stella, the stargazer: star-print navy jacket, silver hair clip
+  // Pixel Mart crew
+  marty: { pal: { h: "#3a2a1a", s: "#d9a577", e: "#1f140d", t: "#2f9e5b", T: "#1f6e3e", a: "#2f9e5b", p: "#3a3a46", b: "#1f1f26", C: "#d9304a", A: "#fff6e0" }, overlays: [[0, 3, "CCCCCCCC"], [8, 5, "AAAA"], [9, 5, "AAAA"]] },
+  bea: { pal: { h: "#c8501a", s: "#f6d8b8", e: "#1f140d", t: "#c06bff", T: "#8a3fcf", a: "#c06bff", p: "#2a3a6a", b: "#fff6e0", C: "#f2c36b" }, overlays: [[0, 2, "hhhhhhhhhh"], [3, 2, "h......h"], [4, 2, "h......h"]] },
+  greta: { pal: { h: "#1a1a2a", s: "#e0b088", e: "#1f140d", t: "#f2c200", T: "#c8a000", a: "#f2c200", p: "#2a2a3a", b: "#1f1f26", G: "#1f140d", C: "#1f1f26" }, overlays: [[0, 3, "CCCCCCCC"], [4, 3, "sGeGGeGs"]] },
+  dex: { pal: { h: "#2a1a11", s: "#c68e5b", e: "#1f140d", t: "#f2c200", T: "#c8a000", a: "#f2c200", p: "#1f1f26", b: "#1f1f26", C: "#1f1f26" }, overlays: [[0, 3, "CCCCCCCC"], [8, 5, "CCCC"], [9, 5, "CCCC"]] },
+  ivy: { pal: { h: "#8a3a8a", s: "#f6d8b8", e: "#1f140d", t: "#58a6e0", T: "#2f6fa8", a: "#58a6e0", p: "#3a3a5a", b: "#fff6e0", C: "#ff5fa8" }, overlays: [[0, 3, "CCCCCCCC"], [1, 3, "CCCCCCCC"]] },
+  sketchy: { pal: { h: "#2a2a2a", s: "#b8c8a0", e: "#1f140d", t: "#8a7a56", T: "#6a5a3a", a: "#8a7a56", p: "#2a2a30", b: "#1f1f26", C: "#3a3226", G: "#1f140d" }, overlays: [[0, 3, "CCCCCCCC"], [1, 1, "CCCCCCCCCCCC"], [2, 3, "CCCCCCCC"], [4, 3, "sGeGGeGs"], [7, 2, "TTTTTTTTTT"], [8, 1, "TTTTTTTTTTTT"]] },
+  // Floor 7: the floor traders (bright pit jackets) and the exchange staff
+  tr_ace: { pal: { h: "#2a1a11", s: "#c68e5b", e: "#1f140d", t: "#d9304a", T: "#a82038", a: "#d9304a", p: "#2a2a3a", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  tr_bo: { pal: { h: "#16100c", s: "#8a5a3a", e: "#1f140d", t: "#f2c200", T: "#c8a000", a: "#f2c200", p: "#1f1f26", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  tr_cy: { pal: { h: "#c8501a", s: "#f6d8b8", e: "#1f140d", t: "#2f9e5b", T: "#1f6e3e", a: "#2f9e5b", p: "#3a3a46", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  tr_di: { pal: { h: "#4a2a1a", s: "#f1c27d", e: "#1f140d", t: "#58a6e0", T: "#2f6fa8", a: "#58a6e0", p: "#2a2a3a", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  tr_el: { pal: { h: "#8a3a8a", s: "#e0b088", e: "#1f140d", t: "#ff8a3a", T: "#c8601a", a: "#ff8a3a", p: "#1f1f26", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  tr_fox: { pal: { h: "#1a1a2a", s: "#d9a577", e: "#1f140d", t: "#c06bff", T: "#8a3fcf", a: "#c06bff", p: "#2a2a3a", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  tr_gus: { pal: { h: "#b8b8c4", s: "#e8c4a0", e: "#1f140d", t: "#3a8a8a", T: "#2a6a6a", a: "#3a8a8a", p: "#3a3a46", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  tr_hal: { pal: { h: "#3a2a1a", s: "#c68e5b", e: "#1f140d", t: "#ff5fa8", T: "#c0407a", a: "#ff5fa8", p: "#2a2a34", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  quill: { pal: { h: "#e8d0a0", s: "#f6d8b8", e: "#1f140d", t: "#1f2a5a", T: "#141e44", a: "#1f2a5a", p: "#2a2a34", b: "#1f1f26", G: "#1f140d", Y: "#f2c200" }, overlays: [[4, 3, "sGeGGeGs"], [7, 6, "YY"], [8, 6, "YY"]] },
+  vee: { pal: { h: "#16100c", s: "#8a5a3a", e: "#1f140d", t: "#3a3a46", T: "#2a2a34", a: "#3a3a46", p: "#2a2a34", b: "#1f1f26", C: "#58e1ff", W: "#fff6e0" }, overlays: [[0, 3, "CCCCCCCC"], [8, 4, "WWWW"]] },
+  // Floor 4 party hosts
+  webster: { pal: { h: "#3a2a1a", s: "#f1c27d", e: "#1f140d", t: "#5a3a8a", T: "#3a2560", a: "#5a3a8a", p: "#2a2a3a", b: "#1f140d", G: "#1f140d", Y: "#f2c36b" }, overlays: [[4, 3, "sGeGGeGs"], [7, 5, "YYYY"]] },
+  ollie: { pal: { h: "#2a1a11", s: "#c68e5b", e: "#1f140d", t: "#d9304a", T: "#a82038", a: "#d9304a", p: "#1f1f26", b: "#1f1f26", C: "#2f9e5b" }, overlays: [[0, 3, "CCCCCCCC"], [1, 3, "CCCCCCCC"]] },
+  doodle: { pal: { h: "#8a3f22", s: "#f6d8b8", e: "#1f140d", t: "#58a6e0", T: "#2f6fa8", a: "#58a6e0", p: "#e8d9b0", b: "#3a2a1a", C: "#ff5fa8", Y: "#f2c36b" }, overlays: [[0, 3, "CCCCCCCC"], [11, 12, "YY"], [12, 2, "Y"]] },
+  quizzy: { pal: { h: "#16100c", s: "#8a5a3a", e: "#1f140d", t: "#c06bff", T: "#8a3fcf", a: "#c06bff", p: "#2a1a4a", b: "#f2c36b", Y: "#fff6e0" }, overlays: [[7, 4, "YYYYYY"], [8, 6, "YY"]] },
+  fuse: { pal: { h: "#c8501a", s: "#f1c27d", e: "#1f140d", t: "#ff8a3a", T: "#c8601a", a: "#ff8a3a", p: "#3a3a46", b: "#1f1f26", C: "#f2c36b", G: "#1f140d" }, overlays: [[0, 3, "CCCCCCCC"], [4, 3, "sGGeeGGs"]] },
+  spark: { pal: { h: "#2a1a4a", s: "#d9a577", e: "#1f140d", t: "#1f1f26", T: "#0f0f16", a: "#1f1f26", p: "#2a2a3a", b: "#ff5fa8", C: "#58e1ff", Y: "#ff5fa8" }, overlays: [[0, 3, "CCCCCCCC"], [2, 2, "CY....YC"], [3, 2, "C......C"], [4, 2, "C......C"]] },
   stella: { pal: { h: "#e8d0a0", s: "#f6d8b8", e: "#1f140d", t: "#1f2a5a", T: "#141e44", a: "#1f2a5a", p: "#2a2a34", b: "#9fb8d8", Y: "#fff0a0" }, overlays: [...[3, 4, 5, 6].flatMap((r): Overlay[] => [[r, 2, "h"], [r, 11, "h"]]), [9, 4, "Y"], [11, 8, "Y"], [10, 6, "Y"]] },
   // Jules, the guitarist: flannel, beanie, a guitar slung across
   jules: { pal: { h: "#3a2a1a", s: "#c68e5b", e: "#1f140d", t: "#8a2a2a", T: "#6a1f1f", a: "#8a2a2a", p: "#2a3a5a", b: "#3a2a1a", C: "#3a5a3a", G: "#c88a3a", N: "#5a3a1a" }, overlays: [[0, 4, "CCCCCC"], [1, 3, "CCCCCCCC"], [10, 4, "GGG"], [11, 3, "GGGGG"], [9, 7, "NNN"], [8, 9, "NN"]] },

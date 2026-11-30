@@ -2,6 +2,7 @@
 import { TILE, WALL_H } from "./constants.ts";
 import { arcadeSeats } from "./arcadeLayout.ts";
 import { rooftopSeats } from "./rooftopLayout.ts";
+import { partySeats } from "./partyLayout.ts";
 
 // [col, row] of each table's top-left tile (tables are 2 tiles wide)
 export const TABLES: [number, number][] = [
@@ -25,6 +26,12 @@ export const COUNTER_ZONE = {
 
 // Cork board on the back wall, between the first two windows.
 export const BOARD = { x: 580, y: 12, w: 56, h: 46, spot: { x: 608, y: WALL_H + 8 } };
+
+/**
+ * The Poster Wall: a gallery panel standing on the cafe floor just to the right of the rumour board (the cork board on the back wall). Walk up
+ * to its spot and press E to see every poster, pin your own picture or video, and like and comment.
+ */
+export const POSTER_WALL = { x: 642, y: 100, w: 124, h: 76, solid: { x: 648, y: 152, w: 112, h: 22 }, spot: { x: 702, y: 188 } };
 
 export type Seat = {
   id: string;
@@ -105,6 +112,7 @@ export function buildSeats(): Seat[] {
   seats.push(...privateSeats());
   seats.push(...arcadeSeats()); // Floor 2: blackjack + roulette stools
   seats.push(...rooftopSeats()); // Floor 3: the logs around the campfire
+  seats.push(...partySeats()); // Floor 4: the five party tables and the lounge couches
   return seats;
 }
 

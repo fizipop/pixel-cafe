@@ -106,7 +106,7 @@ export class Sportsbook {
   bet(w: Who, x: Record<string, unknown>): ({ ok: true; tickets: SbTicketView[]; view: SbView }) | (Fail & { view?: SbView }) {
     const now = this.ctx.now();
     const stake = x.stake;
-    if (!Number.isInteger(stake) || (stake as number) < SB.MIN_STAKE || (stake as number) > SB.MAX_STAKE) return fail(`Stake between ${SB.MIN_STAKE} and ${SB.MAX_STAKE} Cafe Beans.`);
+    if (!Number.isInteger(stake) || (stake as number) < SB.MIN_STAKE || (stake as number) > SB.MAX_STAKE) return fail(`Stake a whole number of Cafe Beans: at least ${SB.MIN_STAKE}.`);
     const mode = x.mode === "singles" ? "singles" : "parlay";
     const raw = Array.isArray(x.legs) ? x.legs : [];
     if (raw.length < 1) return fail("Add a selection to your bet slip first.");
@@ -189,6 +189,8 @@ export class Sportsbook {
     this.repo.addSbHistory(done, KEEP_HISTORY);
     for (const t of done) {
       if (t.payout > 0) this.ctx.wallets.credit(t.clientId, t.payout);
+      const extra = t.status === "won" ? this.ctx.bonus?.("sports", t.payout - t.stake) ?? 0 : 0; // Happy Hour in the Sports Lounge
+      if (extra > 0) this.ctx.wallets.credit(t.clientId, extra);
       this.out.settled(t.clientId, ticketView(t));
     }
     for (const id of new Set(done.map((t) => t.clientId))) this.ctx.touch(id);

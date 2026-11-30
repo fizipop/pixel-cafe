@@ -5,7 +5,7 @@ import { chooseShot, legalTargets, needsCall, newPoolGame, placeCue, placeProble
 import type { PoolBallView, PoolView } from "../src/shared/protocol.ts";
 import { fail, type EngineCtx, type Fail, type Who } from "./arcadeTypes.ts";
 
-export const POOL_STAKES = [0, 10, 25, 50, 100];
+export const POOL_STAKES = [0, 10, 25, 50, 100, 500, 1000, 5000];
 export const POOL_TURN_MS = 45_000;
 export const POOL_OFFER_MS = 20_000;
 export const POOL_BOT_MS = 1600;

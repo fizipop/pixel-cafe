@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
 import { GRID } from "@/lib/editor";
 import { HeldCup } from "./heldCup";
+import { PetCompanion } from "./petCompanion";
 import { sitPose } from "./seats";
 import type { Seat } from "./layout";
 import type { DrinkKind } from "@/lib/drinks";
@@ -20,6 +21,10 @@ export class RemotePlayer {
   private label: Phaser.GameObjects.Text;
   private badge: Phaser.GameObjects.Image;
   private crown: Phaser.GameObjects.Image;
+  private afkTag: Phaser.GameObjects.Text;
+  private kingTag: Phaser.GameObjects.Text;
+  private kingCrown: Phaser.GameObjects.Image;
+  private king = false;
   private cup: HeldCup;
   private art = { minY: 8, maxY: 31 };
 
@@ -32,6 +37,7 @@ export class RemotePlayer {
   private lastX: number;
   private lastY: number;
   seat: Seat | null = null;
+  private companion: PetCompanion;
 
   constructor(scene: Phaser.Scene, s: PlayerState) {
     this.scene = scene;
@@ -52,8 +58,30 @@ export class RemotePlayer {
       .setResolution(3);
     this.badge = scene.add.image(0, 0, "cup_espresso").setVisible(false);
     this.crown = scene.add.image(0, 0, "crown").setVisible(false);
+    this.afkTag = scene.add
+      .text(0, 0, "AFK · AUTO-SPINNING", { fontFamily: "VT323, monospace", fontSize: "13px", color: "#1f140d", backgroundColor: "#f2c36b", padding: { x: 4, y: 0 } })
+      .setOrigin(0.5, 1).setResolution(3).setVisible(!!s.afk);
+    this.kingTag = scene.add
+      .text(0, 0, "KING OF THE CAFE", { fontFamily: "VT323, monospace", fontSize: "14px", color: "#fff6d0", stroke: "#8a5a10", strokeThickness: 3 })
+      .setOrigin(0.5, 1).setResolution(3).setVisible(false);
+    this.kingCrown = scene.add.image(0, 0, "king_crown").setOrigin(0.5, 1).setVisible(false);
     this.cup = new HeldCup(scene);
     this.setDrink(s.drink);
+    this.companion = new PetCompanion(scene);
+    this.companion.setPet(s.pet ?? null, s.petStage ?? 1);
+  }
+
+  /** The King of the Cafe: a glowing golden crown and an overhead badge. */
+  setKing(on: boolean) {
+    this.king = on;
+    this.kingTag.setVisible(on);
+    this.kingCrown.setVisible(on);
+  }
+  get x0() { return this.img.x; }
+
+  /** Auto-playing at a machine: a small "AFK / Auto-Spinning" tag floats above the name. */
+  setAfk(on: boolean) {
+    this.afkTag.setVisible(on);
   }
 
   /** Wearing today's #1 outfit: a small crown beside the name tag. */
@@ -90,6 +118,9 @@ export class RemotePlayer {
     this.paint(pixels);
   }
 
+  /** The pet that walks around with this player (other players see it too). */
+  setPet(id: string | null, stage: 1 | 2 | 3 = 1) { this.companion.setPet(id, stage); }
+
   setDrink(kind: DrinkKind | null) {
     if (kind) this.cup.show(kind);
     else this.cup.hide();
@@ -112,6 +143,7 @@ export class RemotePlayer {
       this.y += (this.ty - this.y) * k;
       if (Math.hypot(this.tx - this.x, this.ty - this.y) < 0.2) { this.x = this.tx; this.y = this.ty; }
     }
+    this.companion.update(time, this.x, this.y, !!this.seat);
     const moved = Math.hypot(this.x - this.lastX, this.y - this.lastY);
     this.lastX = this.x;
     this.lastY = this.y;
@@ -152,16 +184,26 @@ export class RemotePlayer {
     if (this.crown.visible) {
       this.crown.setPosition(Math.round(this.label.x + this.label.width / 2 + 7), Math.round(this.label.y - this.label.height / 2) - 1).setDepth(80001);
     }
+    let stack = this.label.y - this.label.height - 2;
+    if (this.afkTag.visible) { this.afkTag.setPosition(Math.round(this.label.x), Math.round(stack)).setDepth(80002); stack -= 16; }
+    if (this.king) {
+      this.kingTag.setPosition(Math.round(this.label.x), Math.round(stack)).setDepth(80003).setAlpha(0.8 + 0.2 * Math.sin(time / 180));
+      this.kingCrown.setPosition(Math.round(this.label.x), Math.round(stack - 15)).setDepth(80003);
+    }
     const handY = artTop + (maxY - minY + 1) * 0.62;
     this.cup.follow(this.img.x + (this.img.flipX ? -9 : 9), handY, this.img.depth + 1, time);
   }
 
   destroy() {
+    this.companion.destroy();
     this.img.destroy();
     this.shadow.destroy();
     this.label.destroy();
     this.badge.destroy();
     this.crown.destroy();
+    this.afkTag.destroy();
+    this.kingTag.destroy();
+    this.kingCrown.destroy();
     this.cup.hide();
     this.cup.destroy();
     if (this.scene.textures.exists(this.texKey)) this.scene.textures.remove(this.texKey);

@@ -195,7 +195,7 @@ export class BlackjackEngine {
   private settle() {
     for (const h of this.hands) {
       h.result = settleBlackjack(h.cards, this.dealer);
-      h.payout = blackjackReturn(h.result, h.bet);
+      h.payout = this.ctx.boost?.(h.clientId, blackjackReturn(h.result, h.bet), h.bet) ?? blackjackReturn(h.result, h.bet);
       if (h.payout > 0) { this.ctx.wallets.credit(h.clientId, h.payout); this.ctx.touch(h.clientId); }
     }
     this.phase = "payout";

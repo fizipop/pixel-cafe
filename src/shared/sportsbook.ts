@@ -11,8 +11,8 @@ import { LEAGUES, playerById, STAT_LABEL, teamById, type Sport, type StatKey, ty
 import { cloneSim, regulationSeconds, simulateToEnd, statOf, type Rng, type SimState } from "./sportsSim.ts";
 
 export const SB = {
-  MIN_STAKE: 5,
-  MAX_STAKE: 500,
+  MIN_STAKE: 1,
+  MAX_STAKE: 1_000_000_000_000, // no table cap: bounded only by your balance (and the wallet ceiling, so payouts never overflow)
   MAX_LEGS: 6,
   MAX_PARLAY_ODDS: 250,
   MAX_OPEN_TICKETS: 25,
