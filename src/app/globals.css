@@ -184,3 +184,10 @@ canvas.pixelated {
 @keyframes secret-banner { 0% { transform: translateY(-120%); opacity: 0; } 12%, 88% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-120%); opacity: 0; } }
 .secret-banner { animation: secret-banner 7s ease-in-out forwards; background: linear-gradient(90deg, #2a0a4a, #6a1a8a, #2a0a4a); }
 @media (prefers-reduced-motion: reduce) { .box-shake { animation: none; } .box-burst { animation-duration: 0.01s; } .box-reveal { animation: none; } .secret-banner { animation: none; } }
+
+/* The Bean Street Gazette: a quick page-turn when you flip to the next or the previous ticker */
+@keyframes gz-next { from { transform: perspective(1500px) rotateY(-62deg); opacity: 0.25; } to { transform: perspective(1500px) rotateY(0); opacity: 1; } }
+@keyframes gz-prev { from { transform: perspective(1500px) rotateY(62deg); opacity: 0.25; } to { transform: perspective(1500px) rotateY(0); opacity: 1; } }
+.gz-flip-next { animation: gz-next 0.34s ease-out; transform-origin: left center; }
+.gz-flip-prev { animation: gz-prev 0.34s ease-out; transform-origin: right center; }
+@media (prefers-reduced-motion: reduce) { .gz-flip-next, .gz-flip-prev { animation: none; } }

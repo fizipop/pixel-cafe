@@ -38,6 +38,14 @@ export type NpcLook = { pal: Record<string, string>; overlays: Overlay[] };
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
+/** A floor trader: white dress shirt, a waistcoat in `vest` and a tie in `tie`. */
+function trader(h: string, skin: string, vest: string, tie: string): NpcLook {
+  return {
+    pal: { h, s: skin, e: "#1f140d", t: "#f4f4f8", T: "#c9cdd8", a: "#f4f4f8", p: "#2a2a3a", b: "#1f1f26", V: vest, I: tie },
+    overlays: [[8, 4, "VVVVVV"], [9, 4, "VVVVVV"], [10, 4, "VVVVVV"], [11, 4, "VVVVVV"], [12, 4, "VVVVVV"], [7, 6, "II"], [8, 6, "II"], [9, 6, "II"], [10, 6, "II"]],
+  };
+}
+
 export const LOOKS: Record<string, NpcLook> = {
   // Barista: green shirt, cream apron, rust beret
   mina: {
@@ -184,14 +192,20 @@ Object.assign(LOOKS, {
   ivy: { pal: { h: "#8a3a8a", s: "#f6d8b8", e: "#1f140d", t: "#58a6e0", T: "#2f6fa8", a: "#58a6e0", p: "#3a3a5a", b: "#fff6e0", C: "#ff5fa8" }, overlays: [[0, 3, "CCCCCCCC"], [1, 3, "CCCCCCCC"]] },
   sketchy: { pal: { h: "#2a2a2a", s: "#b8c8a0", e: "#1f140d", t: "#8a7a56", T: "#6a5a3a", a: "#8a7a56", p: "#2a2a30", b: "#1f1f26", C: "#3a3226", G: "#1f140d" }, overlays: [[0, 3, "CCCCCCCC"], [1, 1, "CCCCCCCCCCCC"], [2, 3, "CCCCCCCC"], [4, 3, "sGeGGeGs"], [7, 2, "TTTTTTTTTT"], [8, 1, "TTTTTTTTTTTT"]] },
   // Floor 7: the floor traders (bright pit jackets) and the exchange staff
-  tr_ace: { pal: { h: "#2a1a11", s: "#c68e5b", e: "#1f140d", t: "#d9304a", T: "#a82038", a: "#d9304a", p: "#2a2a3a", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
-  tr_bo: { pal: { h: "#16100c", s: "#8a5a3a", e: "#1f140d", t: "#f2c200", T: "#c8a000", a: "#f2c200", p: "#1f1f26", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
-  tr_cy: { pal: { h: "#c8501a", s: "#f6d8b8", e: "#1f140d", t: "#2f9e5b", T: "#1f6e3e", a: "#2f9e5b", p: "#3a3a46", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
-  tr_di: { pal: { h: "#4a2a1a", s: "#f1c27d", e: "#1f140d", t: "#58a6e0", T: "#2f6fa8", a: "#58a6e0", p: "#2a2a3a", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
-  tr_el: { pal: { h: "#8a3a8a", s: "#e0b088", e: "#1f140d", t: "#ff8a3a", T: "#c8601a", a: "#ff8a3a", p: "#1f1f26", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
-  tr_fox: { pal: { h: "#1a1a2a", s: "#d9a577", e: "#1f140d", t: "#c06bff", T: "#8a3fcf", a: "#c06bff", p: "#2a2a3a", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
-  tr_gus: { pal: { h: "#b8b8c4", s: "#e8c4a0", e: "#1f140d", t: "#3a8a8a", T: "#2a6a6a", a: "#3a8a8a", p: "#3a3a46", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
-  tr_hal: { pal: { h: "#3a2a1a", s: "#c68e5b", e: "#1f140d", t: "#ff5fa8", T: "#c0407a", a: "#ff5fa8", p: "#2a2a34", b: "#1f1f26", C: "#f2c200", W: "#fff6e0" }, overlays: [[7, 3, "CCCCCCCC"], [9, 6, "WW"]] },
+  // (the traders wear dress shirts, waistcoats and ties: see trader() below)
+  tr_ace: trader("#2a1a11", "#c68e5b", "#2a2a44", "#d9304a"),
+  tr_bo: trader("#16100c", "#8a5a3a", "#3a3a46", "#f2c200"),
+  tr_cy: trader("#c8501a", "#f6d8b8", "#5a1a24", "#2f9e5b"),
+  tr_di: trader("#4a2a1a", "#f1c27d", "#1f3a5a", "#f2f2f2"),
+  tr_el: trader("#8a3a8a", "#e0b088", "#2a2a30", "#ff8a3a"),
+  tr_fox: trader("#1a1a2a", "#d9a577", "#3a2a5a", "#c06bff"),
+  tr_gus: trader("#b8b8c4", "#e8c4a0", "#2a4a4a", "#58a6e0"),
+  tr_hal: trader("#3a2a1a", "#c68e5b", "#4a2a2a", "#f2c36b"),
+  // the Leaked Tipster: a tan trench coat with the collar up, a fedora and dark sunglasses
+  shade: {
+    pal: { h: "#1a1410", s: "#d9b48a", e: "#1f140d", t: "#a8895a", T: "#7a603a", a: "#a8895a", p: "#8a6e46", b: "#1f1f26", C: "#3a2e24", G: "#0a0a0e", W: "#d8cfb8" },
+    overlays: [[0, 3, "CCCCCCCC"], [1, 2, "CCCCCCCCCC"], [2, 3, "CCCCCCCC"], [4, 3, "sGGGGGGs"], [7, 3, "TTTTTTTT"], [8, 6, "WW"], [9, 6, "TT"], [10, 6, "TT"], [11, 6, "TT"], [12, 4, "TTTTTT"], [13, 3, "TTTTTTTT"], [14, 3, "pppppppp"], [15, 3, "pppppppp"], [16, 3, "pppppppp"], [17, 3, "ppp..ppp"]],
+  },
   quill: { pal: { h: "#e8d0a0", s: "#f6d8b8", e: "#1f140d", t: "#1f2a5a", T: "#141e44", a: "#1f2a5a", p: "#2a2a34", b: "#1f1f26", G: "#1f140d", Y: "#f2c200" }, overlays: [[4, 3, "sGeGGeGs"], [7, 6, "YY"], [8, 6, "YY"]] },
   vee: { pal: { h: "#16100c", s: "#8a5a3a", e: "#1f140d", t: "#3a3a46", T: "#2a2a34", a: "#3a3a46", p: "#2a2a34", b: "#1f1f26", C: "#58e1ff", W: "#fff6e0" }, overlays: [[0, 3, "CCCCCCCC"], [8, 4, "WWWW"]] },
   // Floor 4 party hosts

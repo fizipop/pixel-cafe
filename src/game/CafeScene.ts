@@ -25,8 +25,10 @@ import { buildRooftopFloor } from "./rooftopFloor";
 import { buildAlleyTextures, buildMartTextures } from "./martArt";
 import { buildExchangeTextures } from "./exchangeArt";
 import { ExchangeFloor } from "./exchangeFloor";
+import { perfStore } from "@/lib/perf";
+import { setFpsLimit } from "./fpsLimit";
 import { exchangeCrew } from "./exchangeCrowd";
-import { DESKS, DESK_RANGE, type Desk } from "./exchangeLayout";
+import { DESKS, DESK_RANGE, GAZETTE, type Desk } from "./exchangeLayout";
 import { ALLEY_CURTAIN, ALLEY_WALLS, VENDOR_SPOT, VENDOR_TABLE, MART_FIXTURES, STORE_EXIT, STORE_FRONT, STORE_PLANTS, STORE_PROPS, STORE_SIGN, STORE_SIGNS, STORE_TVS, floor5Solids, plantBox, type MartFixture } from "./martLayout";
 import { RoomWorld } from "./roomWorld";
 import { buildDecorTextures, drawScreen } from "./roomArt";
@@ -79,6 +81,10 @@ export type CafeCallbacks = {
   onOpenVials: () => void;
   /** E at a trading desk on Floor 7: open the Trading Terminal. */
   onOpenExchange: () => void;
+  /** E at the Leaked Tipster in the hallway outside the exchange office: open his (very sketchy) shop. */
+  onOpenTipster: () => void;
+  /** E at the newsstand in the Floor 7 lobby: open The Bean Street Gazette, Ticker Ledger. */
+  onOpenGazette: () => void;
   /** E at the Pixel Mart (the aisle you stand at picks the tab): open the store window. */
   onOpenMart: (aisle: Aisle) => void;
   /** Sit at a Floor 4 party table (or press E there): open that table's lobby / game window. */
@@ -137,6 +143,7 @@ type Target =
   | { kind: "storedoor" }
   | { kind: "vendor" }
   | { kind: "desk"; desk: Desk }
+  | { kind: "gazette" }
   | { kind: "storeexit" }
   | { kind: "roomdoor" }
   | { kind: "roomitem"; item: { uid: string; x: number; y: number; label: string } };
@@ -276,7 +283,10 @@ export class CafeScene extends Phaser.Scene {
       .setVisible(false);
 
     const cam = this.cameras.main;
-    cam.setZoom(2);
+    cam.setZoom(2 * perfStore.profile.renderScale); // (the canvas is drawn at this fraction of its size on weaker devices: the zoom keeps the view the same)
+    this.applyPerf();
+    const offPerf = perfStore.subscribe(() => this.applyPerf());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offPerf);
     cam.setBounds(0, -CAM_TOP, WORLD_W, WORLD_H + CAM_TOP); // Floor 1; changeFloor() moves this to the floor you travel to
     // the ceiling band above each floor (what the camera shows behind the HUD's top bar)
     for (const [x0, col] of [[0, 0x140d08], [FLOOR2_X, 0x0a0716], [FLOOR3_X, 0x0b1020], [FLOOR4_X, 0x120a22], [FLOOR5_X, 0x1a1a14], [FLOOR6_X, 0x0b0814], [FLOOR7_X, 0x06081a]] as const) this.add.rectangle(x0, -CAM_TOP, WORLD_W, CAM_TOP, col).setOrigin(0).setDepth(0);
@@ -557,6 +567,7 @@ export class CafeScene extends Phaser.Scene {
       sfx: (n) => this.sfx(n),
     });
     this.exchangeFloor.build();
+    this.exchangeFloor.setPerf(perfStore.profile);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.exchangeFloor?.destroy(); this.exchangeFloor = null; });
   }
 
@@ -678,7 +689,7 @@ export class CafeScene extends Phaser.Scene {
     this.rainTimer = this.time.addEvent({
       delay: 60, loop: true,
       callback: () => {
-        if (this.floor !== 1) return;
+        if (this.floor !== 1 || Math.random() > perfStore.profile.fx) return;
         const x = 40 + Math.random() * 940;
         const p = this.add.image(x, 100, "golden_bean").setScale(0.45 + Math.random() * 0.3).setDepth(90004).setAlpha(0.9);
         this.tweens.add({ targets: p, y: 100 + 300 + Math.random() * 360, angle: 240, alpha: 0, duration: 1200 + Math.random() * 900, ease: "Sine.easeIn", onComplete: () => p.destroy() });
@@ -967,6 +978,8 @@ export class CafeScene extends Phaser.Scene {
         const dd = Math.hypot(px - dk.spot.x, py - dk.spot.y);
         if (dd <= DESK_RANGE) offer(dd, { kind: "desk", desk: dk });
       }
+      const gd = Math.hypot(px - GAZETTE.spot.x, py - GAZETTE.spot.y);
+      if (gd <= GAZETTE.reach) offer(gd, { kind: "gazette" });
     }
     if (this.floor === 6 && this.roomWorld) {
       const rd = Math.hypot(px - DOOR.spot.x, py - DOOR.spot.y);
@@ -1037,6 +1050,7 @@ export class CafeScene extends Phaser.Scene {
       case "counter": return "Press E to make a drink";
       case "board": return "Press E to read the rumours";
       case "posters": return "Press E to see the Poster Wall";
+      case "gazette": return "Press E to read The Bean Street Gazette (a page for every ticker)";
       case "jukebox": return "Press E to use the jukebox";
       case "guestbook": return "Press E to open the guestbook";
       case "outfits": return "Press E to view the Outfit Board";
@@ -1064,10 +1078,11 @@ export class CafeScene extends Phaser.Scene {
     const cb = this.cb();
     switch (t.kind) {
       case "seat": this.sit(t.seat); break;
-      case "npc": this.sfx("interact"); this.talkTo(t.npc); if (t.npc.spec.id === "marty") cb?.onOpenMart("register"); break;
+      case "npc": this.sfx("interact"); this.talkTo(t.npc); if (t.npc.spec.id === "marty") cb?.onOpenMart("register"); else if (t.npc.spec.id === "shade") cb?.onOpenTipster(); break;
       case "counter": this.sfx("interact"); cb?.onOpenOrder(); break;
       case "board": this.sfx("interact"); cb?.onOpenBoard(); break;
       case "posters": this.sfx("interact"); cb?.onOpenPosters(); break;
+      case "gazette": this.sfx("interact"); cb?.onOpenGazette(); break;
       case "jukebox": this.sfx("jukebox"); cb?.onOpenJukebox(); break;
       case "guestbook": this.sfx("page"); cb?.onOpenGuestbook(); break;
       case "outfits": this.sfx("page"); cb?.onOpenOutfits(); break;
@@ -1272,7 +1287,21 @@ export class CafeScene extends Phaser.Scene {
 
   // --------------------------------------------------------------- update
 
+  /** Graphics / Performance mode: the camera zoom that matches the render scale, the frame cap, and which optional layers are drawn. */
+  private applyPerf() {
+    const p = perfStore.profile;
+    this.cameras.main.setZoom(2 * p.renderScale);
+    setFpsLimit(this.game, p.fpsCap);
+    for (const o of this.children.list) {
+      const key = (o as Phaser.GameObjects.Image).texture?.key;
+      if (key === "vignette") (o as Phaser.GameObjects.Image).setVisible(p.vignette);
+      else if (key === "glow") (o as Phaser.GameObjects.Image).setVisible(p.glow);
+    }
+    this.exchangeFloor?.setPerf(p);
+  }
+
   update(time: number, delta: number) {
+    perfStore.report(delta); // (Auto mode watches the frame rate and steps the level up or down)
     this.bubbles.update(time);
     // NPCs only think when the player is on their floor (a hidden floor costs nothing)
     for (const npc of this.npcs) if ((npc.spec.floor ?? 1) === this.floor || npc.spec.behavior === "barista") npc.update(time, delta);
@@ -1406,6 +1435,7 @@ export class CafeScene extends Phaser.Scene {
       delay: 1500,
       loop: true,
       callback: () => {
+        if (this.floor !== 1 || Math.random() > perfStore.profile.fx) return; // (nobody sees them from another floor)
         const n = this.add
           .image(j.x + 8 + Math.random() * 16, j.y - 2, "mini_note")
           .setTint(MOOD_GLOW[this.jukeMood ?? "dusk"])

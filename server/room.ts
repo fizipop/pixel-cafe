@@ -3,6 +3,7 @@
 //
 // Players are addressed by socket id. In seat/table state they appear as the occupant id
 // "player:<socket id>" (NPCs are "npc:<name>"), the same ids the client uses.
+import { isSafeProfileId } from "./security.ts";
 import { SeatState, type SeatSnapshot } from "../src/game/seats.ts";
 import { arcadeSeatInfo } from "../src/game/arcadeLayout.ts";
 import { isFireSeat } from "../src/game/rooftopLayout.ts";
@@ -56,6 +57,7 @@ export interface Conn {
 type Player = {
   conn: Conn;
   clientId: string;
+  admin: boolean;
   state: PlayerState;
   seat: string | null;
   lastChat: number;
@@ -296,19 +298,21 @@ export class Room {
 
   // ---------------------------------------------------------- join/leave
 
-  join(conn: Conn, payload: JoinPayload): { ok: true; init: InitPayload } | { ok: false; reason: string } {
+  /** `auth` is who the server's login system says this is: it wins over anything the client sent about itself. */
+  join(conn: Conn, payload: JoinPayload, auth?: { accountId: string; admin: boolean }): { ok: true; init: InitPayload } | { ok: false; reason: string } {
     if (this.players.has(conn.id)) this.leave(conn.id); // re-join on the same socket
     if (this.players.size >= this.maxPlayers) return { ok: false, reason: "The cafe is full right now. Try again soon." };
     const pixels = sanitizePixels(payload?.pixels);
     if (!pixels) return { ok: false, reason: "Bad character data." };
-    const clientId = typeof payload.clientId === "string" ? payload.clientId.slice(0, 64) : "";
+    const clientId = auth ? auth.accountId : typeof payload?.clientId === "string" ? payload.clientId.slice(0, 64) : "";
     if (!clientId) return { ok: false, reason: "Missing client id." };
+    if (!isSafeProfileId(clientId)) return { ok: false, reason: "Bad client id." };
     const name = escapeHtml(cleanLine(typeof payload.name === "string" ? payload.name : "").slice(0, NAME_MAX)) || "Guest";
 
     const state: PlayerState = { id: conn.id, name, pixels, x: SPAWN.x, y: SPAWN.y, flip: false, moving: false, drink: null, floor: 1, pet: this.homes.home(clientId).companion, petStage: stageOf(this.homes.home(clientId).petXp[this.homes.home(clientId).companion ?? ""] ?? 0) };
     const others = [...this.players.values()].filter((p) => p.floor === 1).map((p) => p.state); // everyone starts on Floor 1
-    this.players.set(conn.id, { conn, clientId, state, seat: null, lastChat: 0, lastEmote: 0, lastProfile: 0, dirty: false, tableKey: "", floor: 1, room: null, back: null });
-    this.arcade.wallets.ensure(clientId, name, typeof payload.beans === "number" ? payload.beans : 0);
+    this.players.set(conn.id, { conn, clientId, admin: !!auth?.admin, state, seat: null, lastChat: 0, lastEmote: 0, lastProfile: 0, dirty: false, tableKey: "", floor: 1, room: null, back: null });
+    this.arcade.wallets.ensure(clientId, name, !auth && typeof payload.beans === "number" ? payload.beans : 0); // (a logged-in player's own claim about their balance is never used)
     const topup = this.arcade.wallets.topup(clientId);
     this.flash.join(clientId);
     this.outfits.seen(clientId, name, pixels);
@@ -659,7 +663,7 @@ export class Room {
     const [cmd, ...args] = line.slice(1).trim().split(" ").filter(Boolean);
     const name = (cmd ?? "").toLowerCase();
     if (!["givebeans", "setbeans", "triggerflash", "help"].includes(name)) { say(`Unknown command "/${cmd}". Try /givebeans <amount>, /setbeans <amount> or /triggerflash.`); return { ok: true }; }
-    if (!this.devCommands) { say("Test commands are turned off on this server."); return { ok: true }; }
+    if (!this.devCommands && !p.admin) { say("Test commands are turned off on this server."); return { ok: true }; }
     const fmt = (n: number) => n.toLocaleString("en-US");
     if (name === "help") { say("/givebeans <amount> · /setbeans <amount> · /triggerflash (amounts accept 50k or 2m)"); return { ok: true }; }
     if (name === "triggerflash") {
@@ -996,6 +1000,8 @@ export class Room {
       case "ex:stop": return this.exchange.stop(w, x);
       case "ex:optbuy": return this.exchange.optBuy(w, x);
       case "ex:optsell": return this.exchange.optSell(w, x);
+      case "ex:tip": return this.exchange.tipBuy(w, x);
+      case "ex:gazette": return this.exchange.gazette(x);
       default: return { ok: false, reason: "Unknown request." };
     }
   }

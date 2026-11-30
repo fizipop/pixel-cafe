@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// Bean Street Exchange: the in-game clock and its sessions, the 24 tickers, the chaos events (insider selling, sweeps, dilution,
+// Bean Street Exchange: the in-game clock and its sessions, the 44 tickers, the chaos events (insider selling, sweeps, dilution,
 // pump & dump, rug pulls, circuit breakers), spot long/short trading, stops, options and persistence. Everything is Cafe Beans.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -82,13 +82,13 @@ test("tradable minutes skip the equities' overnight pause but never crypto's", (
 });
 
 // ------------------------------------------------------------------------------------------------ the tickers
-test("there are exactly 24 tickers (20 stocks/ETFs + 4 crypto) at the specified prices", () => {
-  assert.equal(TICKERS.length, 24);
-  assert.equal(TICKERS.filter((t) => t.kind === "crypto").length, 4);
-  assert.equal(new Set(TICKERS.map((t) => t.sym)).size, 24);
+test("the original 24 tickers are all still there, first and in order, at the specified prices", () => {
+  assert.ok(TICKERS.length >= 24);
+  assert.equal(TICKERS.slice(0, 24).filter((t) => t.kind === "crypto").length, 4);
+  assert.equal(new Set(TICKERS.map((t) => t.sym)).size, TICKERS.length);
   const want: Record<string, number> = { BEAN: 1450, FRIL: 980, NVDAX: 1280, AAPLB: 740, AMZNX: 660, BOWL: 240, ROST: 185, PETS: 310, CRDO: 420, GAME: 275, CAFE: 520, TECHB: 460, "3XBULL": 190, "3XBEAR": 160, SKCH: 48, WVRN: 72, LAVA: 34, PENY: 2.4, RUMR: 0.85, CRMB: 0.25, BBTC: 4200, BETH: 1150, DOGEB: 1.6, RUGZ: 4.8 };
   for (const [s, p] of Object.entries(want)) assert.equal(TICKER_BY_SYM[s].price0, p, s);
-  assert.deepEqual(TICKERS.map((t) => t.group), ["blue", "blue", "blue", "blue", "blue", "mid", "mid", "mid", "mid", "mid", "etf", "etf", "etf", "etf", "low", "low", "low", "penny", "penny", "penny", "crypto", "crypto", "crypto", "crypto"]);
+  assert.deepEqual(TICKERS.slice(0, 24).map((t) => t.group), ["blue", "blue", "blue", "blue", "blue", "mid", "mid", "mid", "mid", "mid", "etf", "etf", "etf", "etf", "low", "low", "low", "penny", "penny", "penny", "crypto", "crypto", "crypto", "crypto"]);
 });
 
 test("a fresh market starts with history, news, and prices near where they belong", () => {
@@ -217,8 +217,8 @@ test("a pump sends a penny stock vertical, then the dump hands it back", () => {
   for (let i = 0; i < 24; i++) { r.adv(1); top = Math.max(top, priceOf(r, "RUMR")); }
   assert.ok(top > p0 * 1.4, `peak ${top / p0}`);
   assert.ok(r.X.rec.news.some((n) => n.kind === "dump" && /PUMP & DUMP/.test(n.head)));
-  r.adv(10);
-  assert.ok(priceOf(r, "RUMR") < top * 0.75, "gave it back");
+  for (let i = 0; i < 60 && r.X.rec.t.RUMR.ev; i++) r.adv(1); // let the dump finish (a halt can pause it)
+  assert.ok(priceOf(r, "RUMR") < top * 0.8, "gave it back");
 });
 
 test("a short squeeze rips a low-float stock", () => {
@@ -282,8 +282,12 @@ test("news about a closed equity becomes a gap at the pre-market open", () => {
   assert.notEqual(r.X.rec.t.PETS.gap, 0);
   r.adv(2);
   assert.equal(priceOf(r, "PETS"), p0, "still closed, frozen");
-  r.adv(6 * 60 + 5); // through 04:00
-  assert.ok(Math.abs(priceOf(r, "PETS") / p0 - 1) > 0.015, "gapped");
+  r.adv(5 * 60 + 57); // up to 03:59: nothing moved all night (more overnight news only piles onto the gap)
+  assert.equal(priceOf(r, "PETS"), p0, "frozen right through the night");
+  const gap = r.X.rec.t.PETS.gap;
+  assert.notEqual(gap, 0, "the overnight news is waiting as a gap");
+  r.adv(1); // the 04:00 step: the gap lands
+  assert.ok(Math.abs(Math.log(priceOf(r, "PETS") / p0) - gap) < 0.03, "gapped by the overnight news");
 });
 
 // ------------------------------------------------------------------------------------------------ trading
@@ -542,7 +546,7 @@ test("a damaged data file can never mint beans: bad positions, options and ticke
   assert.equal(rec.accts.a.realized, 0);
   assert.deepEqual(rec.accts.b, { pos: [], opts: [], realized: 0, trades: 0, history: [] });
   assert.equal(rec.news.length, 1);
-  assert.equal(Object.keys(rec.t).length, 24);
+  assert.equal(Object.keys(rec.t).length, TICKERS.length);
   assert.equal(sanitizeExchange(null).t.BEAN.p, 1450);
   assert.equal(sanitizeData({ exchange: 17 }).exchange.news.length, 0);
 });

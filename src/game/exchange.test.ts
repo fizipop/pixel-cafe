@@ -1,16 +1,22 @@
-// Bean Street Exchange, the browser side: the Floor 7 layout (walkable, no overlaps, a gate into the pit), the floor registry,
-// the crew, the live market mirror (candle merging, the unread News badge) and the chart helpers.
+// Bean Street Exchange, the browser side: the Floor 7 Wall Street office layout (walkable, no overlaps, a door through the glass),
+// the floor registry, the crew (traders, analyst, compliance and the Leaked Tipster), the live market mirror (candle merging,
+// the unread News badge, the Tipster tallies) and the chart helpers.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DESKS, PIT, QUILL_HOME, TIERS, TRADER_HOMES, VEE_HOME, WALL, X7, EXCHANGE_PLANTS, floor7Solids, inGate, pitRingSolids, ringScreens } from "./exchangeLayout.ts";
-import { exchangeCrew, PIT_IDLE, PIT_SHOUTS } from "./exchangeCrowd.ts";
+import {
+  ALCOVE, BULL, COOLERS, DESKS, GAZETTE, DOOR, DOOR_SPOT, EXECS, EXEC_DESKS, EXCHANGE_PLANTS, PARTITION, QUILL_HOME, TIPSTER_HOME, TRADER_HOMES, VEE_HOME, WALL, X7,
+  execGlass, floor7Solids,
+} from "./exchangeLayout.ts";
+import { DESK_IDLE, DESK_SHOUTS, exchangeCrew } from "./exchangeCrowd.ts";
+import { readFileSync } from "node:fs";
 import { LOOKS } from "./npcArt.ts";
 import { WORLD_H, WORLD_W } from "./constants.ts";
 import { FLOORS, FLOOR_NAMES, FLOOR7_X, STAIRS, WORLD_TOTAL_W, clampToFloor, floorBounds, floorOfX, isFloor } from "../shared/floors.ts";
 import { ExchangeFeed } from "../net/exchangeFeed.ts";
 import { SFX_NAMES } from "../lib/sfx.ts";
+import { TIPS, TIPSTER_GREET, TIPSTER_LINES } from "../shared/tipster.ts";
 import {
-  INDEX_WEIGHTS, TECH_WEIGHTS, TICKERS, TICKER_INDEX, aggregateCandles, dayRange, type Candle, type ExTick, type ExView, type NewsItem,
+  ETF_BASKETS, INDEX_WEIGHTS, SESSION_LABEL, TECH_WEIGHTS, TICKERS, TICKER_INDEX, aggregateCandles, dayRange, type Candle, type ExTick, type ExView, type NewsItem,
 } from "../shared/exchange.ts";
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -32,58 +38,90 @@ test("Floor 7 is on the elevator, its own world slice, and nothing else moved", 
   assert.ok(STAIRS[7].arrive.x > FLOOR7_X);
 });
 
-test("the trading desks are inside the hall, don't overlap anything, and you can stand at them", () => {
-  assert.equal(DESKS.length, 10);
-  const hall = { x: X7, y: 0, w: WORLD_W, h: WORLD_H };
+test("the trading desk pods are inside the office, don't overlap anything, and you can stand at them", () => {
+  assert.equal(DESKS.length, 12);
+  assert.equal(new Set(DESKS.map((d) => d.id)).size, 12);
+  const hall = { x: X7 + PARTITION.x - X7 + PARTITION.w, y: 0, w: WORLD_W, h: WORLD_H };
   for (const d of DESKS) {
-    assert.ok(inBox(d.spot, hall) && d.spot.y < WORLD_H - 40, `${d.id} spot is on the floor`);
+    assert.ok(inBox(d.spot, hall) && d.spot.y < WORLD_H - 40, `${d.id} spot is on the office floor`);
     assert.ok(!solids.some((s) => inBox(d.spot, s)), `${d.id}: the spot is not inside a solid`);
+    assert.ok(!solids.some((s) => inBox(d.seat, s)), `${d.id}: a trader can sit in the left chair`);
     for (const s of solids) if (s !== d.solid) assert.ok(!hit(d.solid, s), `${d.id} overlaps another solid`);
   }
 });
 
-test("the pit has a gate: you can walk in from the south, and the ring is closed everywhere else", () => {
-  assert.ok(inGate(Math.PI / 2) && !inGate(0) && !inGate(Math.PI));
-  const ring = pitRingSolids();
-  assert.ok(ring.length > 30 && ring.length < 40);
-  const gate = { x: PIT.x, y: PIT.y + PIT.screens };
-  assert.ok(!solids.some((s) => inBox(gate, s)), "the gate is clear");
-  assert.ok(!solids.some((s) => inBox({ x: PIT.x, y: PIT.y }, s)), "the middle of the pit is clear");
-  for (const th of [0, Math.PI, -Math.PI / 2, Math.PI / 4, -Math.PI / 4]) assert.ok(ring.some((s) => inBox({ x: PIT.x + Math.cos(th) * PIT.screens, y: PIT.y + Math.sin(th) * PIT.screens }, s)), `ring is solid at ${th}`);
-  assert.ok(ringScreens().length >= 24, "a screen for every ticker round the ring");
-  assert.ok(PIT.y + PIT.outer < WORLD_H - 100, "the pit fits above the bottom desks");
+test("the glass partition has an office door: you can walk from the elevator to the trading floor, and the brass Bull and the alcove are outside it", () => {
+  assert.ok(DOOR.y1 - DOOR.y0 >= 48, "the doorway is wide enough for a player");
+  assert.ok(!solids.some((s) => inBox(DOOR_SPOT, s)), "the door is clear");
+  assert.ok(!solids.some((s) => inBox({ x: STAIRS[7].arrive.x, y: STAIRS[7].arrive.y }, s)), "you arrive in the clear");
+  assert.ok(solids.some((s) => inBox({ x: PARTITION.x + 4, y: DOOR.y0 - 40 }, s)) && solids.some((s) => inBox({ x: PARTITION.x + 4, y: DOOR.y1 + 40 }, s)), "glass above and below the door");
+  assert.ok(BULL.x + BULL.w < PARTITION.x, "the Bull stands in the lobby, just outside the door");
+  assert.ok(Math.abs(BULL.y + BULL.h / 2 - DOOR_SPOT.y) < 140, "close to the entrance");
+  assert.ok(ALCOVE.x + ALCOVE.w < PARTITION.x && Math.abs(ALCOVE.y - DOOR.y1) < 60, "the alcove is in the hallway right outside the entrance");
+  assert.ok(!solids.some((s) => inBox(TIPSTER_HOME, s)));
 });
 
-test("the wall screens, tiers, plants and the elevator all fit on the floor without colliding with the desks", () => {
-  for (const w of [WALL.jumbo, WALL.left, WALL.right, WALL.ticker]) assert.ok(w.x >= X7 && w.x + w.w <= X7 + WORLD_W && w.y >= 0 && w.y + w.h <= 100, "on the back wall");
-  assert.ok(WALL.jumbo.w >= 400, "a massive jumbotron");
-  for (const t of TIERS) assert.ok(t.x >= X7 && t.x + t.w <= X7 + WORLD_W && t.y + t.h < WORLD_H);
+test("the executive corner offices are glass boxes with a door gap, and the coolers, plants and wall boards all fit", () => {
+  assert.equal(EXECS.length, 2);
+  for (const e of EXECS) {
+    assert.ok(e.x > PARTITION.x && e.x + e.w <= X7 + WORLD_W - 32 && e.y > 96 && e.y + e.h < WORLD_H - 32, `${e.id} on the floor`);
+    const gap = { x: e.x + 2, y: (e.doorY0 + e.doorY1) / 2 };
+    assert.ok(!execGlass(e).some((g) => inBox(gap, g)), "a door gap in the glass");
+    for (const d of DESKS) assert.ok(!hit({ x: e.x, y: e.y, w: e.w, h: e.h }, d.solid), "no pod inside an office");
+  }
+  for (const d of EXEC_DESKS) assert.ok(EXECS.some((e) => inBox(d, e)));
+  for (const w of [WALL.heat, WALL.candleL, WALL.clock, WALL.board, WALL.candleR, WALL.ticker]) assert.ok(w.x >= X7 + PARTITION.x - X7 && w.x + w.w <= X7 + WORLD_W && w.y >= 0 && w.y + w.h <= 96, "on the back wall");
+  assert.ok(WALL.ticker.w > 700 && WALL.ticker2.w > 700, "two long LED ribbons");
   for (const p of EXCHANGE_PLANTS) assert.ok(!DESKS.some((d) => inBox({ x: p[0], y: p[1] }, d.solid)));
+  for (const c of COOLERS) assert.ok(!DESKS.some((d) => inBox(c, d.solid)));
   assert.ok(!DESKS.some((d) => hit(d.solid, STAIRS[7].solid)));
+  assert.ok(!solids.some((s) => inBox(QUILL_HOME, s) || inBox(VEE_HOME, s)));
 });
 
-test("the crew: eight floor traders in the pit, plus the analyst and compliance, all drawn and all on Floor 7", () => {
+test("the crew: eight traders typing at their pods, the analyst, compliance and the Leaked Tipster, all drawn and all on Floor 7", () => {
   const crew = exchangeCrew();
-  assert.equal(crew.length, 10);
-  assert.equal(new Set(crew.map((c) => c.id)).size, 10);
+  assert.equal(crew.length, 11);
+  assert.equal(new Set(crew.map((c) => c.id)).size, 11);
   for (const c of crew) { assert.equal(c.floor, 7); assert.ok(LOOKS[c.id], `${c.id} has pixel art`); assert.ok(c.lines.length >= 2); }
   const traders = crew.filter((c) => c.id.startsWith("tr_"));
   assert.equal(traders.length, 8);
-  for (const t of traders) { assert.ok(Math.hypot(t.home.x - PIT.x, t.home.y - PIT.y) < PIT.floor - 20, `${t.id} stands in the pit`); assert.ok(!solids.some((s) => inBox(t.home, s))); }
+  for (const t of traders) { assert.equal(t.idle, "type"); assert.ok(DESKS.some((d) => d.seat.x === t.home.x && d.seat.y === t.home.y), `${t.id} sits at a pod`); assert.ok(!solids.some((s) => inBox(t.home, s))); }
   assert.deepEqual(TRADER_HOMES.length, 8);
-  assert.ok(!solids.some((s) => inBox(QUILL_HOME, s) || inBox(VEE_HOME, s)));
+  assert.equal(new Set(TRADER_HOMES.map((p) => `${p.x},${p.y}`)).size, 8, "no two traders share a chair");
   const vee = crew.find((c) => c.id === "vee")!;
   assert.ok(vee.lines.some((l) => /can't be bought with real money, cashed out or traded/.test(l)), "compliance states the play-money rule");
-  for (const m of ["bull", "bear", "panic", "calm", "sleep"] as const) { assert.ok(PIT_SHOUTS[m].length >= 3); assert.ok(PIT_IDLE[m]); }
-  assert.equal(PIT_IDLE.bull, "hype");
-  assert.equal(PIT_IDLE.panic, "hype");
+  for (const m of ["bull", "bear", "panic", "calm", "sleep"] as const) { assert.ok(DESK_SHOUTS[m].length >= 3); assert.ok(DESK_IDLE[m]); }
+  assert.equal(DESK_IDLE.bull, "hype");
+  assert.equal(DESK_IDLE.calm, "type");
 });
 
-test("the index and tech baskets use real tickers and sum to one; the new bell and alarm sounds exist", () => {
+test("the trench-coated Leaked Tipster lurks in the alcove outside the entrance with sketchy patter and a trench-coat sprite", () => {
+  const eddie = exchangeCrew().find((c) => c.id === "shade")!;
+  assert.ok(eddie);
+  assert.equal(eddie.tag, "Leaked Tipster");
+  assert.deepEqual(eddie.home, TIPSTER_HOME);
+  assert.ok(inBox(eddie.home, ALCOVE), "he stands in the alcove");
+  assert.deepEqual(eddie.greet, TIPSTER_GREET);
+  assert.deepEqual(eddie.lines, TIPSTER_LINES);
+  assert.ok(eddie.lines.some((l) => /refund/i.test(l)) && eddie.lines.some((l) => /not financial advice/i.test(eddie.greet!.join(" ") + l)));
+  const look = LOOKS.shade;
+  assert.ok(look && look.pal.G && look.overlays.some(([row, , pat]) => row === 4 && /G{4,}/.test(pat)), "sunglasses on the eye row");
+  assert.ok(look.overlays.some(([row]) => row === 0 || row === 1), "a hat");
+  assert.ok(TIPS.length === 3 && TIPS[0].price < TIPS[1].price && TIPS[1].price < TIPS[2].price);
+});
+
+test("the market now lists 54 tickers, the baskets use real tickers and sum to one; the bell and alarm sounds still exist", () => {
   const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+  assert.equal(TICKERS.length, 54);
   assert.ok(Math.abs(sum(INDEX_WEIGHTS) - 1) < 1e-9);
   assert.ok(Math.abs(sum(TECH_WEIGHTS) - 1) < 1e-9);
+  for (const [etf, basket] of Object.entries(ETF_BASKETS)) {
+    assert.ok(Math.abs(sum(basket) - 1) < 1e-9, etf);
+    assert.equal(TICKERS[TICKER_INDEX[etf]].kind, "etf");
+    for (const m of Object.keys(basket)) assert.notEqual(TICKERS[TICKER_INDEX[m]].kind, "etf", `${etf} holds ${m}`);
+  }
   for (const s of [...Object.keys(INDEX_WEIGHTS), ...Object.keys(TECH_WEIGHTS)]) assert.ok(s in TICKER_INDEX);
+  assert.equal(SESSION_LABEL.closed, "OVERNIGHT");
   for (const n of ["bellOpen", "bellClose", "alarm", "bullRise", "register", "arenaHorn", "crowdRoar"]) assert.ok((SFX_NAMES as string[]).includes(n), n); // (the arena announcer's sounds are all still there)
 });
 
@@ -101,13 +139,14 @@ test("candles aggregate on the in-game clock: 1h = four 15m, 2h = eight, and the
 
 // ---- the browser's mirror of the market
 const view = (): ExView => ({
-  now: 100_000, gm: 100, prices: TICKERS.map((t) => t.price0), halts: TICKERS.map(() => 0), day: TICKERS.map(() => 0), vol: TICKERS.map(() => 0), floats: TICKERS.map((t) => t.floatM),
+  now: 100_000, gm: 100, prices: TICKERS.map((t) => t.price0), halts: TICKERS.map(() => 0), day: TICKERS.map(() => 0), vol: TICKERS.map(() => 0), floats: TICKERS.map((t) => t.floatM), tiers: TICKERS.map((t) => t.group),
   candles: TICKERS.map((t) => [[90, t.price0, t.price0, t.price0, t.price0, 5] as Candle]), days: TICKERS.map(() => []),
   idx: 1000, idxChg: 0, mood: "calm", breaker: null, news: [], account: { pos: [], opts: [], realized: 0, trades: 0, history: [] }, beans: 500,
+  tip: { burns: 3, hits: 1, sold: 4 }, mine: { burns: 1, hits: 0, spent: 100 }, tips: [{ id: "t1", sym: "PENY", tier: "bronze", fireAt: 130 }],
 });
 const tick = (gm: number, p = 1): ExTick => ({
-  now: gm * 1000, gm, prices: TICKERS.map((t) => t.price0 * p), halts: TICKERS.map(() => 0), day: TICKERS.map(() => p - 1), vol: TICKERS.map(() => 1), floats: TICKERS.map((t) => t.floatM),
-  cur: TICKERS.map((t) => [gm - (gm % 15), t.price0, t.price0 * p, t.price0, t.price0 * p, 3] as Candle), idx: 1000 * p, idxChg: p - 1, mood: "bull", breaker: null,
+  now: gm * 1000, gm, prices: TICKERS.map((t) => t.price0 * p), halts: TICKERS.map(() => 0), day: TICKERS.map(() => p - 1), vol: TICKERS.map(() => 1), floats: TICKERS.map((t) => t.floatM), tiers: TICKERS.map((t) => t.group),
+  cur: TICKERS.map((t) => [gm - (gm % 15), t.price0, t.price0 * p, t.price0, t.price0 * p, 3] as Candle), idx: 1000 * p, idxChg: p - 1, mood: "bull", breaker: null, tip: { burns: 5, hits: 2, sold: 7 },
 });
 const item = (id: string, breaking: boolean): NewsItem => ({ id, gm: 100, kind: "insider", head: "FORM 4", breaking, sym: "BEAN" });
 
@@ -166,4 +205,44 @@ test("a re-sent view keeps the headlines you've already seen and doesn't re-badg
   f.applyView({ ...view(), news: [item("x", true), item("y", true), item("z", true)] });
   assert.equal(f.news.length, 3);
   assert.equal(f.unread, 0);
+});
+
+test("the Tipster tallies and the cooking leaks come with the view, tick forward, and a resolved leak updates your burns and hits", () => {
+  const f = new ExchangeFeed();
+  f.applyView(view());
+  assert.deepEqual(f.tip, { burns: 3, hits: 1, sold: 4 });
+  assert.equal(f.tips.length, 1);
+  f.applyTick(tick(120)); // not yet due
+  assert.equal(f.tips.length, 1);
+  assert.deepEqual(f.tip, { burns: 5, hits: 2, sold: 7 });
+  f.applyTick(tick(131)); // the "buyout" time has passed
+  assert.equal(f.tips.length, 0);
+  let seen = 0;
+  f.onNote(() => { seen++; });
+  f.note({ kind: "tip", text: "No refunds.", beans: 0, mine: { burns: 2, hits: 0, spent: 100 }, tip: { burns: 6, hits: 2, sold: 7 }, hit: false });
+  assert.equal(seen, 1);
+  assert.deepEqual(f.mine, { burns: 2, hits: 0, spent: 100 });
+  assert.equal(f.tip.burns, 6);
+  f.applyTip({ beans: 77, mine: { burns: 2, hits: 0, spent: 600 }, tip: { burns: 6, hits: 2, sold: 8 }, tips: [{ id: "t2", sym: "DUST", tier: "executive", fireAt: 170 }] });
+  assert.equal(f.beans, 77);
+  assert.equal(f.tips[0].sym, "DUST");
+});
+
+test("the Gazette newsstand is in the lobby: solid, reachable from its spot, and clear of everything else", () => {
+  assert.ok(GAZETTE.x + GAZETTE.w < PARTITION.x, "in the lobby, outside the glass");
+  assert.ok(GAZETTE.x > X7 && GAZETTE.y > 96);
+  assert.ok(!solids.some((s) => inBox(GAZETTE.spot, s)), "you can stand at it");
+  assert.ok(solids.some((s) => s.x === GAZETTE.solid.x && s.y === GAZETTE.solid.y), "it is solid");
+  for (const s of solids) if (s !== GAZETTE.solid) assert.ok(!hit(GAZETTE.solid, s), "overlaps nothing");
+  assert.ok(Math.hypot(GAZETTE.spot.x - (GAZETTE.x + GAZETTE.w / 2), GAZETTE.spot.y - (GAZETTE.y + GAZETTE.h)) < 60);
+  for (const c of COOLERS) assert.ok(Math.hypot(c.x - GAZETTE.spot.x, c.y - GAZETTE.spot.y) > GAZETTE.reach, "the cooler's prompt is not the newsstand's");
+});
+
+test("the Gazette is a flippable newspaper: page buttons, a ticker jump, left/right arrow keys, a page for each of the 54 tickers, and it opens from the floor and the Terminal", () => {
+  const g = readFileSync(new URL("../components/exchange/Gazette.tsx", import.meta.url), "utf8");
+  for (const needle of ["ArrowRight", "ArrowLeft", "gz-prev", "gz-next", "gz-select", "gz-jump", "ex:gazette", "gz-flip-next", "12-year analyst targets", "Upcoming catalysts", "Past catalysts", "On the Wire", "gz-next-report", "earn-chart"]) assert.ok(g.includes(needle), needle);
+  assert.ok(readFileSync(new URL("../components/exchange/Terminal.tsx", import.meta.url), "utf8").includes("open-gazette"), "a button in the Terminal");
+  assert.ok(readFileSync(new URL("./CafeScene.ts", import.meta.url), "utf8").includes("onOpenGazette"), "the newsstand on the floor");
+  assert.ok(readFileSync(new URL("../app/globals.css", import.meta.url), "utf8").includes("gz-flip-prev"), "the page-turn animation");
+  assert.equal(TICKERS.length, 54);
 });

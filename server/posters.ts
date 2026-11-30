@@ -93,6 +93,12 @@ export class Posters {
     return { ok: true, token: tok, maxBytes: max };
   }
 
+  /** What the upload endpoint may accept for this ticket (checked BEFORE any bytes are read), or null if there is no live ticket. */
+  ticketInfo(tok: string): { mime: string; maxBytes: number } | null {
+    const p = this.tickets.get(tok);
+    return p && p.until > this.now() ? { mime: p.mime, maxBytes: Math.min(p.size, maxBytesFor(p.mime)) } : null;
+  }
+
   /** Step 2 (called by the HTTP upload): the bytes have arrived. Check them for real, save the file, pin the poster. */
   upload(tok: string, bytes: Uint8Array): ({ ok: true; poster: PosterRecord; removed: PosterRecord[] }) | Fail {
     const p = this.tickets.get(tok);

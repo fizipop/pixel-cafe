@@ -27,6 +27,8 @@ import type { TriviaView } from "./party/trivia.ts";
 import type { BombView } from "./party/bomb.ts";
 import type { SbMatchView, SbScreen } from "./sportsLeague.ts";
 import type { Account, ExAlert, ExNote, ExTick, ExView, NewsItem, OptionLot, OrderSide } from "./exchange.ts";
+import type { GazettePage } from "./gazette.ts";
+import type { TipMine, TipPending, TipStats } from "./tipster.ts";
 export type { SbMatchView, SbScreen } from "./sportsLeague.ts";
 
 // ------------------------------------------------------------------ limits
@@ -87,7 +89,8 @@ export type OutfitView = { day: string; entries: OutfitEntry[]; votedToday: bool
 
 export type GuestbookView = { entries: (Entry & { mine?: boolean })[]; signedToday: boolean };
 
-export type JoinPayload = { clientId: string; name: string; pixels: string[]; beans?: number /* drink-making beans on this device, seeds a brand-new wallet */ };
+/** `token` is the login session (see server/accounts.ts): when it is given, the server decides who you are and ignores `clientId` and `beans`. */
+export type JoinPayload = { clientId?: string; token?: string; name: string; pixels: string[]; beans?: number /* (no-login test mode only) drink-making beans on this device, seeds a brand-new wallet */ };
 
 export type InitPayload = {
   selfId: string;
@@ -415,6 +418,8 @@ export interface ClientToServer {
   "ex:stop": (p: { sym: string; price: number | null }, ack: (r: Ack<{ account: Account }>) => void) => void;
   "ex:optbuy": (p: { sym: string; call: boolean; k: number; expiry: string; qty: number; max?: number }, ack: (r: Ack<{ lot: OptionLot; cost: number; account: Account; beans: number }>) => void) => void;
   "ex:optsell": (p: { id: string }, ack: (r: Ack<{ payout: number; account: Account; beans: number }>) => void) => void;
+  "ex:gazette": (p: { sym: string }, ack: (r: Ack<{ page: GazettePage }>) => void) => void; // the newspaper's page for a ticker: logged catalysts and what is in progress (read-only)
+  "ex:tip": (p: { tier: string }, ack: (r: Ack<{ whisper: string; sym: string; fireAt: number; tier: string; price: number; beans: number; mine: TipMine; tip: TipStats; tips: TipPending[] }>) => void) => void; // pay the Leaked Tipster (Cafe Beans) for a "guaranteed" leak
   // ---- Floor 1: the Pixel Mart, lobby toys and room-wide flash events
   "mart:state": (ack: (r: MartAck<{ inv: import("./mart.ts").Inventory; fx: ActiveFx[] }>) => void) => void;
   "mart:buy": (p: { item: MartItem; count?: number }, ack: (r: MartAck<BuyResult>) => void) => void;
@@ -505,7 +510,7 @@ export const MART_EVENTS = ["mart:state", "mart:buy", "mart:use", "bean:grab", "
 export type MartEvent = (typeof MART_EVENTS)[number];
 
 /** The Bean Street Exchange requests the server routes to the Exchange class (see server/exchange.ts). */
-export const EXCHANGE_EVENTS = ["ex:join", "ex:leave", "ex:order", "ex:stop", "ex:optbuy", "ex:optsell"] as const;
+export const EXCHANGE_EVENTS = ["ex:join", "ex:leave", "ex:order", "ex:stop", "ex:optbuy", "ex:optsell", "ex:tip", "ex:gazette"] as const;
 export type ExchangeEvent = (typeof EXCHANGE_EVENTS)[number];
 
 /** The party-table requests the server routes to the Party class (see server/party.ts). */

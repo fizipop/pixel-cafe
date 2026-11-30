@@ -2,7 +2,8 @@
 // per-second `ex:tick`s), the Bean Street Wire (news), your portfolio, and a few listeners for bells and alarms.
 // The market itself runs on the server; this is only a mirror that the trading terminal, the HUD and the Phaser pit
 // (jumbotron, traders, wall screens) all read from. No server, no market: everything stays empty offline.
-import { gameMinute, type Account, type Breaker, type Candle, type ExAlert, type ExNote, type ExTick, type ExView, type Mood, type NewsItem } from "../shared/exchange.ts";
+import { TICKERS, gameMinute, type Group, type Account, type Breaker, type Candle, type ExAlert, type ExNote, type ExTick, type ExView, type Mood, type NewsItem } from "../shared/exchange.ts";
+import type { TipMine, TipPending, TipStats } from "../shared/tipster.ts";
 
 export const emptyAccount = (): Account => ({ pos: [], opts: [], realized: 0, trades: 0, history: [] });
 const NEWS_CAP = 80;
@@ -15,6 +16,8 @@ export class ExchangeFeed {
   day: number[] = [];
   vol: number[] = [];
   floats: number[] = [];
+  /** Each ticker's current tier (a stock graduates or is demoted over days). */
+  tiers: Group[] = TICKERS.map((t) => t.group);
   candles: Candle[][] = [];
   days: Candle[][] = [];
   idx = 1000;
@@ -26,6 +29,10 @@ export class ExchangeFeed {
   unread = 0;
   account: Account = emptyAccount();
   beans = 0;
+  /** The Leaked Tipster's Burn Count and Lucky Hits (server-wide), your own tallies, and your leaks still cooking. */
+  tip: TipStats = { burns: 0, hits: 0, sold: 0 };
+  mine: TipMine = { burns: 0, hits: 0, spent: 0 };
+  tips: TipPending[] = [];
   ver = 0;
   /** Server clock minus this browser's clock, so the in-game clock ticks smoothly between server pushes. */
   private skew = 0;
@@ -55,7 +62,7 @@ export class ExchangeFeed {
     this.skew = v.now - Date.now();
     this.lastTickAt = Date.now();
     this.gm = v.gm;
-    this.prices = [...v.prices]; this.halts = [...v.halts]; this.day = [...v.day]; this.vol = [...v.vol]; this.floats = [...v.floats];
+    this.prices = [...v.prices]; this.halts = [...v.halts]; this.day = [...v.day]; this.vol = [...v.vol]; this.floats = [...v.floats]; this.tiers = [...v.tiers];
     this.candles = v.candles.map((c) => c.map((x) => [...x] as Candle));
     this.days = v.days.map((c) => c.map((x) => [...x] as Candle));
     this.idx = v.idx; this.idxChg = v.idxChg; this.mood = v.mood; this.breaker = v.breaker;
@@ -68,6 +75,7 @@ export class ExchangeFeed {
     }
     this.account = v.account;
     this.beans = v.beans;
+    this.tip = v.tip; this.mine = v.mine; this.tips = v.tips;
     this.emit();
   }
 
@@ -76,8 +84,10 @@ export class ExchangeFeed {
     this.skew = t.now - Date.now();
     this.lastTickAt = Date.now();
     this.gm = t.gm;
-    this.prices = t.prices; this.halts = t.halts; this.day = t.day; this.vol = t.vol; this.floats = t.floats;
-    this.idx = t.idx; this.idxChg = t.idxChg; this.mood = t.mood; this.breaker = t.breaker;
+    this.prices = t.prices; this.halts = t.halts; this.day = t.day; this.vol = t.vol; this.floats = t.floats; this.tiers = t.tiers;
+    this.idx = t.idx; this.idxChg = t.idxChg; this.mood = t.mood; this.breaker = t.breaker; this.tip = t.tip;
+    // a leak is done once its time has come (the note that follows carries the real tallies)
+    if (this.tips.length) this.tips = this.tips.filter((p) => p.fireAt > t.gm);
     t.cur.forEach((c, i) => {
       const arr = (this.candles[i] ??= []);
       const last = arr[arr.length - 1];
@@ -108,7 +118,12 @@ export class ExchangeFeed {
   setDrawer(open: boolean) { this.drawerOpen = open; if (open) this.markRead(); }
   applyAccount(a: Account, beans?: number) { this.account = a; if (beans !== undefined) this.beans = beans; this.emit(); }
   alert(a: ExAlert) { this.alertSubs.forEach((f) => f(a)); }
-  note(n: ExNote) { this.noteSubs.forEach((f) => f(n)); }
+  /** You paid the tipster: his whisper arrived. */
+  applyTip(r: { beans: number; mine: TipMine; tip: TipStats; tips: TipPending[] }) { this.beans = r.beans; this.mine = r.mine; this.tip = r.tip; this.tips = r.tips; this.emit(); }
+  note(n: ExNote) {
+    if (n.mine) { this.mine = n.mine; if (n.tip) this.tip = n.tip; this.emit(); }
+    this.noteSubs.forEach((f) => f(n));
+  }
 }
 
 /** One mirror per page. */

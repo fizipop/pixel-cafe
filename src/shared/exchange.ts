@@ -1,6 +1,7 @@
 // Bean Street Exchange (Floor 7): the shared, pure part. Ticker list, the in-game 24-hour clock and market sessions, quotes
 // (spread and slippage), a deterministic order-book preview, Black-Scholes option pricing and the wire types.
 // Cafe Beans are a fictional play currency: they cannot be bought with money, cashed out or traded outside the cafe.
+import type { TipMine, TipPending, TipStats } from "./tipster.ts";
 // Nothing in here touches Node or the browser, so the server, the page and the tests all use the very same rules.
 
 // ------------------------------------------------------------------------------------------------ the in-game clock
@@ -24,7 +25,7 @@ export const T_CLOSE = 16 * 60; // 16:00 closing bell
 export const T_AFTER_END = 20 * 60; // 20:00 after-hours end; equities pause until 04:00
 
 export type Session = "pre" | "open" | "after" | "closed" | "crypto";
-export const SESSION_LABEL: Record<Session, string> = { pre: "PRE-MARKET", open: "MARKET OPEN", after: "AFTER-HOURS", closed: "CLOSED", crypto: "24/7 CRYPTO" };
+export const SESSION_LABEL: Record<Session, string> = { pre: "PRE-MARKET", open: "MARKET OPEN", after: "AFTER-HOURS", closed: "OVERNIGHT", crypto: "24/7 CRYPTO" };
 /** The session of the equities market at a minute of the day. */
 export function equitySession(gm: number): Exclude<Session, "crypto"> {
   const m = minuteOfDay(gm);
@@ -45,7 +46,7 @@ export type Group = "blue" | "mid" | "etf" | "low" | "penny" | "crypto";
 export type Kind = "stock" | "etf" | "crypto";
 export const GROUPS: { id: Group; label: string }[] = [
   { id: "blue", label: "Blue Chip" }, { id: "mid", label: "Mid Cap" }, { id: "etf", label: "ETFs" },
-  { id: "low", label: "Low Float" }, { id: "penny", label: "Penny" }, { id: "crypto", label: "Crypto" },
+  { id: "low", label: "Small Cap / Low Float" }, { id: "penny", label: "Penny" }, { id: "crypto", label: "Crypto" },
 ];
 export type TickerSpec = {
   sym: string; name: string; group: Group; kind: Kind;
@@ -77,14 +78,46 @@ export const TICKERS: TickerSpec[] = [
   T("3XBEAR", "3x Leveraged Inverse Crash ETF", "etf", 160, 140, 0.0038, -3.0, 14, 0.0004, 0.05, "Spikes when the market dumps. Bleeds when it doesn't."),
   T("SKCH", "Sketchy Alley Biotech", "low", 48, 4.2, 0.0072, 0.4, 45, 0.0016, 0.08, "Ultra-low float. Short squeezes and dilution are both on the menu."),
   T("WVRN", "Wyvern Genomics", "low", 72, 7.5, 0.0064, 0.4, 40, 0.0014, 0.08, "One clinical trial away from everything or nothing."),
-  T("LAVA", "Lava Lamp Robotics", "low", 34, 3.1, 0.0068, 0.5, 45, 0.0016, 0.08, "A low-float momentum runner with a glow."),
-  T("PENY", "Penny Bean Mining", "penny", 2.4, 180, 0.0078, 0.2, 110, 0.0012, 0.15, "Digs for beans. Mostly finds dirt."),
-  T("RUMR", "Rumor Mill Media", "penny", 0.85, 320, 0.0088, 0.2, 130, 0.0013, 0.15, "Trades on whispers. Whispers move fast."),
-  T("CRMB", "Crumb & Dust Holdings", "penny", 0.25, 600, 0.0098, 0.15, 160, 0.0014, 0.18, "Yesterday's crumbs, tomorrow's hype."),
+  T("LAVA", "Lava Lamp Robotics", "low", 34, 3.1, 0.0068, 0.5, 45, 0.0016, 0.08, "Makes desktop robots and novelty lighting. A thinly held momentum name."),
+  T("PENY", "Penny Bean Mining", "penny", 2.4, 180, 0.0078, 0.2, 110, 0.0012, 0.15, "A small mining company working a modest copper-and-gravel seam. Thinly traded."),
+  T("RUMR", "Rumor Mill Media", "penny", 0.85, 320, 0.0088, 0.2, 130, 0.0013, 0.15, "A gossip and entertainment-news publisher. Its stock reacts to every headline it prints."),
+  T("CRMB", "Crumb & Dust Holdings", "penny", 0.25, 600, 0.0098, 0.15, 160, 0.0014, 0.18, "A small regional bakery and snack-foods holding company."),
   T("BBTC", "BeanCoin", "crypto", 4200, 21, 0.0030, 0.7, 20, 0.00015, 0.05, "The original bean token. Trades all day and all night."),
   T("BETH", "EtherBean", "crypto", 1150, 120, 0.0034, 0.7, 24, 0.0002, 0.05, "Smart contracts for smarter lattes."),
   T("DOGEB", "ShibaBean", "crypto", 1.6, 90000, 0.0060, 0.45, 60, 0.0004, 0.1, "A meme with a market cap. Beware the pump."),
   T("RUGZ", "RumorSwap DeFi", "crypto", 4.8, 1000, 0.0085, 0.35, 90, 0.0007, 0.12, "Extreme rug-pull hazard. You have been warned."),
+  // ---- the second listing wave: 20 more (appended, so every existing ticker keeps its place in the wire arrays)
+  T("MSFTB", "MicroBean Corp", "blue", 1120, 1100, 0.0015, 0.95, 4, 0.00011, 0.02, "Software for every spreadsheet of beans."),
+  T("GOOGB", "AlphaBean Search", "blue", 940, 1250, 0.0016, 1.0, 4, 0.00012, 0.02, "Knows what you searched for. Sells it back to you."),
+  T("TSLAX", "Teslabean Motors", "blue", 820, 900, 0.0031, 1.7, 8, 0.00022, 0.03, "A mega-cap that trades like a meme. Hold on tight."),
+  T("JPMB", "J.P. Bean Chase", "blue", 610, 700, 0.0015, 1.0, 5, 0.00012, 0.02, "The Wall Street banking giant. Vaults, loans and long lunches."),
+  T("BRKB", "BeanSHIRE Hathaway", "blue", 2850, 420, 0.0012, 0.75, 6, 0.00009, 0.015, "Ultra-expensive, ultra-patient. Loves a dull dividend."),
+  T("NKEB", "BeanKicks Athletics", "mid", 215, 130, 0.0023, 0.9, 10, 0.00034, 0.03, "Just do it. Later. After the beans."),
+  T("NFLXB", "BeanFlix Streaming", "mid", 390, 95, 0.0026, 1.05, 10, 0.00036, 0.03, "Are you still watching? Yes. The chart is."),
+  T("DISB", "Bean Kingdom Parks", "mid", 260, 120, 0.0023, 0.95, 10, 0.00032, 0.03, "The most expensive churro on earth."),
+  T("UBERB", "BeanRide Mobility", "mid", 175, 150, 0.0025, 1.05, 10, 0.00035, 0.03, "Surge pricing for everything, including this stock."),
+  T("COINB", "BeanBase Exchange", "mid", 340, 70, 0.0032, 1.3, 14, 0.0004, 0.04, "A crypto venue: it rides the volume of every coin."),
+  T("FINB", "Wall Street Financials ETF", "etf", 410, 160, 0.0015, 1.0, 7, 0.00022, 0.02, "The banks, the vault and the exchange in one ticker."),
+  T("MEME", "Retail Degen Basket ETF", "etf", 145, 120, 0.0034, 1.2, 14, 0.00045, 0.05, "Frogs, dogs and rumours, equal-weighted. Good luck."),
+  T("VIXB", "Cafe Panic & Volatility Index", "etf", 95, 90, 0.0036, -2.0, 16, 0.0004, 0.06, "The fear gauge. Spikes hard in crashes and halts, then leaks away."),
+  T("QNTB", "Quantum Bean Computing", "low", 56, 5.4, 0.0074, 0.5, 45, 0.0016, 0.08, "Is it up and down at once? Yes. Violent squeezes."),
+  T("DRUG", "Sketchy Pharma Labs", "low", 41, 4.8, 0.0071, 0.4, 45, 0.0016, 0.08, "An FDA rumour away from a rocket or a dilution."),
+  T("SPCEB", "Orbital Bean Aerospace", "low", 29, 3.6, 0.0078, 0.5, 50, 0.0017, 0.09, "Launch day or explosion day. The float is tiny either way."),
+  T("SHDY", "Shady Trenchcoat Holdings", "penny", 1.45, 260, 0.009, 0.2, 120, 0.0012, 0.16, "Nobody knows what it does. The coat is very convincing."),
+  T("DUST", "Sawdust & Gravel Mining", "penny", 0.4, 480, 0.01, 0.15, 150, 0.0014, 0.18, "A small aggregates and sawdust-products producer for the building trade."),
+  T("SOLB", "SolBean Network", "crypto", 680, 450, 0.0036, 0.8, 22, 0.00018, 0.05, "A fast chain with the occasional nap."),
+  T("PEPEB", "PepeBean Frog", "crypto", 0.75, 120000, 0.0075, 0.5, 80, 0.0005, 0.12, "Extreme meme pump and rug volatility. Feels good. Isn't."),
+  // ---- the third listing wave: 10 more (appended again, so every earlier ticker keeps its place in the wire arrays)
+  T("COSTB", "BeanClub Wholesale", "blue", 890, 440, 0.0013, 0.8, 5, 0.0001, 0.02, "A bulk grocery and retail warehouse club. Members buy the big box of everything."),
+  T("PLTRB", "BeanPal Data Systems", "mid", 230, 380, 0.003, 1.35, 12, 0.0004, 0.03, "Analytics and operations software for large organisations."),
+  T("BAXB", "BeanEx Freight & Air", "mid", 375, 110, 0.0021, 0.95, 10, 0.00033, 0.03, "Regional and air shipping: parcels, pallets and next-day freight."),
+  T("UTLB", "Metro Grid & Power Co.", "mid", 155, 280, 0.0011, 0.45, 8, 0.00022, 0.02, "A regulated utility: steady power-grid infrastructure and a dependable dividend."),
+  T("HLTHB", "Harborview Medical Supply", "mid", 195, 140, 0.0019, 0.8, 10, 0.00032, 0.03, "Supplies hospitals and clinics with everything from gloves to gurneys."),
+  T("FARMX", "Prairie Grain & Harvest", "low", 18.5, 55, 0.003, 0.6, 28, 0.0007, 0.06, "An agricultural commodity producer: wheat, corn and the weather."),
+  T("BRWRY", "Copper Kettle Brewing", "low", 11.2, 38, 0.0033, 0.7, 30, 0.0008, 0.06, "A craft beverage maker with a taproom and a growing list of stockists."),
+  T("TRCKL", "Northline Trucking Co.", "penny", 4.6, 160, 0.0042, 0.8, 70, 0.0008, 0.1, "A short-haul freight carrier running regional routes."),
+  T("CLAYM", "RedClay Brick & Tile", "penny", 1.15, 240, 0.0045, 0.7, 90, 0.0009, 0.12, "Basic building materials: bricks, tiles and pavers."),
+  T("LINKB", "ChainBean Oracle", "crypto", 245, 90, 0.0033, 0.75, 22, 0.00017, 0.05, "A 24/7 network data token: it feeds real-world prices to smart contracts."),
 ];
 export const TICKER_BY_SYM: Record<string, TickerSpec> = Object.fromEntries(TICKERS.map((t) => [t.sym, t]));
 export const TICKER_INDEX: Record<string, number> = Object.fromEntries(TICKERS.map((t, i) => [t.sym, i]));
@@ -93,15 +126,18 @@ export const isSym = (v: unknown): v is string => typeof v === "string" && Objec
 export const INDEX_WEIGHTS: Record<string, number> = { BEAN: 0.16, FRIL: 0.12, NVDAX: 0.16, AAPLB: 0.12, AMZNX: 0.1, BOWL: 0.05, ROST: 0.06, PETS: 0.07, CRDO: 0.08, GAME: 0.08 };
 /** The tech basket the Cafe Tech & AI ETF tracks. */
 export const TECH_WEIGHTS: Record<string, number> = { NVDAX: 0.4, AAPLB: 0.3, AMZNX: 0.2, GAME: 0.1 };
-/** Leverage of each ETF against the index (the tech ETF follows its basket instead). */
-export const ETF_LEVERAGE: Record<string, number> = { CAFE: 1, "3XBULL": 3, "3XBEAR": -3 };
+/** The financials basket the Wall Street Financials ETF tracks (COINB is a crypto venue but trades like a financial). */
+export const FIN_WEIGHTS: Record<string, number> = { JPMB: 0.45, BRKB: 0.35, COINB: 0.2 };
+/** The retail degen basket: frogs, dogs, rumours and trenchcoats. Crypto members keep trading when the equities sleep. */
+export const MEME_WEIGHTS: Record<string, number> = { PEPEB: 0.3, DOGEB: 0.25, RUMR: 0.2, SHDY: 0.15, CRMB: 0.1 };
+/** ETFs that follow a basket of their own instead of the index. */
+export const ETF_BASKETS: Record<string, Record<string, number>> = { TECHB: TECH_WEIGHTS, FINB: FIN_WEIGHTS, MEME: MEME_WEIGHTS };
+/** Leverage of each ETF against the index (basket ETFs follow their basket instead). VIXB is the fear gauge: it moves against the index. */
+export const ETF_LEVERAGE: Record<string, number> = { CAFE: 1, "3XBULL": 3, "3XBEAR": -3, VIXB: -4 };
 
 // ------------------------------------------------------------------------------------------------ rules
 export const EX = {
   MIN_QTY: 1,
-  MAX_QTY: 1_000_000_000, // a sanity bound for arithmetic; the wallet is the real limit (bets are not capped)
-  MAX_OPTION_LOTS: 60, // open option positions per player
-  MAX_OPEN_POSITIONS: 24,
   OPT_MARKUP: 1.06, // the house sells options 6% over fair value...
   OPT_MARKDOWN: 0.94, // ...and buys them back 6% under
   OPT_VOL_BOOST: 1.2, // option pricing assumes fatter tails than the quiet minutes
@@ -111,6 +147,7 @@ export const EX = {
   SHORT_LIQUIDATE: 1.9, // a short is closed out when covering costs 1.9x what was escrowed
   NEWS_KEEP: 80,
   CANDLES_KEEP: 160,
+  CATALYSTS_KEEP: 16, // per ticker, for the Gazette's "Past catalysts"
   DAYS_KEEP: 30,
   CANDLE_MIN: 15,
 } as const;
@@ -155,12 +192,23 @@ export function quoteFor(spec: TickerSpec, price: number, session: Session, floa
   const liqBeans = Math.max(1, floatM * 1e6 * spec.turnover * 30 * fx.liq * price);
   return { bid: roundPrice(price * (1 - half)), ask: roundPrice(price * (1 + half)), spreadBps, liqBeans, tradable: fx.liq > 0 };
 }
-/** The fraction a fill of `notional` beans is worse than the touch (more for a big order on a thin book), and how far the order moves the price. */
+/**
+ * The fraction a fill of `notional` beans is worse than the touch, and how far the order moves the price. Nothing is capped:
+ * slippage grows in step with the order's size against the book, so a huge order simply pays a huge price for its size.
+ * (The impact is always smaller than the slippage, so a round trip always loses.)
+ */
 export function slippage(spreadBps: number, notional: number, liqBeans: number) {
   const half = spreadBps / 2e4;
-  const slip = half * Math.min(8, 1 + notional / Math.max(1, liqBeans));
-  return { fill: slip, impact: Math.min(0.03, slip * 0.4) };
+  const size = Math.max(0, notional) / Math.max(1, liqBeans); // how many "books" the order is
+  const slip = half * (1 + size) + 0.05 * size; // the spread, plus about 5% for every book you try to move
+  return { fill: slip, impact: slip * 0.4 };
 }
+/** The price an order of `up` (buy/cover) or down (sell/short) fills at after slippage: it can climb without limit but never reaches zero or goes negative. */
+export const fillPrice = (price: number, fill: number, up: boolean) => (up ? price * (1 + fill) : price / (1 + fill));
+/** The price after an order's impact, kept on the same footing as `fillPrice`. */
+export const impactPrice = (price: number, impact: number, up: boolean) => fillPrice(price, impact, up);
+/** A quantity the exchange can do arithmetic on exactly: a whole number, at least one, and a safe integer (so NaN, Infinity and 1e300 never reach a position or data.json). */
+export const isQty = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= EX.MIN_QTY;
 
 export type BookLevel = { price: number; size: number };
 const hash = (n: number) => { let x = (n | 0) ^ 0x9e3779b9; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b); x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
@@ -219,7 +267,7 @@ export const optionBid = (fairPerShare: number, size: number, qty: number) => Ma
 // ------------------------------------------------------------------------------------------------ wire types
 /** [start minute, open, high, low, close, volume] */
 export type Candle = [number, number, number, number, number, number];
-export type NewsKind = "earnings" | "insider" | "dilution" | "sweep" | "pump" | "dump" | "rug" | "breaker" | "squeeze" | "trial" | "macro" | "bell" | "halt";
+export type NewsKind = "earnings" | "insider" | "dilution" | "sweep" | "pump" | "dump" | "rug" | "breaker" | "squeeze" | "trial" | "macro" | "bell" | "halt" | "buyout" | "tier";
 export type NewsItem = { id: string; gm: number; kind: NewsKind; sym?: string; head: string; body?: string; breaking: boolean };
 export type Mood = "calm" | "bull" | "bear" | "panic" | "sleep";
 export type Breaker = { sym: string | "MARKET"; until: number; drop: number; rug?: boolean } | null;
@@ -231,18 +279,22 @@ export type Account = { pos: Position[]; opts: OptionLot[]; realized: number; tr
 export type ExView = {
   now: number; gm: number;
   prices: number[]; halts: number[]; day: number[]; vol: number[]; floats: number[];
+  tiers: Group[]; // each ticker's current tier (stocks graduate and get demoted over time)
   candles: Candle[][]; // 15m candles per ticker (the last one is still forming)
   days: Candle[][]; // daily candles per ticker
   idx: number; idxChg: number; mood: Mood; breaker: Breaker;
   news: NewsItem[];
   account: Account;
   beans: number;
+  tip: TipStats; // the Leaked Tipster's Burn Count and Lucky Hits, server-wide
+  mine: TipMine; // and your own
+  tips: TipPending[]; // tips you paid for that haven't paid off (or burned you) yet
 };
 /** Sent every in-game minute while the terminal or the exchange floor is open. */
-export type ExTick = { now: number; gm: number; prices: number[]; halts: number[]; day: number[]; vol: number[]; floats: number[]; cur: Candle[]; idx: number; idxChg: number; mood: Mood; breaker: Breaker };
+export type ExTick = { now: number; gm: number; prices: number[]; halts: number[]; day: number[]; vol: number[]; floats: number[]; tiers: Group[]; cur: Candle[]; idx: number; idxChg: number; mood: Mood; breaker: Breaker; tip: TipStats };
 export type ExAlert = { kind: "bell-open" | "bell-close" | "pre" | "after-end" | "breaker" | "rug" | "bull" | "halt-end"; text: string; sym?: string; gm: number };
 export type OrderSide = "buy" | "sell" | "short" | "cover";
-export type ExNote = { kind: "stop" | "liquidated" | "option" | "info"; text: string; beans: number };
+export type ExNote = { kind: "stop" | "liquidated" | "option" | "info" | "tip"; text: string; beans: number; /** a tip paid off or burned you: the new tallies */ mine?: TipMine; tip?: TipStats; hit?: boolean };
 
 // ------------------------------------------------------------------------------------------------ charts
 /** Merge 15-minute candles into bigger ones (1h, 2h, 1D): buckets are aligned to the in-game clock. */

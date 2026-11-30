@@ -47,3 +47,6 @@ next-env.d.ts
 
 # uploaded Poster Wall pictures and videos (saved by the cafe server)
 /server/media/
+/server/data.json.bak
+/server/data.json.lock
+/server/data.json.tmp-*

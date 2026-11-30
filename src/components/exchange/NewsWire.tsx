@@ -20,6 +20,8 @@ const KIND: Record<NewsKind, { label: string; color: string; icon: string }> = {
   macro: { label: "MACRO", color: "#f2c36b", icon: "🌐" },
   bell: { label: "BELL", color: "#f2c36b", icon: "🔔" },
   halt: { label: "HALT", color: "#ffb04a", icon: "⏸" },
+  buyout: { label: "BUYOUT", color: "#38e07a", icon: "🚀" },
+  tier: { label: "TIER CHANGE", color: "#f2c36b", icon: "🏛" },
 };
 const FILTERS: { id: string; label: string; kinds: NewsKind[] | null }[] = [
   { id: "all", label: "All", kinds: null },
@@ -28,6 +30,8 @@ const FILTERS: { id: string; label: string; kinds: NewsKind[] | null }[] = [
   { id: "dilution", label: "Dilution", kinds: ["dilution"] },
   { id: "sweep", label: "Sweeps", kinds: ["sweep"] },
   { id: "rug", label: "Rugs & halts", kinds: ["rug", "breaker", "halt"] },
+  { id: "buyout", label: "Buyouts", kinds: ["buyout", "squeeze", "pump"] },
+  { id: "tier", label: "Graduations", kinds: ["tier"] },
 ];
 
 export function useExchange() {

@@ -12,14 +12,17 @@
 //     for it through slippage and push the price
 //   * the market is simulated on the server only. A restart resumes from data.json and fast-forwards the missed in-game minutes.
 import {
-  EX, EXPIRIES, ETF_LEVERAGE, INDEX_WEIGHTS, SESSION_FX, STRIKE_OFFSETS, T_AFTER_END, T_CLOSE, T_OPEN, T_PRE, TECH_WEIGHTS, TICKERS, TICKER_BY_SYM, TICKER_INDEX,
-  contractSize, dayOf, equitySession, expiryMinutes, fmtBig, fmtPrice, gameMinute, intrinsic, isExpiry, isSym, minuteOfDay, optionBid, optionCost, optionFair,
+  EX, EXPIRIES, ETF_BASKETS, ETF_LEVERAGE, INDEX_WEIGHTS, SESSION_FX, STRIKE_OFFSETS, T_AFTER_END, T_CLOSE, T_OPEN, T_PRE, TICKERS, TICKER_BY_SYM, TICKER_INDEX,
+  contractSize, dayOf, fillPrice, impactPrice, isQty, equitySession, expiryMinutes, fmtBig, fmtPrice, gameMinute, intrinsic, isExpiry, isSym, minuteOfDay, optionBid, optionCost, optionFair,
   quoteFor, roundPrice, sessionOf, slippage, strikeFor, clockLabel,
   type Account, type Breaker, type Candle, type ExAlert, type ExNote, type ExTick, type ExView, type Group, type Mood, type NewsItem, type NewsKind, type OptionLot, type OrderSide, type Position, type TickerSpec,
 } from "../src/shared/exchange.ts";
 import type { Fail, Who } from "./arcadeTypes.ts";
 import { fail } from "./arcadeTypes.ts";
-import { emptyAccount, type Ev, type ExchangeRecord, type TickerRec } from "./exchangeData.ts";
+import { INTRADAY, LADDER, MERIT, TIER, dailyMerit, effective, isLadder, rankOf, reviewVerdict, stepTier, TIER_LABEL } from "../src/shared/tiers.ts";
+import { RUG_RATE, SQUEEZERS, TRIALISTS, PUMPERS, cycleOf, reportAt, reportResult, type GazettePage } from "../src/shared/gazette.ts";
+import { TIPS, TIP_BY_ID, TIP_DELAY, TIP_MAX_PENDING, excuseLine, hitLine, isTier, rollOutcome, whisperLine, type TipMine, type TipOutcome, type TipPending, type TipStats, type TipTier } from "../src/shared/tipster.ts";
+import { emptyAccount, type Ev, type ExchangeRecord, type TickerRec, type TipPlan } from "./exchangeData.ts";
 import type { Repository } from "./repository.ts";
 import type { Wallets } from "./wallet.ts";
 
@@ -30,8 +33,11 @@ const REVERT: Record<Group, number> = { blue: 0.0006, mid: 0.0008, etf: 0.0003, 
 const SAVE_MS = 5000;
 const MAX_CATCHUP = 2880;
 const WARM_MIN = 2160;
-const RUG_RATE: Record<string, number> = { RUGZ: 1 / 900, DOGEB: 1 / 5000, BETH: 1 / 60000 };
-const MAX_OPT_QTY = 1_000_000;
+/** The coins are stepped first so the crypto venue (COINB) can ride this very minute's crypto tape. */
+const STEP_ORDER = [...TICKERS.filter((s) => s.kind === "crypto"), ...TICKERS.filter((s) => s.kind !== "crypto")];
+const COIN_TAPE = ["BBTC", "BETH", "SOLB"];
+/** How much of a tip's ticker list each group gets (ETFs are never tipped). */
+const TIP_GROUP_W: Record<Group, number> = { blue: 1, mid: 2, etf: 0, low: 3, penny: 3, crypto: 3 };
 
 export type ExchangeHost = {
   now: () => number;
@@ -46,7 +52,7 @@ export type ExchangeHost = {
   floorOf: (sockId: string) => number | undefined;
 };
 
-export type ForceKind = "earnings" | "insider" | "sweep" | "dilution" | "pump" | "squeeze" | "trial" | "macro-crash" | "macro-bull" | "rug";
+export type ForceKind = "moon" | "earnings" | "insider" | "sweep" | "dilution" | "pump" | "squeeze" | "trial" | "macro-crash" | "macro-bull" | "rug";
 export type Fill = { sym: string; side: OrderSide; qty: number; price: number; beans: number; pnl?: number };
 export type OrderOk = { ok: true; fill: Fill; account: Account; beans: number };
 export type OptOk = { ok: true; lot?: OptionLot; payout?: number; cost?: number; account: Account; beans: number };
@@ -99,12 +105,14 @@ export class Exchange {
       day: TICKERS.map((s) => R.t[s.sym].p / R.t[s.sym].prevClose - 1),
       vol: TICKERS.map((s) => R.t[s.sym].dayVol),
       floats: TICKERS.map((s) => R.t[s.sym].floatM),
+      tiers: TICKERS.map((s) => R.t[s.sym].tier),
       candles: TICKERS.map((s) => R.t[s.sym].candles),
       days: TICKERS.map((s) => R.t[s.sym].days),
       idx: R.idx, idxChg: R.idx / R.idxClose - 1, mood: this.mood(), breaker: this.liveBreaker(),
       news: R.news.slice(0, EX.NEWS_KEEP),
       account: this.account(w.clientId),
       beans: this.host.wallets.balance(w.clientId),
+      tip: this.tipStats(), mine: this.tipMine(w.clientId), tips: this.tipsOf(w.clientId),
     };
   }
 
@@ -117,8 +125,9 @@ export class Exchange {
       day: TICKERS.map((s) => R.t[s.sym].p / R.t[s.sym].prevClose - 1),
       vol: TICKERS.map((s) => R.t[s.sym].dayVol),
       floats: TICKERS.map((s) => R.t[s.sym].floatM),
+      tiers: TICKERS.map((s) => R.t[s.sym].tier),
       cur: TICKERS.map((s) => { const c = R.t[s.sym].candles; return c[c.length - 1] ?? ([R.gm - (R.gm % EX.CANDLE_MIN), R.t[s.sym].p, R.t[s.sym].p, R.t[s.sym].p, R.t[s.sym].p, 0] as Candle); }),
-      idx: R.idx, idxChg: R.idx / R.idxClose - 1, mood: this.mood(), breaker: this.liveBreaker(),
+      idx: R.idx, idxChg: R.idx / R.idxClose - 1, mood: this.mood(), breaker: this.liveBreaker(), tip: this.tipStats(),
     };
   }
 
@@ -142,6 +151,7 @@ export class Exchange {
       if (this.R.gm <= 0) this.warm(g);
       else if (this.R.gm > g) this.R.gm = g; // the clock went backwards (a hand-edited file): wait for it
       else if (g - this.R.gm > MAX_CATCHUP) this.R.gm = g - MAX_CATCHUP;
+      this.backfillNew();
       this.seedWindows();
     }
     let n = 0;
@@ -160,6 +170,26 @@ export class Exchange {
     this.idxWin = [this.R.idx];
   }
 
+  /** Tickers listed after this market was first saved (the 20-name second wave) get a believable day and a half of history of their own. */
+  private backfillNew() {
+    const R = this.R;
+    for (const s of TICKERS) {
+      const t = R.t[s.sym];
+      if (t.candles.length) continue;
+      let p = roundPrice(s.price0 * this.between(0.94, 1.06));
+      for (let g = R.gm - WARM_MIN + 1; g <= R.gm; g++) {
+        const fx = SESSION_FX[sessionOf(s, g)];
+        if (fx.vol === 0) continue;
+        const r = this.gauss() * s.vol * fx.vol - REVERT[s.group] * Math.log(p / s.price0);
+        p = roundPrice(Math.min(s.price0 * 1.6, Math.max(s.price0 * 0.6, p * Math.exp(Math.max(-0.2, Math.min(0.2, r))))));
+        t.p = p;
+        this.addCandle(t, g, p, Math.round(t.floatM * 1e6 * s.turnover * fx.liq * (0.7 + 0.6 * this.rng())));
+      }
+      t.p = p; t.anchor = s.price0; t.dayVol = 0; t.entryP = p; t.lastP = p;
+      t.prevClose = roundPrice(p / (1 + this.between(-0.02, 0.02)));
+    }
+  }
+
   /** A brand new market: run a day and a half of history first so the charts and the wire are not empty. */
   private warm(g: number) {
     this.R.gm = g - WARM_MIN;
@@ -167,7 +197,7 @@ export class Exchange {
     this.noRug = true;
     while (this.R.gm < g - 1) this.step(this.R.gm + 1);
     this.noRug = false;
-    for (const s of TICKERS) { const t = this.R.t[s.sym]; t.halt = 0; t.ev = null; t.rugAt = 0; }
+    for (const s of TICKERS) { const t = this.R.t[s.sym]; t.halt = 0; t.ev = null; t.rugAt = 0; t.tier = s.group; t.arc = []; t.merit = 0; t.entryP = t.p; t.lastP = t.p; t.home = s.price0; t.tierGm = 0; t.flashGm = 0; t.cat = t.cat.filter((c) => c.kind !== "tier"); }
     this.R.breaker = null; this.R.macro = null;
     // make "today's change" start from a sensible previous close
     for (const s of TICKERS) this.R.t[s.sym].prevClose = this.R.t[s.sym].p / (1 + this.between(-0.02, 0.02) * (s.group === "blue" ? 1 : 2));
@@ -182,6 +212,8 @@ export class Exchange {
     const n: NewsItem = { id: `n${R.gm}-${(++R.seq).toString(36)}`, gm: R.gm, kind, head, breaking: o.breaking ?? false, ...(o.sym ? { sym: o.sym } : {}), ...(o.body ? { body: o.body } : {}) };
     R.news.unshift(n);
     if (R.news.length > EX.NEWS_KEEP) R.news.length = EX.NEWS_KEEP;
+    const tr = o.sym ? R.t[o.sym] : undefined;
+    if (tr && kind !== "bell") { tr.cat.unshift({ gm: R.gm, kind, head }); if (tr.cat.length > EX.CATALYSTS_KEEP) tr.cat.length = EX.CATALYSTS_KEEP; }
     if (this.live) this.host.all("ex:news", n);
     return n;
   }
@@ -211,15 +243,19 @@ export class Exchange {
     const jumps: Record<string, number> = { ...this.pending };
     this.pending = {};
     this.rollEvents(g, jumps);
+    this.firePlans(g, jumps);
+    const cyc = cycleOf(g);
+    for (const s of TICKERS) if (reportAt(s, cyc) === g) this.report(s, R.t[s.sym], g, jumps, cyc); // the scheduled earnings calendar
     // ---- the stocks and the coins
     const rets: Record<string, number> = {};
     const mktEq = eq === "closed" ? 0 : (this.gauss() * MKT_VOL + macroR) * SESSION_FX[eq].vol;
     const mktCr = this.gauss() * 0.001 + macroR * 0.5;
-    for (const s of TICKERS) {
-      if (s.kind === "etf") continue;
+    for (const s0 of STEP_ORDER) {
+      if (s0.kind === "etf") continue;
+      const s = this.eff(s0.sym); // the ticker as it trades in its current tier
       const t = R.t[s.sym];
       const sess = sessionOf(s, g), fx = SESSION_FX[sess];
-      t.anchor += (s.price0 - t.anchor) * 0.0004;
+      t.anchor += (t.home - t.anchor) * 0.0004;
       let r = 0;
       if (t.halt > 0) {
         if (g >= t.halt) { t.halt = 0; r += this.gauss() * 0.012; if (t.rugAt === 0 || g - t.rugAt > 60) this.news("halt", `${s.sym} trading resumes after the halt`, { sym: s.sym }); }
@@ -229,7 +265,7 @@ export class Exchange {
       const evR = this.advanceEv(s, t, g, jumps);
       const idio = this.gauss() * s.vol * fx.vol * Math.pow(s.floatM / t.floatM, 0.25);
       const rev = -REVERT[s.group] * Math.log(t.p / t.anchor);
-      r = r + s.beta * (s.kind === "crypto" ? mktCr : mktEq) + idio + rev + evR + (jumps[s.sym] ?? 0);
+      r = r + s.beta * (s.kind === "crypto" ? mktCr : mktEq) + (s.sym === "COINB" ? COIN_TAPE.reduce((a, c) => a + (rets[c] ?? 0), 0) / COIN_TAPE.length : 0) + idio + rev + evR + (jumps[s.sym] ?? 0);
       if (m === T_PRE && s.kind === "stock") { r += t.gap + this.gauss() * 0.004; t.gap = 0; }
       r = Math.max(-5, Math.min(1.6, r));
       const np = roundPrice(t.p * Math.exp(r));
@@ -238,18 +274,19 @@ export class Exchange {
       this.record(s, t, g, rets[s.sym], sess);
     }
     // ---- the ETFs follow the stocks
-    let rIdx = 0, rTech = 0;
+    let rIdx = 0;
     for (const [sym, w] of Object.entries(INDEX_WEIGHTS)) rIdx += w * (rets[sym] ?? 0);
-    for (const [sym, w] of Object.entries(TECH_WEIGHTS)) rTech += w * (rets[sym] ?? 0);
     for (const s of TICKERS) {
       if (s.kind !== "etf") continue;
       const t = R.t[s.sym];
       const fx = SESSION_FX[eq];
       if (t.halt > 0) { if (g >= t.halt) { t.halt = 0; this.news("halt", `${s.sym} trading resumes after the halt`, { sym: s.sym }); } else { this.record(s, t, g, 0, eq); continue; } }
       if (fx.vol === 0) continue;
-      const base = s.sym === "TECHB" ? rTech : (ETF_LEVERAGE[s.sym] ?? 1) * rIdx;
-      const lev = Math.abs(ETF_LEVERAGE[s.sym] ?? 1);
-      const r = Math.max(-1.2, Math.min(1.2, base + this.gauss() * 0.0003 * lev * fx.vol - REVERT.etf * Math.log(t.p / t.anchor) * (lev > 1 ? 1.5 : 1) + (jumps[s.sym] ?? 0)));
+      const basket = ETF_BASKETS[s.sym];
+      const base = basket ? Object.entries(basket).reduce((a, [sym, w]) => a + w * (rets[sym] ?? 0), 0) : (ETF_LEVERAGE[s.sym] ?? 1) * rIdx;
+      const lev = basket ? 1 : Math.abs(ETF_LEVERAGE[s.sym] ?? 1);
+      const revK = s.sym === "VIXB" ? 0.012 : REVERT.etf; // the fear gauge snaps back once the panic is over
+      const r = Math.max(-1.2, Math.min(1.2, base + this.gauss() * 0.0003 * lev * fx.vol - revK * Math.log(t.p / t.anchor) * (lev > 1 ? 1.5 : 1) + (jumps[s.sym] ?? 0)));
       const np = roundPrice(t.p * Math.exp(r));
       t.p = np;
       this.record(s, t, g, Math.log(np / (this.win.get(s.sym)?.at(-1) ?? np)), eq);
@@ -277,6 +314,7 @@ export class Exchange {
       const ch = (R.idx / R.idxClose - 1) * 100;
       this.news("bell", `CLOSING BELL 16:00. Bean 500 finishes at ${R.idx.toFixed(1)} (${ch >= 0 ? "+" : ""}${ch.toFixed(2)}%).`, { breaking: true });
       this.alert("bell-close", "CLOSING BELL 16:00");
+      this.reviewTiers(g);
       R.idxClose = R.idx;
       for (const s of TICKERS) if (s.kind !== "crypto") R.t[s.sym].prevClose = R.t[s.sym].p;
     }
@@ -335,24 +373,22 @@ export class Exchange {
     const eq = equitySession(g);
     type Opt = { w: number; run: () => void };
     const opts: Opt[] = [];
-    for (const s of TICKERS) {
+    for (const s0 of TICKERS) {
+      const s = this.eff(s0.sym);
       const t = R.t[s.sym];
       const moves = SESSION_FX[sessionOf(s, g)].vol > 0 && t.halt <= g;
       const free = !t.ev;
       const day = t.p / t.prevClose - 1;
       if (s.kind === "stock") {
-        const wBase = s.group === "blue" || s.group === "mid" ? 2 : 1.4;
-        const off = eq === "pre" || eq === "after" ? 3 : eq === "closed" ? 1 : 1;
-        opts.push({ w: wBase * off, run: () => this.earnings(s, t, g, jumps) });
         if (moves && free && (s.group === "blue" || s.group === "mid") && day >= 0.02) opts.push({ w: 5, run: () => this.insider(s, t) });
         if (moves && free && (s.group === "low" || s.group === "penny") && t.p / t.anchor >= 1.2) opts.push({ w: 7, run: () => this.dilution(s, t, g, jumps) });
         if (moves && free && s.group !== "etf") opts.push({ w: eq === "open" ? 1.2 : 0.5, run: () => this.sweepWarn(s, t) });
-        if (moves && free && (s.sym === "SKCH" || s.sym === "LAVA")) opts.push({ w: 1.2, run: () => this.squeeze(s, t) });
-        if (moves && free && (s.sym === "WVRN" || s.sym === "SKCH")) opts.push({ w: 1, run: () => this.trial(s, t, g, jumps) });
-        if (moves && free && s.group === "penny") opts.push({ w: 1.6, run: () => this.pump(s, t) });
+        if (moves && free && SQUEEZERS.includes(s.sym)) opts.push({ w: 1.2, run: () => this.squeeze(s, t) });
+        if (moves && free && TRIALISTS.includes(s.sym)) opts.push({ w: 1, run: () => this.trial(s, t, g, jumps) });
+        if (moves && free && PUMPERS.includes(s.sym)) opts.push({ w: 1.6, run: () => this.pump(s, t) });
       } else if (s.kind === "crypto") {
         if (moves && free) opts.push({ w: 1, run: () => this.sweepWarn(s, t) });
-        if (moves && free && (s.sym === "DOGEB" || s.sym === "RUGZ")) opts.push({ w: 1.6, run: () => this.pump(s, t) });
+        if (moves && free && PUMPERS.includes(s.sym)) opts.push({ w: 1.6, run: () => this.pump(s, t) });
       }
     }
     opts.push({ w: 1.4, run: () => this.macro(g) });
@@ -364,7 +400,7 @@ export class Exchange {
   /** Public for tests and the dev console: make an event happen on the next in-game minute. */
   force(kind: ForceKind, sym?: string) {
     const g = this.R.gm;
-    const s = sym && isSym(sym) ? TICKER_BY_SYM[sym] : undefined;
+    const s = sym && isSym(sym) ? this.eff(sym) : undefined;
     const jumps = this.pending;
     switch (kind) {
       case "earnings": if (s) this.earnings(s, this.R.t[s.sym], g, jumps); break;
@@ -375,6 +411,7 @@ export class Exchange {
       case "squeeze": if (s) this.squeeze(s, this.R.t[s.sym]); break;
       case "trial": if (s) this.trial(s, this.R.t[s.sym], g, jumps); break;
       case "rug": if (s) this.rug(s, this.R.t[s.sym], g); break;
+      case "moon": if (s && s.kind !== "etf") this.moonshot(s, this.R.t[s.sym], "executive"); break;
       case "macro-crash": this.macro(g, "crash"); break;
       case "macro-bull": this.macro(g, "bull"); break;
     }
@@ -385,19 +422,77 @@ export class Exchange {
     return sess === "pre" ? "in pre-market" : sess === "after" ? "in after-hours" : sess === "closed" ? "after the bell (expect a gap at 04:00)" : sess === "crypto" ? "on the tape" : "on heavy volume";
   }
 
-  private earnings(s: TickerSpec, t: TickerRec, g: number, jumps: Record<string, number>) {
-    const beat = this.rng() < 0.5;
-    const mag = this.between(0.025, 0.095) * (s.group === "low" ? 2 : s.group === "penny" ? 2.5 : 1);
-    const j = Math.log(beat ? 1 + mag : 1 - Math.min(0.6, mag));
+  // ------------------------------------------------------------------------------------------------ graduation and demotion
+  /** A ticker as it trades now: its own numbers scaled to its current tier. */
+  private eff(sym: string): TickerSpec { return effective(TICKER_BY_SYM[sym], this.R.t[sym].tier); }
+  private addMerit(s: { kind: TickerSpec["kind"] }, t: TickerRec, x: number) { if (isLadder(s)) t.merit = Math.max(-20, Math.min(20, t.merit + x)); }
+
+  /** Move a stock one rung and tell everyone: new badge, a re-based price level, a different float, a line in its arc and a wire headline. */
+  private changeTier(s: TickerSpec, t: TickerRec, g: number, to: typeof LADDER[number], how: "multi-day" | "intraday", why: string) {
+    const from = t.tier, base = TICKER_BY_SYM[s.sym];
+    if (to === from || !LADDER.includes(to)) return;
+    const up = rankOf(to) > rankOf(from);
+    const days = Math.max(1, Math.round((g - t.tierGm) / 1440));
+    t.tier = to; t.entryP = t.p; t.home = t.p; t.anchor = t.p; t.merit = 0; t.lastP = t.p; t.tierGm = g;
+    t.floatM = Math.min(base.floatM * 6, Math.max(base.floatM * 0.25, t.floatM * (up ? TIER.UP_FLOAT : TIER.DOWN_FLOAT)));
+    t.arc.unshift({ gm: g, from, to, how, why });
+    if (t.arc.length > TIER.HISTORY) t.arc.length = TIER.HISTORY;
+    const span = how === "intraday" ? "in a single session" : `after ${days} in-game day${days === 1 ? "" : "s"} of sustained ${up ? "strength" : "weakness"}`;
+    this.news("tier", `${s.sym} ${up ? "GRADUATES to" : "DEMOTED to"} ${TIER_LABEL[to]} (from ${TIER_LABEL[from]}) ${span}: ${why}. Float now ${t.floatM.toFixed(1)}M shares; analyst targets and liquidity reset.`, { sym: s.sym, breaking: true });
+  }
+
+  /** The rare intraday re-rating: only the business-driven names, only on a big catalyst, only with momentum already behind it, once in a while. */
+  private flash(s: TickerSpec, t: TickerRec, g: number, dir: "up" | "down", size: number, why: string) {
+    if (!isLadder(s) || !INTRADAY.includes(s.sym)) return;
+    if (t.flashGm > 0 && g - t.flashGm < TIER.FLASH_COOLDOWN_DAYS * 1440) return;
+    if (dir === "up" ? size < TIER.FLASH_UP_MIN || t.merit < TIER.FLASH_MERIT : size < TIER.FLASH_DOWN_MIN || t.merit > -TIER.FLASH_MERIT) return;
+    const to = stepTier(t.tier, dir);
+    if (to === t.tier || this.rng() >= TIER.FLASH_P) return;
+    t.flashGm = g;
+    this.changeTier(s, t, g, to, "intraday", why);
+  }
+
+  /** The daily review at the closing bell: momentum fades a little, today's price action is added, and a sustained run (or slide) moves the stock one rung. */
+  private reviewTiers(g: number) {
+    for (const s0 of TICKERS) {
+      if (!isLadder(s0)) continue;
+      const t = this.R.t[s0.sym], s = this.eff(s0.sym);
+      t.merit = t.merit * TIER.DECAY + dailyMerit(Math.log(t.p / t.lastP), Math.log(t.p / t.entryP), t.floatM / s0.floatM);
+      t.lastP = t.p;
+      if (t.halt > g) continue;
+      const v = reviewVerdict(t.tier, t.merit, t.p, t.entryP, (g - t.tierGm) / 1440);
+      if (v) this.changeTier(s, t, g, stepTier(t.tier, v), "multi-day", v === "up" ? "earnings streak, a durable price and rising momentum" : "missed earnings, a sagging price and fading momentum");
+    }
+  }
+
+  /** A scheduled report from the Gazette's calendar (the very same dates and results the newspaper shows). */
+  private report(s: TickerSpec, t: TickerRec, g: number, jumps: Record<string, number>, cycle: number) {
+    if (s.kind === "etf") {
+      const r = reportResult(s, cycle);
+      this.news("earnings", `${s.sym} declares a distribution of ${fmtPrice(r.actual)} Beans per unit (${r.beat ? "above" : "below"} the ${fmtPrice(r.est)} estimate).`, { sym: s.sym });
+      return;
+    }
+    this.earnings(s, t, g, jumps, cycle);
+  }
+
+  private earnings(s: TickerSpec, t: TickerRec, g: number, jumps: Record<string, number>, cycle?: number) {
+    const rep = cycle === undefined ? null : reportResult(s, cycle);
+    const beat = rep ? rep.beat : this.rng() < 0.5;
+    if (rep) this.addMerit(s, t, beat ? MERIT.beat : MERIT.miss); // an earnings streak is what really builds (or breaks) a company
+    const mag = rep ? Math.abs(Math.exp(rep.jump / (s.kind === "crypto" ? 0.4 : 1)) - 1) : this.between(0.025, 0.095) * (s.group === "low" ? 2 : s.group === "penny" ? 2.5 : 1);
+    const j = rep ? rep.jump : Math.log(beat ? 1 + mag : 1 - Math.min(0.6, mag));
     const moves = SESSION_FX[sessionOf(s, g)].vol > 0 && t.halt <= g;
     if (moves) { jumps[s.sym] = (jumps[s.sym] ?? 0) + j; t.ev = { k: "drift", left: 3, drift: j * 0.12, lvl: 0, dir: 0, mag: 0 }; }
     else t.gap += j;
-    this.news("earnings", `${s.sym} ${beat ? "beats" : "misses"} earnings estimates and ${beat ? "jumps" : "slides"} ${pct(Math.exp(j) - 1)} ${this.phrase(g, s)}.`, { sym: s.sym, breaking: mag >= 0.05 });
+    const what = s.kind === "crypto" ? "protocol fees" : "earnings";
+    const nums = rep ? ` (${s.kind === "crypto" ? "fees" : "EPS"} ${fmtPrice(rep.actual)} vs ${fmtPrice(rep.est)} est)` : "";
+    this.news("earnings", `${s.sym} ${beat ? "beats" : "misses"} ${what} estimates${nums} and ${beat ? "jumps" : "slides"} ${pct(Math.exp(j) - 1)} ${this.phrase(g, s)}.`, { sym: s.sym, breaking: mag >= 0.05 });
   }
 
   private insider(s: TickerSpec, t: TickerRec) {
     const x = this.between(0.03, 0.08), left = 3 + Math.floor(this.rng() * 3);
     t.ev = { k: "insider", left, drift: Math.log(1 - x) / left, lvl: 0, dir: -1, mag: x };
+    this.addMerit(s, t, MERIT.insider);
     const shares = Math.round(t.floatM * 1e6 * this.between(0.0003, 0.0015));
     const who = this.pickOf(["CEO", "CFO", "a director", "a 10% owner", "the founder"]);
     this.news("insider", `FORM 4: ${who} of ${s.sym} sold ${shares.toLocaleString("en-US")} shares (~${fmtBig(shares * t.p)} Beans). The tape turns red.`, { sym: s.sym, breaking: true });
@@ -414,8 +509,10 @@ export class Exchange {
     const drop = this.between(0.25, 0.45);
     jumps[s.sym] = (jumps[s.sym] ?? 0) + Math.log(1 - drop);
     const more = this.between(1.3, 1.8);
+    this.flash(s, t, g, "down", drop, "a large share offering after a run-up");
+    this.addMerit(s, t, MERIT.dilution);
     t.floatM = Math.min(s.floatM * 4, t.floatM * more);
-    t.anchor = Math.max(s.price0 * 0.4, t.anchor * (1 - drop * 0.7));
+    t.anchor = Math.max(t.home * 0.4, t.anchor * (1 - drop * 0.7));
     const raise = Math.round(t.floatM * 1e6 * (more - 1) / more * t.p * 0.5);
     this.news("dilution", `${s.sym} files an at-the-market offering to raise ~${fmtBig(raise)} Beans after its rally. Float expands to ${t.floatM.toFixed(1)}M shares and the stock drops ${pct(drop)}.`, { sym: s.sym, breaking: true });
   }
@@ -428,6 +525,7 @@ export class Exchange {
 
   private squeeze(s: TickerSpec, t: TickerRec) {
     const total = this.between(0.25, 0.7);
+    this.addMerit(s, t, MERIT.squeeze);
     t.ev = { k: "squeeze", left: 5, drift: Math.log(1 + total) / 5, lvl: t.p, dir: 1, mag: total };
     this.news("squeeze", `SHORT SQUEEZE: shorts scramble to cover ${s.sym} on a tiny float. The stock rips.`, { sym: s.sym, breaking: true });
   }
@@ -435,7 +533,13 @@ export class Exchange {
   private trial(s: TickerSpec, t: TickerRec, g: number, jumps: Record<string, number>) {
     const good = this.rng() < 0.5, x = good ? this.between(0.2, 0.6) : this.between(0.2, 0.5);
     jumps[s.sym] = (jumps[s.sym] ?? 0) + (good ? Math.log(1 + x) : Math.log(1 - x));
-    this.news("trial", `${s.sym}: clinical trial ${good ? "hits" : "misses"} its primary endpoint. Shares ${good ? "spike" : "crater"} ${pct(good ? x : -x)}.`, { sym: s.sym, breaking: true });
+    const what = s.sym === "SPCEB" ? (good ? "a successful orbital launch" : "a launch failure") : s.sym === "DRUG" ? (good ? "a favourable FDA signal" : "an FDA rejection signal") : (good ? "a positive trial readout" : "a failed trial readout");
+    this.flash(s, t, g, good ? "up" : "down", x, what); // (judged on the momentum it had BEFORE this news)
+    this.addMerit(s, t, good ? MERIT.trialGood : MERIT.trialBad);
+    const head = s.sym === "SPCEB" ? `${s.sym}: orbital launch ${good ? "reaches orbit" : "ends in a fireball"}. Shares ${good ? "spike" : "crater"} ${pct(good ? x : -x)}.`
+      : s.sym === "DRUG" ? `${s.sym}: FDA rumour ${good ? "points to a fast approval" : "points to a rejection letter"}. Shares ${good ? "spike" : "crater"} ${pct(good ? x : -x)}.`
+      : `${s.sym}: clinical trial ${good ? "hits" : "misses"} its primary endpoint. Shares ${good ? "spike" : "crater"} ${pct(good ? x : -x)}.`;
+    this.news("trial", head, { sym: s.sym, breaking: true });
   }
 
   private macro(g: number, force?: "crash" | "bull") {
@@ -470,6 +574,7 @@ export class Exchange {
     w.push(t.p);
     this.win.set(s.sym, w);
     this.R.breaker = { sym: s.sym, until: g + 25, drop: 1 - f, rug: true };
+    this.fear(0.1);
     this.news("rug", `RUG PULL: ${s.sym} liquidity drained by the deployer. Price collapses ${pct(1 - f)} (${fmtPrice(before)} to ${fmtPrice(t.p)}). CIRCUIT BREAKER.`, { sym: s.sym, breaking: true });
     this.alert("rug", `RUG PULL ${s.sym}`, s.sym);
   }
@@ -494,6 +599,11 @@ export class Exchange {
         }
         return d;
       }
+      case "moon": {
+        const d = ev.drift;
+        if (--ev.left <= 0) t.ev = { k: "fade", left: 12, drift: -Math.log(1 + ev.mag * 0.2) / 12, lvl: 0, dir: -1, mag: 0 };
+        return d;
+      }
       case "squeeze": {
         const d = ev.drift;
         if (--ev.left <= 0) t.ev = { k: "fade", left: 8, drift: -Math.log(1 + ev.mag * 0.55) / 8, lvl: 0, dir: -1, mag: 0 };
@@ -511,6 +621,9 @@ export class Exchange {
     }
   }
 
+  /** Panic feeds the fear gauge: a halt, a market-wide breaker or a rug pull jumps $VIXB on the next minute. */
+  private fear(x: number) { this.pending.VIXB = (this.pending.VIXB ?? 0) + Math.log(1 + x); }
+
   // ------------------------------------------------------------------------------------------------ circuit breakers
   private breakers(g: number, eq: ReturnType<typeof equitySession>) {
     const R = this.R;
@@ -523,6 +636,7 @@ export class Exchange {
         if (t.ev && (t.ev.k === "pump" || t.ev.k === "squeeze")) t.ev = null; // the rally is over; a dump in progress carries on after the halt
         const drop = 1 - t.p / hi;
         R.breaker = { sym: s.sym, until: t.halt, drop };
+        this.fear(0.12);
         this.news("breaker", `CIRCUIT BREAKER: ${s.sym} fell ${pct(drop)} in seconds and is halted until ${clockLabel(t.halt)}.`, { sym: s.sym, breaking: true });
         this.alert("breaker", `CIRCUIT BREAKER ${s.sym}`, s.sym);
       }
@@ -532,6 +646,7 @@ export class Exchange {
       R.mktBreakDay = dayOf(g);
       for (const s of TICKERS) if (s.kind !== "crypto" && R.t[s.sym].halt <= g) R.t[s.sym].halt = g + EX.BREAKER_HALT;
       R.breaker = { sym: "MARKET", until: g + EX.BREAKER_HALT, drop: 1 - R.idx / hiIdx };
+      this.fear(0.35);
       this.news("breaker", `MARKET-WIDE CIRCUIT BREAKER: the Bean 500 is down ${pct(1 - R.idx / hiIdx)} in minutes. All equities halted until ${clockLabel(g + EX.BREAKER_HALT)}.`, { breaking: true });
       this.alert("breaker", "MARKET-WIDE CIRCUIT BREAKER", "MARKET");
     }
@@ -568,11 +683,101 @@ export class Exchange {
     }
   }
 
+  // ------------------------------------------------------------------------------------------------ the Gazette
+  /** What the server adds to a Gazette page: this ticker's logged catalysts and the move that is in progress now. Reading is allowed from anywhere. */
+  gazette(x: Record<string, unknown>): { ok: true; page: GazettePage } | Fail {
+    if (!isSym(x.sym)) return fail("No such ticker.");
+    const t = this.R.t[x.sym];
+    return { ok: true, page: { sym: x.sym, cat: t.cat.map((c) => ({ ...c })), pending: t.ev ? t.ev.k : null, halt: t.halt > this.R.gm ? t.halt : 0, rugAt: t.rugAt,
+      tier: t.tier, arc: t.arc.map((m) => ({ ...m })), since: t.tierGm, merit: t.merit, entryP: t.entryP } };
+  }
+
+  // ------------------------------------------------------------------------------------------------ the Leaked Tipster
+  tipStats(): TipStats { const T = this.R.tipper; return { burns: T.burns, hits: T.hits, sold: T.sold }; }
+  tipMine(clientId: string): TipMine { const m = this.R.tipper.by[clientId]; return m ? { ...m } : { burns: 0, hits: 0, spent: 0 }; }
+  tipsOf(clientId: string): TipPending[] { return this.R.tipper.plans.filter((p) => p.cid === clientId).map((p) => ({ id: p.id, sym: p.sym, tier: p.tier, fireAt: p.fireAt })); }
+
+  /** The genuine ballistic catalyst (a buyout rocket / short squeeze): +150% to +600% or more over several candles, then a partial fade. */
+  private moonshot(s: TickerSpec, t: TickerRec, tier: TipTier) {
+    const [lo, hi] = TIP_BY_ID[tier].moon;
+    const total = this.between(lo, hi), n = 16 + Math.floor(this.rng() * 7);
+    t.ev = { k: "moon", left: n, drift: Math.log(1 + total) / n, lvl: t.p, dir: 1, mag: total };
+    t.anchor = Math.max(t.anchor, t.p * (1 + total * 0.25));
+    this.flash(s, t, this.R.gm, "up", total, "a genuine buyout approach");
+    this.addMerit(s, t, MERIT.buyout);
+    const head = s.kind === "crypto" ? `LISTING: ${s.sym} lands on a top venue; buyers flood in. The coin goes vertical.`
+      : s.group === "low" || s.group === "penny" ? `SHORT SQUEEZE + BUYOUT BID: ${s.sym} rockets as shorts scramble and a suitor appears.`
+      : `BUYOUT: ${s.name} receives an unsolicited all-cash bid. ${s.sym} gaps up and goes ballistic.`;
+    this.news("buyout", head, { sym: s.sym, breaking: true });
+    this.alert("bull", `BUYOUT ${s.sym}`, s.sym);
+  }
+
+  /** Pick what he whispers about: never an ETF, never something halted or asleep when the "buyout" is due, and weighted to the risky stuff. */
+  private pickTipSym(fireAt: number): TickerSpec | null {
+    const g = this.R.gm;
+    const pool = TICKERS.filter((s) => s.kind !== "etf" && TIP_GROUP_W[s.group] > 0 && this.R.t[s.sym].halt <= g && SESSION_FX[sessionOf(s, fireAt)].vol > 0);
+    if (!pool.length) return null;
+    const total = pool.reduce((a, s) => a + TIP_GROUP_W[s.group], 0);
+    let x = this.rng() * total;
+    for (const s of pool) if ((x -= TIP_GROUP_W[s.group]) < 0) return s;
+    return pool[pool.length - 1];
+  }
+
+  /** Pay Cafe Beans for a "guaranteed insider leak". The outcome is rolled now and fires 26-40 in-game minutes (real seconds) later. */
+  tipBuy(w: Who, x: Record<string, unknown>): { ok: true; whisper: string; sym: string; fireAt: number; tier: string; price: number; beans: number; mine: TipMine; tip: TipStats; tips: TipPending[] } | Fail {
+    if (!isTier(x.tier)) return fail("Pick Bronze, Executive or Offshore.");
+    if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("The tipster only lurks outside the Bean Street Exchange office on Floor 7.");
+    const T = this.R.tipper, def = TIP_BY_ID[x.tier];
+    if (T.plans.filter((p) => p.cid === w.clientId).length >= TIP_MAX_PENDING) return fail(`You already have ${TIP_MAX_PENDING} leaks cooking. Let them play out.`);
+    const delay = TIP_DELAY[0] + Math.floor(this.rng() * (TIP_DELAY[1] - TIP_DELAY[0] + 1));
+    const fireAt = this.R.gm + delay;
+    const spec = this.pickTipSym(fireAt);
+    if (!spec) return fail("The tipster has nothing to leak right now. Come back when something is trading.");
+    if (!this.host.wallets.debit(w.clientId, def.price)) return fail(`The ${def.name} costs ${def.price.toLocaleString("en-US")} Cafe Beans. (No refunds, no credit, no exceptions.)`);
+    const outcome: TipOutcome = rollOutcome(this.rng(), this.rng());
+    const plan: TipPlan = { id: `t${this.R.gm.toString(36)}-${(++this.R.seq).toString(36)}`, cid: w.clientId, sym: spec.sym, tier: def.id, outcome, fireAt, late: false };
+    T.plans.push(plan);
+    T.sold++;
+    const m = (T.by[w.clientId] ??= { burns: 0, hits: 0, spent: 0 });
+    m.spent += def.price;
+    this.host.touch(w.clientId);
+    this.save();
+    return { ok: true, whisper: whisperLine(spec.sym, this.rng()), sym: spec.sym, fireAt, tier: def.id, price: def.price, beans: this.host.wallets.balance(w.clientId), mine: { ...m }, tip: this.tipStats(), tips: this.tipsOf(w.clientId) };
+  }
+
+  /** Every in-game minute: cash in the tips that are due. Most of the time the "buyout" is a dilution, a sweep, a rug... or nothing. */
+  private firePlans(g: number, jumps: Record<string, number>) {
+    const T = this.R.tipper;
+    if (!T.plans.length) return;
+    const due = T.plans.filter((p) => p.fireAt <= g);
+    if (!due.length) return;
+    T.plans = T.plans.filter((p) => p.fireAt > g);
+    for (const p of due) {
+      const s = this.eff(p.sym), t = this.R.t[p.sym];
+      let outcome = p.outcome;
+      const blocked = t.halt > g || SESSION_FX[sessionOf(s, g)].vol === 0;
+      if (blocked && !p.late) { T.plans.push({ ...p, fireAt: Math.max(t.halt, g) + 1, late: true }); continue; } // one grace period
+      if (blocked) outcome = "dud";
+      switch (outcome) {
+        case "moon": this.moonshot(s, t, p.tier); break;
+        case "insider": this.insider(s, t); break;
+        case "dilution": this.dilution(s, t, g, jumps); break;
+        case "sweep": this.sweepWarn(s, t); break;
+        case "rug": if (s.kind === "crypto") this.rug(s, t, g); else this.pump(s, t); break; // a stock can't be rugged: it gets pumped, then dumped
+        case "dud": break;
+      }
+      const m = (T.by[p.cid] ??= { burns: 0, hits: 0, spent: 0 });
+      const hit = outcome === "moon";
+      if (hit) { T.hits++; m.hits++; } else { T.burns++; m.burns++; }
+      this.note(p.cid, { kind: "tip", text: hit ? hitLine(p.sym, this.rng()) : excuseLine(outcome as Exclude<TipOutcome, "moon">, p.sym, this.rng()), beans: 0, mine: { ...m }, tip: this.tipStats(), hit });
+    }
+  }
+
   // ------------------------------------------------------------------------------------------------ trading
   private gate(w: Who, sym: unknown): { spec: TickerSpec; t: TickerRec } | Fail {
     if (!isSym(sym)) return fail("No such ticker.");
     if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("Walk up to a trading desk on Floor 7 (Bean Street Exchange) to trade.");
-    const spec = TICKER_BY_SYM[sym], t = this.R.t[sym];
+    const spec = this.eff(sym), t = this.R.t[sym];
     const sess = sessionOf(spec, this.R.gm);
     if (SESSION_FX[sess].liq === 0) return fail(`${sym} is closed. Equities trade 04:00 to 20:00 in-game time; crypto trades all day and night.`);
     if (t.halt > this.R.gm) return fail(`${sym} is HALTED until ${clockLabel(t.halt)}.`);
@@ -583,7 +788,7 @@ export class Exchange {
     const side = x.side as OrderSide;
     if (side !== "buy" && side !== "sell" && side !== "short" && side !== "cover") return fail("Pick buy, sell, short or cover.");
     const qty = x.qty;
-    if (typeof qty !== "number" || !Number.isInteger(qty) || qty < EX.MIN_QTY || qty > EX.MAX_QTY) return fail("Order a whole number of shares.");
+    if (!isQty(qty)) return fail("Order a whole number of shares or coins (1 or more).");
     const g = this.gate(w, x.sym);
     if ("ok" in g) return g;
     const { spec, t } = g;
@@ -593,13 +798,12 @@ export class Exchange {
     const q = quoteFor(spec, t.p, sess, t.floatM);
     const sl = slippage(q.spreadBps, t.p * qty, q.liqBeans);
     const up = side === "buy" || side === "cover";
-    const px = roundPrice(t.p * (up ? 1 + sl.fill : 1 - sl.fill));
+    const px = roundPrice(fillPrice(t.p, sl.fill, up));
     let fill: Fill;
     if (side === "buy" || side === "short") {
       if (cur && cur.side !== (side === "buy" ? "long" : "short")) return fail(`Close your ${cur.side} in ${spec.sym} first.`);
-      if (!cur && a.pos.length >= EX.MAX_OPEN_POSITIONS) return fail(`You can hold ${EX.MAX_OPEN_POSITIONS} positions at a time.`);
       const cost = Math.max(1, Math.ceil(qty * px));
-      if (!Number.isSafeInteger(cost)) return fail("That order is too large.");
+      if (!Number.isSafeInteger(cost)) return fail("That order is too large to price.");
       if (!this.host.wallets.debit(w.clientId, cost)) return fail(`That order needs ${cost.toLocaleString("en-US")} Cafe Beans${side === "short" ? " (shorts escrow their full value)" : ""}.`);
       if (cur) { cur.qty += qty; cur.cost += cost; }
       else a.pos.push({ sym: spec.sym, side: side === "buy" ? "long" : "short", qty, cost, stop: null, opened: this.R.gm });
@@ -613,7 +817,8 @@ export class Exchange {
     }
     a.trades++;
     // the order moves the price a little (and always costs more in slippage than it moves it, so round trips lose)
-    t.p = roundPrice(t.p * (up ? 1 + sl.impact : 1 - sl.impact));
+    const moved = roundPrice(impactPrice(t.p, sl.impact, up));
+    if (Number.isFinite(moved)) t.p = moved;
     this.addCandle(t, this.R.gm, t.p, qty);
     this.host.touch(w.clientId);
     this.save();
@@ -654,7 +859,7 @@ export class Exchange {
   /** Buy calls or puts. `k` is the strike offset (-3..3 steps from the price), `expiry` one of the EXPIRIES. */
   optBuy(w: Who, x: Record<string, unknown>): OptOk | Fail {
     const qty = x.qty;
-    if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 1 || qty > MAX_OPT_QTY) return fail(`Buy between 1 and ${MAX_OPT_QTY.toLocaleString("en-US")} contracts.`);
+    if (!isQty(qty)) return fail("Buy a whole number of contracts (1 or more).");
     if (typeof x.call !== "boolean") return fail("Pick a call or a put.");
     if (typeof x.k !== "number" || !(STRIKE_OFFSETS as readonly number[]).includes(x.k)) return fail("Pick one of the listed strikes.");
     if (!isExpiry(x.expiry)) return fail("Pick one of the listed expiries.");
@@ -662,7 +867,6 @@ export class Exchange {
     if ("ok" in g) return g;
     const { spec, t } = g;
     const a = this.account(w.clientId);
-    if (a.opts.length >= EX.MAX_OPTION_LOTS) return fail(`You can hold ${EX.MAX_OPTION_LOTS} option positions at a time.`);
     const now = this.R.gm;
     const expiry = now + expiryMinutes(x.expiry, spec, now);
     const strike = strikeFor(spec, t.p, x.k);
@@ -686,7 +890,7 @@ export class Exchange {
     const a = this.account(w.clientId);
     const lot = a.opts.find((o) => o.id === x.id);
     if (!lot) return fail("That option is gone (it may have just expired).");
-    const spec = TICKER_BY_SYM[lot.sym], t = this.R.t[lot.sym];
+    const spec = this.eff(lot.sym), t = this.R.t[lot.sym];
     if (SESSION_FX[sessionOf(spec, this.R.gm)].liq === 0) return fail(`${lot.sym} is closed.`);
     if (t.halt > this.R.gm) return fail(`${lot.sym} is HALTED until ${clockLabel(t.halt)}.`);
     const payout = optionBid(optionFair(spec, t.p, lot.strike, lot.call, this.R.gm, lot.expiry), lot.size, lot.qty);
@@ -705,5 +909,5 @@ export class Exchange {
   static indexOf(sym: string) { return TICKER_INDEX[sym]; }
 }
 
-export { EXPIRIES };
+export { EXPIRIES, TIPS };
 export type { Ev };

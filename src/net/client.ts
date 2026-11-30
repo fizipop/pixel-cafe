@@ -7,6 +7,8 @@ import { io, type Socket } from "socket.io-client";
 import type { DrinkKind } from "@/lib/drinks";
 import { unescapeHtml } from "@/shared/text";
 import { LiveStore } from "./live";
+import { socketUrl } from "./url";
+import { AUTH_LOST_EVENT, clearSession, loadSession } from "./auth";
 import { shownBalance } from "@/shared/vials";
 import { HomeStore } from "./home";
 import type { PosterLatest, PosterTicket, PosterView } from "@/shared/posters";
@@ -38,9 +40,7 @@ export function clientId(): string {
   }
 }
 
-export function socketUrl(): string {
-  return process.env.NEXT_PUBLIC_SOCKET_URL || `http://${typeof location === "undefined" ? "localhost" : location.hostname}:3001`;
-}
+export { socketUrl };
 
 type Listener = () => void;
 
@@ -211,10 +211,14 @@ export class NetClient {
       const timer = setTimeout(() => finish(null), (opts.timeoutMs ?? 2500) + 500);
       socket.on("connect_error", () => finish(null));
       socket.on("connect", () => {
+        const token = loadSession()?.token;
+        // logged in: the server decides who you are from the session (a page can't claim an id or a balance); no session: the old device id
+        const hello = token ? { token, name: opts.name, pixels: opts.pixels } : { clientId: clientId(), name: opts.name, pixels: opts.pixels, beans: opts.beans };
         socket.timeout(3000).emit(
           "join",
-          { clientId: clientId(), name: opts.name, pixels: opts.pixels, beans: opts.beans },
+          hello,
           (err: Error | null, res?: { ok: true; init: InitPayload } | { ok: false; reason: string }) => {
+            if (res && !res.ok && /log in/i.test(res.reason)) { clearSession(); if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_LOST_EVENT)); }
             if (err || !res || !res.ok) return finish(null);
             finish(new NetClient(socket, res.init));
           },

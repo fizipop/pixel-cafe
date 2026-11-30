@@ -29,6 +29,8 @@ import { VENUE_LABEL } from "@/shared/flash";
 import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
 import Terminal from "./exchange/Terminal";
+import TipsterShop from "./exchange/TipsterShop";
+import Gazette from "./exchange/Gazette";
 import { MarketClock, NewsButton, NewsDrawer } from "./exchange/NewsWire";
 import { exchangeFeed } from "@/net/exchangeFeed";
 import type { ExView } from "@/shared/exchange";
@@ -110,6 +112,8 @@ export default function CafeGame() {
   const [scratch, setScratch] = useState<ScratchCard | null>(null); // a scratch-off ticket being scratched
   const [local, setLocal] = useState<LocalLive | null>(null); // offline solo mode: the store and events run in the browser
   const [exchange, setExchange] = useState(false); // the Floor 7 Trading Terminal
+  const [gazette, setGazette] = useState<string | false>(false); // The Bean Street Gazette (a ticker symbol = open on that page, "" = the front page)
+  const [tipster, setTipster] = useState(false); // the Leaked Tipster's shop (Floor 7 hallway)
   const [newsOpen, setNewsOpen] = useState(false); // the Bean Street Wire drawer (bottom-right News button)
   const [party, setParty] = useState<PartyKind | null>(null); // the Floor 4 party table window that is open
   const [toast, setToast] = useState<string | null>(null);
@@ -147,7 +151,7 @@ export default function CafeGame() {
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange;
+  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -212,10 +216,10 @@ export default function CafeGame() {
       if (floorRef.current !== 7) return;
       if (a.kind === "bell-open") playSfx("bellOpen");
       else if (a.kind === "bell-close") playSfx("bellClose");
-      else if (a.kind === "breaker" || a.kind === "rug") { playSfx("alarm"); flash(`⚡ ${a.text}`, 4500); }
+      else if (a.kind === "breaker" || a.kind === "rug") { playSfx("bellClose"); flash(`⏸ ${a.text}`, 4500); }
       else if (a.kind === "bull") playSfx("bullRise");
     });
-    const offN = exchangeFeed.onNote((n) => { flash(n.text, 6000); playSfx(n.beans > 0 ? "cashout" : "lose"); });
+    const offN = exchangeFeed.onNote((n) => { flash(n.kind === "tip" ? `🕶️ ${n.text}` : n.text, n.kind === "tip" ? 9000 : 6000); playSfx(n.kind === "tip" ? (n.hit ? "bullRise" : "lose") : n.beans > 0 ? "cashout" : "lose"); });
     return () => { offA(); offN(); };
   }, [playSfx, flash]);
 
@@ -295,6 +299,8 @@ export default function CafeGame() {
           onOpenMart: (aisle) => setMart(aisle),
           onOpenVials: () => setVialShop(true),
           onOpenExchange: () => setExchange(true),
+          onOpenTipster: () => setTipster(true),
+          onOpenGazette: () => setGazette(""),
           onChannel: () => {
             const next = sportsFeed.nextChannel();
             const n = netRef.current;
@@ -615,7 +621,9 @@ export default function CafeGame() {
       )}
       {net && !net.closed && <NewsButton open={newsOpen} onToggle={() => setNewsOpen((v) => !v)} />}
       {newsOpen && net && !net.closed && <NewsDrawer onClose={() => setNewsOpen(false)} />}
-      {exchange && floor === 7 && net && !net.closed && <Terminal net={net} onClose={() => setExchange(false)} sfx={playSfx} />}
+      {exchange && floor === 7 && net && !net.closed && <Terminal net={net} onClose={() => setExchange(false)} sfx={playSfx} onGazette={(sym) => setGazette(sym)} />}
+      {gazette !== false && floor === 7 && net && !net.closed && <Gazette net={net} initialSym={gazette} onClose={() => setGazette(false)} sfx={playSfx} />}
+      {tipster && floor === 7 && net && !net.closed && <TipsterShop net={net} onClose={() => setTipster(false)} sfx={playSfx} flash={flash} />}
       {modal === "game" && <TableGame world={world} me={net?.occupant ?? PLAYER_ID} nameOf={net ? (o) => net.nameOf(o) : undefined} onClose={closeModal} sfx={playSfx} />}
     </div>
   );

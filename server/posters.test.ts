@@ -238,7 +238,7 @@ test("HTTP + Socket.IO end to end: ticket, upload, view, range requests, and eve
     assert.equal((await post(t.token, "text/html", PNG)).status, 415, "an HTML upload is refused outright");
     assert.equal((await post(t.token, "image/png", HTML)).status, 400, "HTML bytes claiming to be a PNG are refused");
     // (a refused upload uses its ticket up, so the player needs a fresh one: the 30s cooldown only starts when a poster is really pinned)
-    const gone = await post("0".repeat(32), "image/png", PNG); assert.equal(gone.status, 400); assert.match((await gone.json()).reason, /ticket/);
+    const gone = await post("0".repeat(32), "image/png", PNG); assert.equal(gone.status, 404, "an unknown ticket is refused before a byte is read"); assert.match((await gone.json()).reason, /ticket/);
     assert.equal((await fetch(`${base}/posters/upload/not-a-token`, { method: "POST", headers: { "content-type": "image/png" }, body: PNG as any })).status, 404);
     const tBig = await ask(a, "poster:ticket", { mime: "image/png", size: 1000, caption: "Too big" });
     assert.equal(tBig.ok, true);

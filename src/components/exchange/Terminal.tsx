@@ -4,10 +4,22 @@ import type { NetClient } from "@/net/client";
 import type { SfxName } from "@/lib/sfx";
 import {
   EXPIRIES, GROUPS, INTERVALS, STRIKE_OFFSETS, TICKERS, TICKER_INDEX,
-  aggregateCandles, bookFor, clockLabel, contractSize, dayRange, expiryMinutes, fmtBig, fmtPrice, minuteOfDay, moneyness, optionBid, optionCost, optionFair, quoteFor,
+  aggregateCandles, bookFor, fillPrice, isQty, clockLabel, contractSize, dayRange, expiryMinutes, fmtBig, fmtPrice, minuteOfDay, moneyness, optionBid, optionCost, optionFair, quoteFor,
   sessionOf, slippage, strikeFor, T_CLOSE, T_OPEN, type Account, type Candle, type ExpiryId, type Group, type IntervalId, type OrderSide, type OptionLot,
 } from "@/shared/exchange";
+import { TIER_SHORT, effective, rankOf } from "@/shared/tiers";
 import { useExchange } from "./NewsWire";
+
+/** A tier badge: the ticker's current tier, with an arrow when it has graduated (▲) or been demoted (▼) from where it started. */
+export function TierBadge({ home, tier, small = false }: { home: Group; tier: Group; small?: boolean }) {
+  const moved = tier !== home && rankOf(tier) >= 0 && rankOf(home) >= 0;
+  const upMove = moved && rankOf(tier) > rankOf(home);
+  return (
+    <span className={`inline-block px-1 ${small ? "text-xs" : "text-sm"}`} style={{ background: moved ? (upMove ? "#1f7a45" : "#8a3a1f") : "#2a3050", color: "#f4efe0" }} data-testid="tier-badge" data-tier={tier} title={moved ? `${upMove ? "Graduated" : "Demoted"} from ${TIER_SHORT[home]}` : "Tier"}>
+      {moved ? (upMove ? "▲ " : "▼ ") : ""}{TIER_SHORT[tier]}
+    </span>
+  );
+}
 
 // The Trading Terminal: a filterable ticker list, a live candlestick + volume chart on the in-game clock, the session badge,
 // a depth-of-book preview, float and market-cap stats, spot long/short trading and Calls & Puts with ITM/ATM/OTM strikes.
@@ -17,12 +29,12 @@ const GREEN = "#38e07a", RED = "#ff4a4a";
 const up = (x: number) => (x >= 0 ? "text-[#38e07a]" : "text-[#ff4a4a]");
 const pct = (x: number) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(2)}%`;
 const n0 = (x: number) => Math.round(x).toLocaleString("en-US");
-const parseQty = (s: string) => { const v = Number(s.replace(/[, _]/g, "")); return Number.isInteger(v) && v >= 1 ? v : 0; };
+const parseQty = (s: string) => { const v = Number(s.replace(/[, _]/g, "")); return isQty(v) ? v : 0; };
 
 /** The session badge the chart header shows for a ticker. */
 export function sessionBadge(s: ReturnType<typeof sessionOf>, gm: number) {
   const m = minuteOfDay(gm);
-  const text = s === "crypto" ? "24/7 CRYPTO" : s === "pre" ? "04:00 PRE-MARKET" : s === "open" ? "09:30 MARKET OPEN" : s === "after" ? "16:00 AFTER-HOURS" : "20:00 CLOSED";
+  const text = s === "crypto" ? "24/7 CRYPTO" : s === "pre" ? "04:00 PRE-MARKET" : s === "open" ? "09:30 MARKET OPEN" : s === "after" ? "16:00 AFTER-HOURS" : "20:00 OVERNIGHT";
   const color = s === "open" ? GREEN : s === "crypto" ? "#58e1ff" : s === "closed" ? "#7a86b8" : "#f2c36b";
   void m;
   return { text, color };
@@ -87,7 +99,7 @@ function Book({ spec, price, sess, gm, floatM }: { spec: (typeof TICKERS)[number
   );
 }
 
-export default function Terminal({ net, onClose, sfx }: { net: NetClient; onClose: () => void; sfx: (n: SfxName) => void }) {
+export default function Terminal({ net, onClose, sfx, onGazette }: { net: NetClient; onClose: () => void; sfx: (n: SfxName) => void; onGazette?: (sym: string) => void }) {
   const f = useExchange();
   const [, tick] = useState(0);
   useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 1000); return () => window.clearInterval(t); }, []);
@@ -110,7 +122,7 @@ export default function Terminal({ net, onClose, sfx }: { net: NetClient; onClos
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const i = TICKER_INDEX[sym], spec = TICKERS[i];
+  const i = TICKER_INDEX[sym], base = TICKERS[i], tier: Group = f.tiers[i] ?? base.group, spec = effective(base, tier);
   const gm = f.nowGm() || f.gm;
   const price = f.prices[i] ?? spec.price0, floatM = f.floats[i] ?? spec.floatM, dayChg = f.day[i] ?? 0;
   const sess = sessionOf(spec, gm);
@@ -122,7 +134,7 @@ export default function Terminal({ net, onClose, sfx }: { net: NetClient; onClos
   const pos = acct.pos.find((p) => p.sym === sym);
   const candles15 = f.candles[i] ?? [];
   const range = dayRange(candles15, gm);
-  const list = TICKERS.filter((t) => (group === "all" || t.group === group) && (!q || t.sym.toLowerCase().includes(q.toLowerCase()) || t.name.toLowerCase().includes(q.toLowerCase())));
+  const list = TICKERS.filter((t) => (group === "all" || (f.tiers[TICKER_INDEX[t.sym]] ?? t.group) === group) && (!q || t.sym.toLowerCase().includes(q.toLowerCase()) || t.name.toLowerCase().includes(q.toLowerCase())));
 
   const run = async (label: string, p: Promise<{ ok: true; account?: Account; beans?: number } & Record<string, unknown> | { ok: false; reason: string }>, good: SfxName) => {
     setBusy(true);
@@ -135,7 +147,7 @@ export default function Terminal({ net, onClose, sfx }: { net: NetClient; onClos
 
   const n = parseQty(qty);
   const slip = slippage(quote.spreadBps, price * Math.max(n, 1), quote.liqBeans);
-  const buyPx = price * (1 + slip.fill), sellPx = price * (1 - slip.fill);
+  const buyPx = fillPrice(price, slip.fill, true), sellPx = fillPrice(price, slip.fill, false);
   const maxBuy = Math.max(0, Math.floor(f.beans / Math.max(buyPx, 1e-9)));
   const order = async (side: OrderSide) => {
     if (!n) { setMsg({ ok: false, text: "Enter a whole number of shares." }); return; }
@@ -183,6 +195,7 @@ export default function Terminal({ net, onClose, sfx }: { net: NetClient; onClos
           <span className="px-2 text-lg text-[#06081a]" style={{ background: badge.color }} data-testid="ex-session">{badge.text}</span>
           <span className="text-lg text-latte">BEAN 500 <b className={up(f.idxChg)}>{f.idx.toFixed(1)} {pct(f.idxChg)}</b></span>
           <span className="ml-auto text-lg text-latte">Beans <b className="text-cream" data-testid="ex-beans">{n0(f.beans)}</b></span>
+          {onGazette && <button className="px-btn secondary !py-1" onClick={() => onGazette(sym)} title="The Bean Street Gazette: a newspaper page for every ticker" data-testid="open-gazette">📰 Gazette ${sym}</button>}
           <button className="px-btn secondary !py-1" onClick={onClose}>Close (Esc)</button>
         </div>
         {f.breaker && f.breaker.until > gm && (
@@ -206,7 +219,7 @@ export default function Terminal({ net, onClose, sfx }: { net: NetClient; onClos
                 return (
                   <li key={t.sym}>
                     <button className={`flex w-full items-center justify-between gap-1 border-b border-[#1a2142] px-2 py-1 text-left ${t.sym === sym ? "bg-[#1d2748]" : "hover:bg-[#121833]"}`} onClick={() => setSym(t.sym)} aria-current={t.sym === sym} data-testid={`tk-${t.sym}`}>
-                      <span className="min-w-0"><b className="text-cream">${t.sym}</b>{held && <span className="ml-1 text-amber" title="You hold this">●</span>}<span className="block truncate text-sm text-latte">{t.name}</span></span>
+                      <span className="min-w-0"><b className="text-cream">${t.sym}</b>{held && <span className="ml-1 text-amber" title="You hold this">●</span>}<span className="block truncate text-sm text-latte">{t.name}{(f.tiers[ti] ?? t.group) !== t.group && <span className="ml-1"><TierBadge home={t.group} tier={f.tiers[ti]} small /></span>}</span></span>
                       <span className="text-right"><span className="block text-cream">{fmtPrice(f.prices[ti] ?? t.price0)}</span><span className={`block text-sm ${h ? "text-[#ffb04a]" : closed ? "text-latte" : up(d)}`}>{h ? "HALT" : closed ? "CLOSED" : pct(d)}</span></span>
                     </button>
                   </li>
@@ -219,7 +232,7 @@ export default function Terminal({ net, onClose, sfx }: { net: NetClient; onClos
           {/* chart */}
           <section className="flex min-h-0 flex-col gap-2 overflow-y-auto" aria-label="Chart">
             <div className="flex flex-wrap items-baseline gap-x-3">
-              <h3 className="text-2xl text-cream">${spec.sym} <span className="text-lg text-latte">{spec.name}</span></h3>
+              <h3 className="text-2xl text-cream">${spec.sym} <span className="text-lg text-latte">{spec.name}</span> <TierBadge home={base.group} tier={tier} /></h3>
               <span className="text-3xl text-cream" data-testid="ex-price">{fmtPrice(price)}</span>
               <span className={`text-xl ${up(dayChg)}`}>{pct(dayChg)}</span>
               {halted && <span className="bg-[#ffb04a] px-2 text-lg text-[#06081a]">HALTED until {clockLabel(f.halts[i])}</span>}
