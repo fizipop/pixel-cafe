@@ -4,7 +4,7 @@ import { buildTextures } from "./art";
 import { buildSpriteTextures } from "./sprites";
 import { PLAYER_ID, SPAWN, TILE, WORLD_H, WORLD_W, WALL_H } from "./constants";
 import {
-  BOARD, COFFEE_TABLE, COUNTER, COUNTER_ZONE, GAME_NPC, GAME_SEAT_PREFIX, GAME_TABLE,
+  BOARD, COFFEE_TABLE, POSTER_WALL, COUNTER, COUNTER_ZONE, GAME_NPC, GAME_SEAT_PREFIX, GAME_TABLE,
   GUESTBOOK_SPOT, JUKEBOX_SPOT, OUTFIT_STAND, PRIVATE_TABLES, SOFAS, TABLES, buildSeats, gameBoardPos, privateTableOf, type Seat,
 } from "./layout";
 import { SeatState, mergeRemoteSeats, sitPose } from "./seats";
@@ -18,14 +18,40 @@ import { HeldCup, type DrinkKind } from "./heldCup";
 import { NPC_SPECS, Npc, type NpcWorld } from "./npcs";
 import { buildPropTextures, JUKEBOX } from "./props";
 import { buildArcadeTextures } from "./arcadeArt";
+import { buildBowlingTextures } from "./bowlingArt";
 import { buildArcadeFloor } from "./arcadeFloor";
 import { buildRooftopTextures } from "./rooftopArt";
 import { buildRooftopFloor } from "./rooftopFloor";
+import { buildAlleyTextures, buildMartTextures } from "./martArt";
+import { buildExchangeTextures } from "./exchangeArt";
+import { ExchangeFloor } from "./exchangeFloor";
+import { perfStore } from "@/lib/perf";
+import { setFpsLimit } from "./fpsLimit";
+import { exchangeCrew } from "./exchangeCrowd";
+import { DESKS, DESK_RANGE, GAZETTE, type Desk } from "./exchangeLayout";
+import { ALLEY_CURTAIN, ALLEY_WALLS, VENDOR_SPOT, VENDOR_TABLE, MART_FIXTURES, STORE_EXIT, STORE_FRONT, STORE_PLANTS, STORE_PROPS, STORE_SIGN, STORE_SIGNS, STORE_TVS, floor5Solids, plantBox, type MartFixture } from "./martLayout";
+import { RoomWorld } from "./roomWorld";
+import { buildDecorTextures, drawScreen } from "./roomArt";
+import type { HomeStore } from "@/net/home";
+import { DOOR } from "@/shared/decor";
+import { MOVE as VIAL_MOVE } from "@/shared/vials";
+import { PetCompanion } from "./petCompanion";
+import { PosterDisplay, buildPosterTextures } from "./posterDisplay";
+import { stageOf } from "@/shared/pets";
+import { FxLayer } from "./fxTrails";
+import type { LiveStore } from "@/net/live";
+import { TOY_REACH, type Aisle } from "@/shared/mart";
+import { buildPartyTextures } from "./partyArt";
+import { buildPartyFloor } from "./partyFloor";
+import { isLoungeSeat } from "./partyLayout";
+import { PARTY_INFO, partySeatInfo, type PartyKind } from "@/shared/party/common";
 import { PHOTO_STAND, POLAROID_WALL, TELESCOPE, isFireSeat, type RooftopGame } from "./rooftopLayout";
-import { ARCADE_H, MACHINES, ROULETTE_WATCH, TABLE_GAME, TABLE_NAME, arcadeSeatInfo, arcadeSolids, arcadeWalls, isRigSeat, type ArcadeGame, type Machine } from "./arcadeLayout";
-import { FLOOR2_X, FLOOR3_X, STAIRS, WORLD_TOTAL_H, WORLD_TOTAL_W, floorBounds, type Floor } from "@/shared/floors";
+import { SPORT_LABEL } from "@/shared/sports";
+import { sportsFeed } from "./sportsFeed";
+import { ARCADE_H, MACHINES, ROULETTE_WATCH, SCREEN_SPOT, TABLE_GAME, TABLE_NAME, arcadeSeatInfo, arcadeSolids, arcadeWalls, isRigSeat, type ArcadeGame, type Machine } from "./arcadeLayout";
+import { FLOOR2_X, FLOOR3_X, FLOOR4_X, FLOOR5_X, FLOOR6_X, FLOOR7_X, STAIRS, WORLD_TOTAL_H, WORLD_TOTAL_W, floorBounds, type Floor } from "@/shared/floors";
 import { buildCasinoTextures } from "./casinoArt";
-import { ARCADE_CROWD, CAFE_REGULARS, CREW, ROOFTOP_CROWD, TALK_GROUPS } from "./crowd";
+import { ARCADE_CROWD, CAFE_REGULARS, CREW, MART_CREW, PARTY_CROWD, STORE_CREW, ROOFTOP_CROWD, TALK_GROUPS } from "./crowd";
 import type { CrowdMood } from "./npcs";
 import { WeatherLayer } from "./weather";
 import { Cat } from "./cat";
@@ -39,16 +65,32 @@ import type { SfxName } from "@/lib/sfx";
 /** How the scene talks to the React UI. Everything is optional-safe on the React side. */
 export type CafeCallbacks = {
   onOpenBoard: () => void;
+  /** E at the Poster Wall next to the rumour board. */
+  onOpenPosters: () => void;
   onOpenOrder: () => void;
   onOpenJukebox: () => void;
   onOpenGuestbook: () => void;
   onOpenGame: () => void;
   onOpenOutfits: () => void;
-  onOpenArcade: (game: ArcadeGame) => void;
+  onOpenArcade: (game: ArcadeGame, arg?: string) => void;
   /** The elevator's floor picker (pick a floor, then the page calls `travel`). */
   onOpenFloors: () => void;
   /** A Floor 3 window: roast a marshmallow, stargaze, take a Polaroid or look at the Polaroid Wall. */
   onOpenRooftop: (game: RooftopGame) => void;
+  /** E at Dr. Sketchy in the secret back room: open his vial shop. */
+  onOpenVials: () => void;
+  /** E at a trading desk on Floor 7: open the Trading Terminal. */
+  onOpenExchange: () => void;
+  /** E at the Leaked Tipster in the hallway outside the exchange office: open his (very sketchy) shop. */
+  onOpenTipster: () => void;
+  /** E at the newsstand in the Floor 7 lobby: open The Bean Street Gazette, Ticker Ledger. */
+  onOpenGazette: () => void;
+  /** E at the Pixel Mart (the aisle you stand at picks the tab): open the store window. */
+  onOpenMart: (aisle: Aisle) => void;
+  /** Sit at a Floor 4 party table (or press E there): open that table's lobby / game window. */
+  onOpenParty: (kind: PartyKind) => void;
+  /** E at the lounge's big screen: put the next sport on (shared through the server). */
+  onChannel: () => void;
   onSfx: (name: SfxName) => void;
   onBeans: (amount: number, drinkMade: boolean) => void;
 };
@@ -65,6 +107,7 @@ const OUTFIT_RANGE = 46;
 const CAT_RANGE = 40;
 const MACHINE_RANGE = 40;
 const STAIRS_RANGE = 46;
+const MART_RANGE = 40;
 const ROOF_RANGE = 44; // telescope / photo stand / Polaroid Wall prompts
 const CUP_MS = 60_000;
 /** The camera may scroll this far above a floor's back wall, so the HUD's top bar sits over a dark "ceiling" band
@@ -84,6 +127,7 @@ type Target =
   | { kind: "npc"; npc: Npc }
   | { kind: "counter" }
   | { kind: "board" }
+  | { kind: "posters" }
   | { kind: "jukebox" }
   | { kind: "guestbook" }
   | { kind: "outfits" }
@@ -91,9 +135,18 @@ type Target =
   | { kind: "elevator" }
   | { kind: "machine"; machine: Machine }
   | { kind: "watch" }
+  | { kind: "screen" }
   | { kind: "stars" }
   | { kind: "photo" }
-  | { kind: "wall" };
+  | { kind: "wall" }
+  | { kind: "mart"; fixture: MartFixture }
+  | { kind: "storedoor" }
+  | { kind: "vendor" }
+  | { kind: "desk"; desk: Desk }
+  | { kind: "gazette" }
+  | { kind: "storeexit" }
+  | { kind: "roomdoor" }
+  | { kind: "roomitem"; item: { uid: string; x: number; y: number; label: string } };
 
 export class CafeScene extends Phaser.Scene {
   private hitbox!: Phaser.Physics.Arcade.Image;
@@ -126,6 +179,20 @@ export class CafeScene extends Phaser.Scene {
   private badge!: Phaser.GameObjects.Image;
   private crown!: Phaser.GameObjects.Image;
   private selfCrowned = false;
+  private afkTag!: Phaser.GameObjects.Text;
+  private kingTag!: Phaser.GameObjects.Text;
+  private kingCrown!: Phaser.GameObjects.Image;
+  private live: LiveStore | null = null;
+  private livePos: ((x: number, y: number, flip: boolean) => void) | null = null;
+  private fxLayer!: FxLayer;
+  private beanSprites = new Map<number, Phaser.GameObjects.Image>();
+  private dyingBeans = new Set<number>();
+  private grabbing = new Set<number>();
+  private liveVer = -1;
+  private prevFx = new Map<string, Set<string>>();
+  private rainTimer: Phaser.Time.TimerEvent | null = null;
+  private home: HomeStore | null = null;
+  private roomWorld: RoomWorld | null = null;
   private padlocks = new Map<string, Phaser.GameObjects.Image>(); // private table id -> padlock
   private jukeGlow!: Phaser.GameObjects.Image;
   private jukeMood: Mood | null = null;
@@ -135,12 +202,16 @@ export class CafeScene extends Phaser.Scene {
   private unsubWorld: (() => void) | null = null;
   // ---- multiplayer (all null/empty when playing solo)
   private net: NetClient | null = null;
+  /** Your companion pet: it walks around every floor with you (see petCompanion.ts). */
+  private companion: PetCompanion | null = null;
+  private offReact: (() => void) | null = null;
   private selfOcc = PLAYER_ID; // our id in seat + table state
   private remotes = new Map<string, RemotePlayer>();
   private offNet: (() => void)[] = [];
   private lastSent = { x: -1, y: -1, flip: false, moving: false, t: 0 };
   private sitPending = false;
   private floor: Floor = 1;
+  private exchangeFloor: ExchangeFloor | null = null;
   private floorBusy = false;
   private shuttingDown = false;
   // Key presses are captured from keydown *events* (not polled), so a very quick tap that
@@ -156,8 +227,18 @@ export class CafeScene extends Phaser.Scene {
     buildSpriteTextures(this);
     buildPropTextures(this);
     buildArcadeTextures(this);
+    buildBowlingTextures(this);
+    buildPosterTextures(this);
     buildCasinoTextures(this);
     buildRooftopTextures(this);
+    buildPartyTextures(this);
+    buildMartTextures(this);
+    buildExchangeTextures(this);
+    buildAlleyTextures(this);
+    buildDecorTextures(this);
+    this.home = (this.registry.get("home") as HomeStore | undefined) ?? null;
+    this.live = (this.registry.get("live") as LiveStore | undefined) ?? null;
+    this.livePos = (this.registry.get("livePos") as typeof this.livePos | undefined) ?? null;
     this.world = this.registry.get("world") as WorldStore;
     this.net = (this.registry.get("net") as NetClient | null | undefined) ?? null;
     if (this.net) this.selfOcc = this.net.occupant;
@@ -173,6 +254,14 @@ export class CafeScene extends Phaser.Scene {
     this.playerCup = new HeldCup(this);
     this.badge = this.add.image(0, 0, "cup_espresso").setVisible(false);
     this.crown = this.add.image(0, 0, "crown").setVisible(false);
+    this.fxLayer = new FxLayer(this);
+    this.kingTag = this.add
+      .text(0, 0, "KING OF THE CAFE", { fontFamily: "VT323, monospace", fontSize: "14px", color: "#fff6d0", stroke: "#8a5a10", strokeThickness: 3 })
+      .setOrigin(0.5, 1).setResolution(3).setVisible(false);
+    this.kingCrown = this.add.image(0, 0, "king_crown").setOrigin(0.5, 1).setVisible(false);
+    this.afkTag = this.add
+      .text(0, 0, "AFK · AUTO-SPINNING", { fontFamily: "VT323, monospace", fontSize: "13px", color: "#1f140d", backgroundColor: "#f2c36b", padding: { x: 4, y: 0 } })
+      .setOrigin(0.5, 1).setResolution(3).setVisible(false);
     this.cat = new Cat(this, this.nav, this.bubbles);
     this.weather = new WeatherLayer(this, WORLD_W, WORLD_H);
     this.startJukeboxNotes();
@@ -194,10 +283,13 @@ export class CafeScene extends Phaser.Scene {
       .setVisible(false);
 
     const cam = this.cameras.main;
-    cam.setZoom(2);
+    cam.setZoom(2 * perfStore.profile.renderScale); // (the canvas is drawn at this fraction of its size on weaker devices: the zoom keeps the view the same)
+    this.applyPerf();
+    const offPerf = perfStore.subscribe(() => this.applyPerf());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offPerf);
     cam.setBounds(0, -CAM_TOP, WORLD_W, WORLD_H + CAM_TOP); // Floor 1; changeFloor() moves this to the floor you travel to
     // the ceiling band above each floor (what the camera shows behind the HUD's top bar)
-    for (const [x0, col] of [[0, 0x140d08], [FLOOR2_X, 0x0a0716], [FLOOR3_X, 0x0b1020]] as const) this.add.rectangle(x0, -CAM_TOP, WORLD_W, CAM_TOP, col).setOrigin(0).setDepth(0);
+    for (const [x0, col] of [[0, 0x140d08], [FLOOR2_X, 0x0a0716], [FLOOR3_X, 0x0b1020], [FLOOR4_X, 0x120a22], [FLOOR5_X, 0x1a1a14], [FLOOR6_X, 0x0b0814], [FLOOR7_X, 0x06081a]] as const) this.add.rectangle(x0, -CAM_TOP, WORLD_W, CAM_TOP, col).setOrigin(0).setDepth(0);
     cam.startFollow(this.hitbox, true, 0.12, 0.12);
     cam.setFollowOffset(0, CAM_LOOK_UP); // frame a little above you: wall-mounted things (the lounge screen) clear the top bar
     cam.roundPixels = true;
@@ -353,6 +445,10 @@ export class CafeScene extends Phaser.Scene {
     this.tttTex = this.textures.createCanvas("ttt_board", 19, 13)!;
     this.add.image(bp.x, bp.y, "ttt_board").setOrigin(0).setDepth(bp.y + 60);
 
+    // the Poster Wall, a gallery panel right next to the rumour board
+    new PosterDisplay(this, this.net);
+    this.solid(POSTER_WALL.solid.x, POSTER_WALL.solid.y, POSTER_WALL.solid.w, POSTER_WALL.solid.h);
+
     // jukebox against the back wall
     const j = JUKEBOX_SPOT;
     this.place("jukebox", j.x, j.y).setDepth(j.y + JUKEBOX.h);
@@ -377,8 +473,19 @@ export class CafeScene extends Phaser.Scene {
       place: (key: string, x: number, y: number, flip?: boolean) => this.place(key, x, y, flip),
       solid: (x: number, y: number, w: number, h: number, nav = false) => this.solid(x, y, w, h, nav),
     };
-    buildArcadeFloor(floorBuilder);
+    buildArcadeFloor(floorBuilder, this.live);
     buildRooftopFloor(floorBuilder);
+    buildPartyFloor(floorBuilder);
+    this.buildMart();
+    this.buildExchange();
+    this.wireLive();
+    if (this.home && this.net) {
+      this.roomWorld = new RoomWorld(this, this.home, {
+        hitbox: this.hitbox, selfId: () => this.net!.selfId, posOf: (id) => { const r = this.remotes.get(id); return r ? { x: r.x, y: r.y } : null; },
+        sfx: (n) => this.sfx(n), toast: (t) => this.bubbles.say("player", this.playerHead, t, 2800),
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.roomWorld?.destroy(); this.roomWorld = null; });
+    }
   }
 
   /** Four laptops (one per crew member, facing them) and a little Pixel Restaurant table tent, plus a subtle sign. */
@@ -432,7 +539,7 @@ export class CafeScene extends Phaser.Scene {
       playerPos: () => ({ x: this.hitbox.x, y: this.hitbox.y }),
       onClick: (npc) => this.onNpcClick(npc),
     };
-    const floor1 = [...NPC_SPECS, ...CREW, ...CAFE_REGULARS].map((spec) => new Npc(spec, world));
+    const floor1 = [...NPC_SPECS, ...CREW, ...CAFE_REGULARS, ...MART_CREW].map((spec) => new Npc(spec, world));
     world.others = () => floor1;
     // Floor 2 has its own path-finding grid built from the Arcade's furniture, so the crowd walks around machines,
     // tables, rigs and couches instead of through them
@@ -442,9 +549,223 @@ export class CafeScene extends Phaser.Scene {
     world2.others = () => this.arcadeCrowd;
     // the rooftop has its own people (they stay at their spots, so they share Floor 1's grid just for the bookkeeping)
     const floor3 = ROOFTOP_CROWD.map((spec) => new Npc(spec, world));
-    this.npcs = [...floor1, ...this.arcadeCrowd, ...floor3];
+    const floor4 = PARTY_CROWD.map((spec) => new Npc(spec, world)); // the party hosts: they stay by their tables
+    const floor5 = STORE_CREW.map((spec) => new Npc(spec, world)); // the superstore's clerk, shopper and home advisor
+    const floor7 = exchangeCrew().map((spec) => new Npc(spec, world)); // the pit traders, the analyst and compliance
+    this.npcs = [...floor1, ...this.arcadeCrowd, ...floor3, ...floor4, ...floor5, ...floor7];
     this.barista = this.npcs.find((n) => n.spec.id === "mina")!;
     this.talks = TALK_GROUPS.map((g) => ({ ...g, people: this.npcs.filter((n) => g.members.includes(n.spec.id)), next: this.time.now + 5000 + Math.random() * 6000, idx: Math.floor(Math.random() * g.talks.length) }));
+  }
+
+  // ---------------------------------------------------------------- Bean Street Exchange (Floor 7)
+
+  private buildExchange() {
+    this.exchangeFloor = new ExchangeFloor(this, {
+      solid: (x, y, w, h, nav) => this.solid(x, y, w, h, nav),
+      place: (key, x, y) => this.place(key, x, y),
+      crew: () => this.npcs.filter((n) => n.spec.floor === 7),
+      sfx: (n) => this.sfx(n),
+    });
+    this.exchangeFloor.build();
+    this.exchangeFloor.setPerf(perfStore.profile);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.exchangeFloor?.destroy(); this.exchangeFloor = null; });
+  }
+
+  // ---------------------------------------------------------------- Yes Frills & Beyond (Floor 5) and its storefront (Floor 1)
+
+  /** The superstore: grocery racks, glass-door coolers, a slushie machine, a Home & Electronics section with catalogue kiosks, registers. */
+  private buildMart() {
+    const X5 = FLOOR5_X;
+    this.add.image(X5, 0, "store_bg").setOrigin(0).setDepth(0);
+    for (const w of floor5Solids().slice(0, 4)) this.solid(w.x, w.y, w.w, w.h, false);
+    const yellow = (x: number, y: number, text: string, size: number, depth: number, color = "#f2c200") => {
+      const t = this.add.text(x, y, text, { fontFamily: "VT323, monospace", fontSize: `${size}px`, color, stroke: "#0a0716", strokeThickness: Math.max(3, size / 6) }).setOrigin(0.5, 1).setResolution(3).setDepth(depth);
+      return t;
+    };
+    const sign = yellow(STORE_SIGN.x, STORE_SIGN.y + 8, STORE_SIGN.text, 34, WALL_H + 4);
+    sign.setShadow(0, 0, "#f2c200", 12, true, true);
+    this.tweens.add({ targets: sign, alpha: { from: 0.85, to: 1 }, duration: 1300, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    for (const [text, x, y] of STORE_SIGNS) yellow(x, y, text, 17, 90000, "#fff6e0").setBackgroundColor("#0a0716cc").setPadding(6, 0, 6, 0);
+    const lift = STAIRS[5];
+    this.place("elevator_down", lift.x, lift.y);
+    this.solid(lift.solid.x, lift.solid.y, lift.solid.w, lift.solid.h);
+    yellow(lift.x + lift.w / 2, lift.y - 2, "ELEVATOR ▼", 14, lift.y + lift.h + 1, "#7fe0a9");
+    const prop = (art: string, x: number, y: number, sb: { x: number; y: number; w: number; h: number }) => { this.place(art, x, y); this.solid(sb.x, sb.y, sb.w, sb.h); };
+    for (const f of MART_FIXTURES) {
+      prop(f.art, f.x, f.y, f.solid);
+      const tint = f.aisle === "cooler" ? 0x58e1ff : f.aisle === "slushie" ? 0x58a6ff : f.aisle === "rack" ? 0xf2c200 : f.aisle === "home" ? 0xf2c36b : 0x7fe0a9;
+      this.glows.push(this.add.image(f.x + f.w / 2, f.y + f.h / 2, "glow").setScale(f.aisle === "register" ? 1.5 : 0.9).setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.18).setDepth(90001));
+      if (f.sign) yellow(f.x + f.w / 2, f.y - 2, f.sign, 13, f.y + f.h + 2, "#fff6e0");
+    }
+    for (const q of STORE_PROPS) prop(q.art, q.x, q.y, q.solid);
+    for (const [x, y] of STORE_PLANTS) { this.place("plant", x - 12, y - 40).setDepth(y); const pb = plantBox([x, y]); this.solid(pb.x, pb.y, pb.w, pb.h); }
+    // the demo TV wall: three animated screens (the same pictures the TVs in your own room show)
+    const tvTex = this.textures.createCanvas("store_tv", 64, 40)!;
+    const tvImgs = STORE_TVS.map((t) => this.add.image(t.x, t.y, "store_tv").setOrigin(0).setDepth(WALL_H - 4));
+    void tvImgs;
+    let tvT = 0, tvCh = 1, nextCh = 0;
+    this.time.addEvent({ delay: 120, loop: true, callback: () => {
+      tvT += 0.12;
+      if (this.floor !== 5) return;
+      if (tvT > nextCh) { tvCh = (tvCh % 5) + 1; nextCh = tvT + 7; }
+      const c = tvTex.getContext();
+      c.fillStyle = "#0a0716"; c.fillRect(0, 0, 64, 40);
+      const inner = document.createElement("canvas"); inner.width = 58; inner.height = 34;
+      drawScreen(inner.getContext("2d")!, tvCh, 58, 34, tvT);
+      c.drawImage(inner, 3, 3);
+      tvTex.refresh();
+    } });
+    // the secret back room in the bottom-right corner: dark brick walls, a beaded curtain, a purple lantern and Dr. Sketchy's table
+    for (const w of ALLEY_WALLS) { this.add.rectangle(w.x, w.y, w.w, w.h, 0x1a1020).setOrigin(0).setStrokeStyle(1, 0x3a2a4a).setDepth(w.y + w.h + 30); this.solid(w.x, w.y, w.w, w.h); }
+    const cur = this.add.image(ALLEY_CURTAIN.x, ALLEY_CURTAIN.y, "store_curtain").setOrigin(0.5, 0).setPosition(ALLEY_CURTAIN.x + 5, ALLEY_CURTAIN.y).setDepth(ALLEY_CURTAIN.y + 60);
+    this.tweens.add({ targets: cur, scaleX: { from: 0.85, to: 1.1 }, duration: 1600, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    this.add.text(ALLEY_CURTAIN.x + 5, ALLEY_CURTAIN.y - 6, "STORAGE", { fontFamily: "VT323, monospace", fontSize: "10px", color: "#7a6a8a" }).setOrigin(0.5, 1).setResolution(3).setDepth(ALLEY_CURTAIN.y + 61);
+    this.place(VENDOR_TABLE.art, VENDOR_TABLE.x, VENDOR_TABLE.y); this.solid(VENDOR_TABLE.solid.x, VENDOR_TABLE.solid.y, VENDOR_TABLE.solid.w, VENDOR_TABLE.solid.h);
+    this.add.rectangle(X5 + 856, 600, 136, 132, 0x0a0418, 0.5).setOrigin(0).setDepth(89990); // the room is dim: everything inside looks a little dark
+    const lamp = this.add.image(X5 + 930, 620, "glow").setScale(2.1).setTint(0xb060ff).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.35).setDepth(90001);
+    this.tweens.add({ targets: lamp, alpha: { from: 0.22, to: 0.4 }, duration: 1500, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    this.glows.push(this.add.image(VENDOR_TABLE.x + 32, VENDOR_TABLE.y + 10, "glow").setScale(0.9).setTint(0xff5fa8).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.3).setDepth(90001));
+    // the glass doors back out to the cafe
+    this.add.image(STORE_EXIT.x, STORE_EXIT.y, "store_exit").setOrigin(0).setDepth(2);
+    yellow(STORE_EXIT.x + 48, STORE_EXIT.y - 2, "EXIT ▸ CAFE", 14, 90000, "#fff6e0");
+    this.glows.push(this.add.image(STORE_EXIT.x + 48, STORE_EXIT.y + 20, "glow").setScale(0.9).setTint(0xf2c200).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.25).setDepth(90001));
+    this.add.image(X5, 0, "vignette").setOrigin(0).setDepth(100000);
+
+    // ---- Floor 1: the glass-door storefront where the old corner shop was
+    const sf = STORE_FRONT;
+    this.place("store_front", sf.x, sf.y);
+    this.solid(sf.solid.x, sf.solid.y, sf.solid.w, sf.solid.h);
+    const fs1 = this.add.text(sf.x + sf.w / 2, sf.y - 4, sf.sign, { fontFamily: "VT323, monospace", fontSize: "20px", color: "#f2c200", stroke: "#0a0716", strokeThickness: 4 }).setOrigin(0.5, 1).setResolution(3).setDepth(sf.y + sf.h + 2);
+    fs1.setShadow(0, 0, "#f2c200", 10, true, true);
+    this.tweens.add({ targets: fs1, alpha: { from: 0.8, to: 1 }, duration: 1100, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+    this.add.text(sf.x + sf.w / 2, sf.y + sf.h + 12, "SUPERSTORE ▸ press E", { fontFamily: "VT323, monospace", fontSize: "13px", color: "#fff6e0", stroke: "#0a0716", strokeThickness: 3 }).setOrigin(0.5).setResolution(3).setDepth(sf.y + sf.h + 3);
+    this.glows.push(this.add.image(sf.x + sf.w / 2, sf.y + 60, "glow").setScale(1.4).setTint(0xf2c200).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.18).setDepth(90001));
+  }
+
+  // ------------------------------------------------- live events: snack trails, toys, golden beans
+
+  private wireLive() {
+    const live = this.live;
+    if (!live) return;
+    const off = [
+      live.on("toy", (ev) => this.onToy(ev)),
+      live.on("player:fx", (m) => this.onFxChange(m.id, m.fx.map((f) => f.k))),
+      live.on("flash:rain", (r) => { if (r.phase === "go") this.startRainFx(); else if (r.phase === "end") this.stopRainFx(); }),
+      live.on("beans:taken", (t) => this.onBeanTaken(t)),
+    ];
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { off.forEach((f) => f()); this.stopRainFx(); });
+    if (live.rain?.phase === "go") this.startRainFx(); // we joined in the middle of a rain
+  }
+
+  private onToy(ev: { kind: "confetti" | "airhorn" | "snowball"; x: number; y: number; flip: boolean; floor: number }) {
+    if (ev.floor !== this.floor) return;
+    if (Math.hypot(ev.x - this.hitbox.x, ev.y - this.hitbox.y) > TOY_REACH) return;
+    this.fxLayer.toy(ev.kind, ev.x, ev.y, ev.flip);
+    if (ev.kind === "confetti") this.sfx("confettiPop");
+    else if (ev.kind === "airhorn") this.sfx("airhorn");
+    else this.time.delayedCall(520, () => this.sfx("splat"));
+  }
+
+  /** A snack effect started: a little pop-up over the head (and a crunch or a sip for your own). */
+  private onFxChange(id: string, kinds: string[]) {
+    const prev = this.prevFx.get(id) ?? new Set<string>();
+    this.prevFx.set(id, new Set(kinds));
+    const mine = id === this.live?.selfId;
+    const head = mine ? this.playerHead : this.remotes.get(id)?.head;
+    if (!head) return;
+    const who = mine ? "player" : id;
+    for (const k of kinds) {
+      if (prev.has(k)) continue;
+      if (k === "biscuit") this.bubbles.say(who, head, "SO GOOD!", 2600);
+      else if (k === "takis") this.bubbles.say(who, head, "💨 HOT HOT HOT!", 2400);
+      else if (k === "popstar") this.bubbles.emote(who, head, "emote_note", 2600);
+      else if (k === "honeybun") this.bubbles.emote(who, head, "emote_heart", 2400);
+      if (mine) this.sfx(k === "beast" || k === "popstar" || k === "slushie" ? "sip" : "crunch");
+    }
+  }
+
+  private startRainFx() {
+    if (this.rainTimer) return;
+    this.rainTimer = this.time.addEvent({
+      delay: 60, loop: true,
+      callback: () => {
+        if (this.floor !== 1 || Math.random() > perfStore.profile.fx) return;
+        const x = 40 + Math.random() * 940;
+        const p = this.add.image(x, 100, "golden_bean").setScale(0.45 + Math.random() * 0.3).setDepth(90004).setAlpha(0.9);
+        this.tweens.add({ targets: p, y: 100 + 300 + Math.random() * 360, angle: 240, alpha: 0, duration: 1200 + Math.random() * 900, ease: "Sine.easeIn", onComplete: () => p.destroy() });
+      },
+    });
+  }
+  private stopRainFx() { this.rainTimer?.remove(); this.rainTimer = null; }
+
+  private destroyBean(id: number) {
+    const s = this.beanSprites.get(id);
+    if (!s) return;
+    (s.getData("glow") as Phaser.GameObjects.Image | undefined)?.destroy();
+    s.destroy();
+    this.beanSprites.delete(id);
+  }
+
+  private onBeanTaken(t: { id: number; by: string; v: number }) {
+    const spr = this.beanSprites.get(t.id);
+    this.grabbing.delete(t.id);
+    if (spr) {
+      for (let i = 0; i < 8; i++) {
+        const d = this.add.image(spr.x, spr.y, "px").setTint(0xffe080).setBlendMode(Phaser.BlendModes.ADD).setDepth(90005);
+        this.tweens.add({ targets: d, x: d.x + (Math.random() - 0.5) * 40, y: d.y - 8 - Math.random() * 26, alpha: 0, duration: 520, onComplete: () => d.destroy() });
+      }
+      if (t.by.startsWith("npc:")) {
+        const npc = this.npcs.find((n) => n.spec.id === t.by.slice(4));
+        if (npc?.rush(spr.x, spr.y)) { // the NPC dashes over for it: keep the bean on screen until they get there
+          this.dyingBeans.add(t.id);
+          this.time.delayedCall(2300, () => { this.dyingBeans.delete(t.id); this.destroyBean(t.id); });
+          return;
+        }
+      }
+      this.destroyBean(t.id);
+    }
+    if (t.by === this.live?.selfId) { this.floatText(`+${t.v} golden bean${t.v > 1 ? "s" : ""}`, "#ffe080"); this.sfx("goldBean"); }
+  }
+
+  private syncBeans() {
+    const live = this.live!;
+    const want = live.rain?.phase === "go" ? live.rain.beans : [];
+    const ids = new Set(want.map((b) => b.id));
+    for (const b of want) {
+      if (this.beanSprites.has(b.id)) continue;
+      const s = this.add.image(b.x, b.y, "golden_bean").setDepth(b.y + 10);
+      const g = this.add.image(b.x, b.y, "glow").setScale(b.v > 3 ? 0.5 : 0.32).setTint(0xffd36b).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.5).setDepth(90001);
+      if (b.v > 3) s.setScale(1.4);
+      s.setData("glow", g).setData("by", b.y);
+      this.beanSprites.set(b.id, s);
+    }
+    for (const id of [...this.beanSprites.keys()]) if (!ids.has(id) && !this.dyingBeans.has(id)) this.destroyBean(id);
+    if (!want.length) this.stopRainFx();
+  }
+
+  /** Per frame: bean sprites bob, you grab the ones you touch, snack trails and auras follow everyone, crowns go on remote kings. */
+  private liveStep(time: number) {
+    const live = this.live;
+    if (!live) return;
+    if (live.getVersion() !== this.liveVer) { this.liveVer = live.getVersion(); this.syncBeans(); }
+    for (const [id, s] of this.beanSprites) {
+      const baseY = s.getData("by") as number;
+      s.y = baseY + Math.sin(time / 260 + id) * 2.5;
+      (s.getData("glow") as Phaser.GameObjects.Image | undefined)?.setPosition(s.x, s.y);
+      if (this.floor === 1 && !this.seated && !this.dyingBeans.has(id) && !this.grabbing.has(id) && Math.hypot(this.hitbox.x - s.x, this.hitbox.y - s.y) < 30) {
+        this.grabbing.add(id);
+        void live.actions.grab(id).then(() => { this.grabbing.delete(id); }); // the server decides; the result arrives as a beans:taken event
+      }
+    }
+    const seen = new Set<string>(["self"]);
+    const moving = (this.hitbox.body as Phaser.Physics.Arcade.Body).velocity.lengthSq() > 25;
+    this.fxLayer.step("self", live.activeFx(live.selfId).map((f) => f.k), this.hitbox.x, this.hitbox.y, moving, this.avatar.depth, time);
+    for (const r of this.remotes.values()) {
+      seen.add(r.id);
+      this.fxLayer.step(r.id, live.activeFx(r.id).map((f) => f.k), r.x, r.y, false, r.y + 4, time);
+      r.setKing(live.isKing(r.id));
+    }
+    this.fxLayer.sweep(seen);
   }
 
   private arcadeCrowd: Npc[] = [];
@@ -625,6 +946,8 @@ export class CafeScene extends Phaser.Scene {
     }
     const bd = Math.hypot(px - BOARD.spot.x, py - BOARD.spot.y);
     if (bd <= BOARD_RANGE) offer(bd, { kind: "board" });
+    const pd = Math.hypot(px - POSTER_WALL.spot.x, py - POSTER_WALL.spot.y);
+    if (pd <= BOARD_RANGE) offer(pd, { kind: "posters" });
     const jd = Math.hypot(px - JUKEBOX_SPOT.spot.x, py - JUKEBOX_SPOT.spot.y);
     if (jd <= JUKEBOX_RANGE) offer(jd, { kind: "jukebox" });
     const gd = Math.hypot(px - GUESTBOOK_SPOT.spot.x, py - GUESTBOOK_SPOT.spot.y);
@@ -636,6 +959,34 @@ export class CafeScene extends Phaser.Scene {
     const sp = STAIRS[this.floor].spot;
     const sd = Math.hypot(px - sp.x, py - sp.y);
     if (sd <= STAIRS_RANGE) offer(sd, { kind: "elevator" });
+    if (this.floor === 1) {
+      const dd = Math.hypot(px - STORE_FRONT.spot.x, py - STORE_FRONT.spot.y);
+      if (dd <= MART_RANGE + 10) offer(dd, { kind: "storedoor" });
+    }
+    if (this.floor === 5) {
+      for (const f of MART_FIXTURES) {
+        const md = Math.hypot(px - f.spot.x, py - f.spot.y);
+        if (md <= MART_RANGE) offer(md, { kind: "mart", fixture: f });
+      }
+      const vd = Math.hypot(px - VENDOR_SPOT.x, py - VENDOR_SPOT.y);
+      if (vd <= MART_RANGE + 6) offer(vd - 4, { kind: "vendor" });
+      const ed = Math.hypot(px - STORE_EXIT.spot.x, py - STORE_EXIT.spot.y);
+      if (ed <= MART_RANGE + 10) offer(ed, { kind: "storeexit" });
+    }
+    if (this.floor === 7) {
+      for (const dk of DESKS) {
+        const dd = Math.hypot(px - dk.spot.x, py - dk.spot.y);
+        if (dd <= DESK_RANGE) offer(dd, { kind: "desk", desk: dk });
+      }
+      const gd = Math.hypot(px - GAZETTE.spot.x, py - GAZETTE.spot.y);
+      if (gd <= GAZETTE.reach) offer(gd, { kind: "gazette" });
+    }
+    if (this.floor === 6 && this.roomWorld) {
+      const rd = Math.hypot(px - DOOR.spot.x, py - DOOR.spot.y);
+      if (rd <= DOOR.reach) offer(rd, { kind: "roomdoor" });
+      for (const it of this.roomWorld.targets()) { const d = Math.hypot(px - it.x, py - it.y); if (d <= 44) offer(d - 2, { kind: "roomitem", item: it }); }
+      for (const seat of this.roomWorld.seats()) { if (!this.seats.isFree(seat.id)) continue; const d = Math.hypot(px - seat.exit.x, py - seat.exit.y); if (d <= SEAT_RANGE) offer(d, { kind: "seat", seat }); }
+    }
     if (this.floor === 2) {
       for (const m of MACHINES) {
         if (!m.game) continue;
@@ -644,6 +995,8 @@ export class CafeScene extends Phaser.Scene {
       }
       const wd = Math.hypot(px - ROULETTE_WATCH.x, py - ROULETTE_WATCH.y);
       if (wd <= 40) offer(wd, { kind: "watch" });
+      const tv = Math.hypot(px - SCREEN_SPOT.x, py - SCREEN_SPOT.y);
+      if (tv <= 38) offer(tv + 2, { kind: "screen" });
     }
     if (this.floor === 3) {
       const near = (spot: { x: number; y: number }) => Math.hypot(px - spot.x, py - spot.y);
@@ -667,8 +1020,11 @@ export class CafeScene extends Phaser.Scene {
       const arc = this.arcadeSeat();
       if (arc) return `Press E to open the ${TABLE_NAME[arc.table]} table\nMove to stand up`;
       if (isRigSeat(this.seated.id)) return "Press E to race Neon Drift GP\nMove to climb out";
-      if (this.seated.id.startsWith("f2-ls-")) return "Watching the Pixel League\nPress E to stand";
+      if (this.seated.id.startsWith("f2-ls-")) return `Watching ${SPORT_LABEL[sportsFeed.channel]} on the big screen\nPress E for the Sportsbook · Move to stand`;
       if (isFireSeat(this.seated.id)) return "Press E to roast a marshmallow\nMove to stand up";
+      const party = partySeatInfo(this.seated.id);
+      if (party) return `Press E to open ${PARTY_INFO[party.kind].name}\nMove to stand up`;
+      if (isLoungeSeat(this.seated.id)) return "Chilling on the lounge couch\nMove to stand up";
       if (this.atGameTable()) return "Press E to play Tic-Tac-Toe\nMove to stand up";
       if (privateTableOf(this.seated.id)) return "Private Table: chat stays at this table\nPress E to stand";
       return "Press E to stand";
@@ -681,6 +1037,9 @@ export class CafeScene extends Phaser.Scene {
         if (isRigSeat(t.seat.id)) return "Press E to sit in the racing rig";
         if (t.seat.id.startsWith("f2-ls-")) return "Press E to sit and watch the game";
         if (isFireSeat(t.seat.id)) return "Press E to sit by the campfire";
+        const ps = partySeatInfo(t.seat.id);
+        if (ps) return this.net ? `Press E to sit and play ${PARTY_INFO[ps.kind].name}\n(NPCs join if you are solo)` : "Party games need the cafe server\n(npm run dev:all)";
+        if (isLoungeSeat(t.seat.id)) return "Press E to sit on the lounge couch";
         if (t.seat.id.startsWith(GAME_SEAT_PREFIX)) return "Press E to sit and play Tic-Tac-Toe";
         return privateTableOf(t.seat.id) ? "Press E to join the Private Table (up to 6)" : "Press E to sit";
       }
@@ -690,15 +1049,25 @@ export class CafeScene extends Phaser.Scene {
       }
       case "counter": return "Press E to make a drink";
       case "board": return "Press E to read the rumours";
+      case "posters": return "Press E to see the Poster Wall";
+      case "gazette": return "Press E to read The Bean Street Gazette (a page for every ticker)";
       case "jukebox": return "Press E to use the jukebox";
       case "guestbook": return "Press E to open the guestbook";
       case "outfits": return "Press E to view the Outfit Board";
       case "cat": return "Press E to pet Biscuit";
       case "elevator":
         if (!this.net) return "The elevator needs the cafe server\n(npm run dev:all)";
-        return "Press E to use the elevator\n(Floors 1 · 2 · 3)";
+        return "Press E to use the elevator\n(Floors 1 · 2 · 3 · 4 · 5)";
+      case "mart": return `Press E to ${t.fixture.label}`;
+      case "vendor": return "Press E to deal with Dr. Sketchy\n(psst: keep your voice down)";
+      case "storedoor": return this.net ? "Press E to walk into Yes Frills & Beyond" : "The superstore needs the cafe server\n(npm run dev:all)";
+      case "storeexit": return "Press E to head back out to the cafe";
+      case "desk": return this.net ? "Press E to open the Trading Terminal\n(Cafe Beans only: pretend money)" : "The exchange needs the cafe server\n(npm run dev:all)";
+      case "roomdoor": return "Press E to leave through the door";
+      case "roomitem": return `Press E to ${t.item.label}`;
       case "machine": return `Press E to ${t.machine.label}`;
       case "watch": return "Press E to watch & bet at the Roulette table";
+      case "screen": return `Press E to change the channel\nNow: ${SPORT_LABEL[sportsFeed.channel]} · Next: ${SPORT_LABEL[sportsFeed.nextChannel()]}`;
       case "stars": return this.net ? "Press E to stargaze through the telescope" : "The stars need the cafe server\n(npm run dev:all)";
       case "photo": return this.net ? "Press E to take a group Polaroid" : "The photo stand needs the cafe server\n(npm run dev:all)";
       case "wall": return this.net ? "Press E to look at the Polaroid Wall" : "The wall needs the cafe server\n(npm run dev:all)";
@@ -709,16 +1078,26 @@ export class CafeScene extends Phaser.Scene {
     const cb = this.cb();
     switch (t.kind) {
       case "seat": this.sit(t.seat); break;
-      case "npc": this.sfx("interact"); this.talkTo(t.npc); break;
+      case "npc": this.sfx("interact"); this.talkTo(t.npc); if (t.npc.spec.id === "marty") cb?.onOpenMart("register"); else if (t.npc.spec.id === "shade") cb?.onOpenTipster(); break;
       case "counter": this.sfx("interact"); cb?.onOpenOrder(); break;
       case "board": this.sfx("interact"); cb?.onOpenBoard(); break;
+      case "posters": this.sfx("interact"); cb?.onOpenPosters(); break;
+      case "gazette": this.sfx("interact"); cb?.onOpenGazette(); break;
       case "jukebox": this.sfx("jukebox"); cb?.onOpenJukebox(); break;
       case "guestbook": this.sfx("page"); cb?.onOpenGuestbook(); break;
       case "outfits": this.sfx("page"); cb?.onOpenOutfits(); break;
       case "cat": this.petCat(); break;
       case "elevator": this.openElevator(); break;
-      case "machine": this.sfx("interact"); if (t.machine.game) cb?.onOpenArcade(t.machine.game); break;
+      case "mart": this.sfx("interact"); cb?.onOpenMart(t.fixture.aisle); break;
+      case "vendor": this.sfx("interact"); cb?.onOpenVials(); break;
+      case "storedoor": this.sfx("interact"); void this.travel(5); break;
+      case "storeexit": this.sfx("interact"); void this.travel(1); break;
+      case "desk": if (!this.net) { this.bubbles.say("player", this.playerHead, "The exchange needs the cafe server.", 2600); break; } this.sfx("interact"); cb?.onOpenExchange(); break;
+      case "roomdoor": this.sfx("interact"); void this.home?.actions.leave().then((r) => { if (!r.ok) this.bubbles.say("player", this.playerHead, r.reason ?? "Can't leave.", 2400); }); break;
+      case "roomitem": this.useRoomItem(t.item.uid); break;
+      case "machine": this.sfx("interact"); if (t.machine.game) cb?.onOpenArcade(t.machine.game, t.machine.id); break;
       case "watch": this.sfx("interact"); cb?.onOpenArcade("roulette"); break;
+      case "screen": this.sfx("click"); cb?.onChannel(); break;
       case "stars": this.roofWindow("stars"); break;
       case "photo": this.roofWindow("photo"); break;
       case "wall": this.roofWindow("wall"); break;
@@ -759,6 +1138,11 @@ export class CafeScene extends Phaser.Scene {
 
   /** Move everything that depends on the floor: who is visible, seats, camera, where we stand. */
   private changeFloor(floor: Floor, x: number, y: number, players: PlayerState[], seats: FloorState["seats"] | null) {
+    if (this.seated) { // moved away while seated (kicked out of a room, the owner left): stand up locally
+      this.seats.stand(this.selfOcc);
+      this.seated = null;
+      this.avatar.setCrop();
+    }
     this.floor = floor;
     for (const r of this.remotes.values()) { this.bubbles.clear(r.id); r.destroy(); }
     this.remotes.clear();
@@ -775,6 +1159,15 @@ export class CafeScene extends Phaser.Scene {
     cam.fadeIn(350, 12, 8, 24);
     this.lastSent = { x: -1, y: -1, flip: false, moving: false, t: 0 };
     this.sfx("elevator");
+  }
+
+  /** E at something in your room: the server decides what it does (a TV changes channel, the fridge pours a drink...). */
+  private useRoomItem(uid: string) {
+    this.sfx("click");
+    void this.home?.actions.use(uid).then((r) => {
+      if (!r.ok) { this.bubbles.say("player", this.playerHead, r.reason, 2400); return; }
+      if (r.act === "safe") this.floatText(`Vault: ${r.items} items, worth ${r.value.toLocaleString()} beans`, "#ffe080");
+    });
   }
 
   private petCat() {
@@ -857,6 +1250,8 @@ export class CafeScene extends Phaser.Scene {
     this.sfx("sit");
     const arc = arcadeSeatInfo(seat.id);
     if (arc) this.time.delayedCall(450, () => { if (this.seated?.id === seat.id) this.cb()?.onOpenArcade(TABLE_GAME[arc.table]); });
+    const party = partySeatInfo(seat.id);
+    if (party) this.time.delayedCall(450, () => { if (this.seated?.id === seat.id) this.cb()?.onOpenParty(party.kind); }); // the lobby opens: bots fill the table if you are solo
     if (isRigSeat(seat.id)) this.time.delayedCall(450, () => { if (this.seated?.id === seat.id) this.cb()?.onOpenArcade("racer"); }); // buckle in, the race window opens
     if (seat.id.startsWith(GAME_SEAT_PREFIX)) {
       if (!this.net) this.world.dispatch({ type: "ttt", action: { type: "join", side: "X", by: this.selfOcc } }); // online: the server seats us
@@ -892,7 +1287,21 @@ export class CafeScene extends Phaser.Scene {
 
   // --------------------------------------------------------------- update
 
+  /** Graphics / Performance mode: the camera zoom that matches the render scale, the frame cap, and which optional layers are drawn. */
+  private applyPerf() {
+    const p = perfStore.profile;
+    this.cameras.main.setZoom(2 * p.renderScale);
+    setFpsLimit(this.game, p.fpsCap);
+    for (const o of this.children.list) {
+      const key = (o as Phaser.GameObjects.Image).texture?.key;
+      if (key === "vignette") (o as Phaser.GameObjects.Image).setVisible(p.vignette);
+      else if (key === "glow") (o as Phaser.GameObjects.Image).setVisible(p.glow);
+    }
+    this.exchangeFloor?.setPerf(p);
+  }
+
   update(time: number, delta: number) {
+    perfStore.report(delta); // (Auto mode watches the frame rate and steps the level up or down)
     this.bubbles.update(time);
     // NPCs only think when the player is on their floor (a hidden floor costs nothing)
     for (const npc of this.npcs) if ((npc.spec.floor ?? 1) === this.floor || npc.spec.behavior === "barista") npc.update(time, delta);
@@ -900,6 +1309,10 @@ export class CafeScene extends Phaser.Scene {
     this.cat.update(time, delta);
     this.weather.update(delta);
     for (const r of this.remotes.values()) r.update(time, delta);
+    this.liveStep(time);
+    this.roomWorld?.update(time);
+    if (this.floor === 7) this.exchangeFloor?.update(time);
+    this.updateCompanion(time);
 
     if (this.playerCup.visible && time > this.cupUntil) this.dropCup();
 
@@ -920,6 +1333,8 @@ export class CafeScene extends Phaser.Scene {
           if (isFireSeat(this.seated.id)) this.roofWindow("roast"); // E at the campfire: roast a marshmallow
           else if (arc) this.cb()?.onOpenArcade(TABLE_GAME[arc.table]); // E re-opens the table
           else if (isRigSeat(this.seated.id)) this.cb()?.onOpenArcade("racer"); // E in the rig: race again
+          else if (partySeatInfo(this.seated.id)) this.cb()?.onOpenParty(partySeatInfo(this.seated.id)!.kind); // E re-opens the party table window
+          else if (this.seated.id.startsWith("f2-ls-")) this.cb()?.onOpenArcade("sportsbook"); // E on a lounge couch: the Sportsbook comes to you
           else if (this.atGameTable()) this.cb()?.onOpenGame(); // E re-opens the board; walking away stands you up
           else this.standUp();
         }
@@ -932,7 +1347,15 @@ export class CafeScene extends Phaser.Scene {
         if (interact && target) { this.activate(target); target = null; }
       }
     }
-    if (!this.seated) this.hitbox.setVelocity(dx * SPEED, dy * SPEED);
+    let speed = SPEED * (this.live?.speedMult() ?? 1); // snack effects: Beast Mode +40%, Popstar +30%, honey bun burst
+    const lv = this.live;
+    if (lv && !this.seated) { // Dr. Sketchy's bottles: inverted controls, super-speed twitching, a slow moonwalk
+      if (lv.hasVial("invert")) { dx = -dx; dy = -dy; }
+      if (lv.hasVial("jitter")) { speed *= VIAL_MOVE.jitterSpeed; if (dx || dy) { dx += (Math.random() - 0.5) * 0.7; dy += (Math.random() - 0.5) * 0.7; } }
+      if (lv.hasVial("slowmo")) speed *= VIAL_MOVE.slowSpeed;
+    }
+    if (!this.seated) this.hitbox.setVelocity(dx * speed, dy * speed);
+    this.livePos?.(this.hitbox.x, this.hitbox.y, this.avatar.flipX);
 
     this.renderPlayer(time, dx !== 0 || dy !== 0, dx);
     this.sendPosition(time, dx !== 0 || dy !== 0);
@@ -1012,6 +1435,7 @@ export class CafeScene extends Phaser.Scene {
       delay: 1500,
       loop: true,
       callback: () => {
+        if (this.floor !== 1 || Math.random() > perfStore.profile.fx) return; // (nobody sees them from another floor)
         const n = this.add
           .image(j.x + 8 + Math.random() * 16, j.y - 2, "mini_note")
           .setTint(MOOD_GLOW[this.jukeMood ?? "dusk"])
@@ -1050,6 +1474,8 @@ export class CafeScene extends Phaser.Scene {
       }),
       net.on("player:profile", ({ id, pixels }) => this.remotes.get(id)?.setPixels(pixels)),
       net.on("player:drink", ({ id, kind }) => this.remotes.get(id)?.setDrink(kind)),
+      net.on("player:afk", ({ id, on }) => this.remotes.get(id)?.setAfk(on)),
+      net.on("player:pet", ({ id, pet, stage }) => this.remotes.get(id)?.setPet(pet, stage ?? 1)),
       net.on("moves", (list) => {
         for (const m of list) this.remotes.get(m.id)?.setTarget(m.x, m.y, m.flip, m.moving);
       }),
@@ -1098,11 +1524,22 @@ export class CafeScene extends Phaser.Scene {
     this.remotes.set(p.id, r);
   }
 
+  /** Your companion pet follows you on every floor; inside a private room that already shows it among the pets let out, it stays in the room view. */
+  private updateCompanion(time: number) {
+    if (!this.companion) this.companion = new PetCompanion(this);
+    const id = this.home?.home?.companion ?? null;
+    if (!this.offReact && this.home) this.offReact = this.home.on("pet:react", (m) => { if (m.pet === this.companion?.petId) this.companion.react(m.kind); this.roomWorld?.reactPet(m.pet); });
+    this.companion.setPet(id, id ? stageOf(this.home?.home?.petXp?.[id] ?? 0) : 1);
+    const room = this.home?.room;
+    const inRoomAlready = this.floor === 6 && !!id && !!room?.pets.includes(id);
+    this.companion.update(time, this.hitbox.x, this.hitbox.y, !!this.seated, !inRoomAlready);
+  }
+
   /** Make each remote player sit in the chair the server says they are in. */
   private refreshRemoteSeats() {
     for (const [id, r] of this.remotes) {
       const seatId = this.seats.seatOf(`player:${id}`);
-      r.seat = seatId ? this.seatMap.get(seatId) ?? null : null;
+      r.seat = seatId ? this.seatMap.get(seatId) ?? this.roomWorld?.seatById(seatId) ?? null : null;
     }
   }
 
@@ -1126,6 +1563,7 @@ export class CafeScene extends Phaser.Scene {
   /** The connection dropped: keep playing alone, like before the server existed. */
   private goSolo() {
     if (!this.net || this.shuttingDown) return;
+    this.companion?.destroy(); this.companion = null; this.offReact?.(); this.offReact = null;
     this.net = null;
     this.selfCrowned = false;
     if (this.floor !== 1) this.changeFloor(1, STAIRS[1].arrive.x, STAIRS[1].arrive.y, [], null); // the Arcade and Rooftop need the server
@@ -1148,6 +1586,9 @@ export class CafeScene extends Phaser.Scene {
   private renderPlayer(time: number, moving: boolean, dx: number) {
     const { minY, maxY } = this.art;
     const { x, y } = this.hitbox;
+    // giant and tiny bobbleheads: the whole avatar scales, and a bobbling head wobbles it side to side
+    const lvv = this.live, big = (lvv?.hasVial("giant") ? VIAL_MOVE.giantScale : 1) * (lvv?.hasVial("tiny") ? VIAL_MOVE.tinyScale : 1);
+    this.avatar.setAngle(big !== 1 ? Math.sin(time / 170) * 6 : 0);
 
     if (this.seated) {
       const seat = this.seated;
@@ -1155,7 +1596,7 @@ export class CafeScene extends Phaser.Scene {
       this.avatar
         .setCrop(0, 0, GRID, pose.cropH)
         .setFlipX(seat.flipX)
-        .setScale(1)
+        .setScale(big)
         .setPosition(seat.x, seat.y + pose.lift)
         .setDepth(seat.depth);
       this.shadow.setVisible(false);
@@ -1163,16 +1604,17 @@ export class CafeScene extends Phaser.Scene {
       // little hop while walking, a gentle squash on each step
       const phase = Math.abs(Math.sin(time / 95));
       const hop = moving ? Math.round(phase * 3) : 0;
-      if (dx !== 0) this.avatar.setFlipX(dx < 0);
+      const moon = !!this.live?.hasVial("slowmo"); // the moonwalk: you face the way you came from
+      if (dx !== 0) this.avatar.setFlipX(moon ? dx > 0 : dx < 0);
       const feet = GRID - 1 - maxY; // empty rows under the art, so feet touch the floor
       this.avatar
-        .setScale(moving ? 1 + (1 - phase) * 0.04 : 1, moving ? 1 - (1 - phase) * 0.06 : 1)
+        .setScale((moving ? 1 + (1 - phase) * 0.04 : 1) * big, (moving ? 1 - (1 - phase) * 0.06 : 1) * big)
         .setPosition(Math.round(x), Math.round(y) + 4 + feet - hop)
         .setDepth(y + 4);
       this.shadow.setVisible(true).setPosition(Math.round(x), Math.round(y) + 2).setScale(1 - hop * 0.06).setDepth(y + 3);
     }
 
-    const artTop = this.avatar.y - (GRID - minY);
+    const artTop = this.avatar.y - (GRID - minY) * big;
     this.label.setPosition(Math.round(this.avatar.x), Math.round(artTop) - 4).setDepth(80000);
     // a tiny cup next to the name shows which drink you are holding
     if (this.playerCup.visible && this.playerCup.kind) {
@@ -1188,6 +1630,16 @@ export class CafeScene extends Phaser.Scene {
         .setPosition(Math.round(this.label.x + this.label.width / 2 + 7), Math.round(this.label.y - this.label.height / 2) - 1)
         .setDepth(80001);
     } else this.crown.setVisible(false);
+    const afk = !!this.net?.selfAfk;
+    this.afkTag.setVisible(afk);
+    let stack = this.label.y - this.label.height - 2;
+    if (afk) { this.afkTag.setPosition(Math.round(this.label.x), Math.round(stack)).setDepth(80002); stack -= 16; }
+    const king = !!this.live && this.live.isKing(this.live.selfId);
+    this.kingTag.setVisible(king); this.kingCrown.setVisible(king);
+    if (king) {
+      this.kingTag.setPosition(Math.round(this.label.x), Math.round(stack)).setDepth(80003).setAlpha(0.8 + 0.2 * Math.sin(time / 180));
+      this.kingCrown.setPosition(Math.round(this.label.x), Math.round(stack - 15)).setDepth(80003);
+    }
     const handY = artTop + (maxY - minY + 1) * 0.62;
     this.playerCup.follow(this.avatar.x + (this.avatar.flipX ? -9 : 9), handY, this.avatar.depth + 1, time);
   }

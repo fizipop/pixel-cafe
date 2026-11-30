@@ -6,8 +6,16 @@
 //   MemoryRepository    - plain in-memory (tests, and the default when no file is given)
 //   JsonFileRepository  - the same, plus a debounced atomic write to a local JSON file
 //                         (server/data.json by default, gitignored)
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
+import { isSafeProfileId } from "./security.ts";
+import { BEANS_MAX } from "../src/shared/arcade.ts";
+import { cleanInventory, type Inventory } from "../src/shared/mart.ts";
+import { cleanHome, emptyHome, type HomeRecord } from "../src/shared/decor.ts";
 import { isPackedSprite, type PackedSprite } from "../src/shared/rooftop.ts";
+import { MEDIA_FILE_RE, POSTER_LIMITS, POSTER_TYPES } from "../src/shared/posters.ts";
+import { SPORTS, type Sport } from "../src/shared/sports.ts";
+import type { Leg, MarketKind } from "../src/shared/sportsbook.ts";
+import { freshExchange, sanitizeExchange, type ExchangeRecord } from "./exchangeData.ts";
 
 export type RumourRecord = { id: string; text: string; createdAt: number; author: string };
 export type GuestRecord = { id: string; name: string; text: string; createdAt: number; author: string };
@@ -28,9 +36,33 @@ export type WishRecord = { id: string; text: string; ts: number; author: string 
 export type LotteryTicketRecord = { id: string; clientId: string; name: string; pick: number; drawAt: number; boughtAt: number };
 /** A finished hourly draw, with every ticket that was in it. */
 export type LotteryDrawRecord = { at: number; number: number; entries: { clientId: string; name: string; pick: number; won: boolean }[] };
+/** A Pixel Sportsbook ticket (a single or a parlay), staked in Cafe Beans with its odds locked at placement. */
+export type SbTicketRecord = {
+  id: string; clientId: string; name: string; stake: number; odds: number; legs: Leg[]; placedAt: number;
+  status: "open" | "won" | "lost" | "void"; payout: number; settledAt: number; results: ("won" | "lost" | "open" | "void")[];
+};
+/** Poster Wall: the media itself lives in a file on disk (see posters.ts); this is everything about it that is saved in the data file. */
+export type PosterCommentRecord = { id: string; by: string; name: string; text: string; at: number };
+export type PosterRecord = { id: string; owner: string; author: string; caption: string; kind: "image" | "video"; mime: string; file: string; size: number; at: number; likes: string[]; comments: PosterCommentRecord[] };
 export type PolaroidRecord = { id: string; ts: number; by: string; people: { name: string; sprite: PackedSprite }[] };
 
+/** A login: the password is only ever stored as a salted scrypt hash (`pw`), and a guest has none. Never sent to any client. */
+export type AccountRecord = { id: string; username: string; guest: boolean; pw: string | null; created: number; lastLogin: number };
+/** A login session, stored under the SHA-256 of its token (the token itself is never kept). */
+export type SessionRecord = { account: string; created: number; expires: number };
+
 export interface Repository {
+  // accounts and sessions (multiplayer logins)
+  getAccount(id: string): AccountRecord | undefined;
+  accountIdByName(lowerName: string): string | undefined;
+  putAccount(a: AccountRecord): void;
+  getSession(hash: string): SessionRecord | undefined;
+  putSession(hash: string, s: SessionRecord): void;
+  deleteSession(hash: string): void;
+  sessionHashesOf(account: string): string[];
+  purgeSessions(now: number): void;
+  /** Delete guest accounts nobody has used since `before` (and that hold no live session): old throwaway accounts don't pile up. Returns how many. */
+  pruneGuests(before: number, now: number): number;
   // rumours (newest first)
   listRumours(): RumourRecord[];
   addRumour(r: RumourRecord, cap: number): void;
@@ -53,6 +85,12 @@ export interface Repository {
   getWallet(clientId: string): WalletRecord | undefined;
   setWallet(clientId: string, w: WalletRecord): void;
   listWallets(): { clientId: string; wallet: WalletRecord }[];
+  // Yes Frills & Beyond: what each device owns and how their private room is laid out
+  getHome(clientId: string): HomeRecord;
+  setHome(clientId: string, h: HomeRecord): void;
+  // the Pixel Mart backpack (one per device)
+  getInventory(clientId: string): Inventory;
+  setInventory(clientId: string, inv: Inventory): void;
   getBest(board: BoardId, clientId: string): ScoreRecord | undefined;
   setBest(board: BoardId, clientId: string, r: ScoreRecord): void;
   listBest(board: BoardId): { clientId: string; record: ScoreRecord }[];
@@ -62,11 +100,22 @@ export interface Repository {
   removeWishesBefore(ts: number): void;
   listPolaroids(): PolaroidRecord[];
   addPolaroid(p: PolaroidRecord, cap: number): void;
+  // the Poster Wall (newest first)
+  listPosters(): PosterRecord[];
+  setPosters(list: PosterRecord[]): void;
   // the hourly lottery: pending tickets and recent draws
   listLotteryTickets(): LotteryTicketRecord[];
   setLotteryTickets(t: LotteryTicketRecord[]): void;
   listLotteryDraws(): LotteryDrawRecord[];
   addLotteryDraw(d: LotteryDrawRecord, cap: number): void;
+  // the Pixel Sportsbook: open tickets, and settled ones (newest first)
+  listSbTickets(): SbTicketRecord[];
+  setSbTickets(t: SbTicketRecord[]): void;
+  listSbHistory(): SbTicketRecord[];
+  addSbHistory(t: SbTicketRecord[], cap: number): void;
+  // Bean Street Exchange: the whole market (prices, candles, news) and every player's portfolio, in one record
+  getExchange(): ExchangeRecord;
+  setExchange(r: ExchangeRecord): void;
   /** Write anything pending to durable storage (no-op for memory). */
   flush(): void;
 }
@@ -80,6 +129,8 @@ export type PersistedData = {
   outfits: Record<string, OutfitRecord>; // by client id
   votes: VoteRecord[];
   wallets: Record<string, WalletRecord>;
+  inventories: Record<string, Inventory>;
+  homes: Record<string, HomeRecord>;
   penguin: Record<string, ScoreRecord>;
   moon: Record<string, ScoreRecord>;
   drift: Record<string, ScoreRecord>;
@@ -87,13 +138,19 @@ export type PersistedData = {
   fighter: Record<string, ScoreRecord>;
   wishes: WishRecord[];
   polaroids: PolaroidRecord[];
+  posters: PosterRecord[];
   lotteryTickets: LotteryTicketRecord[];
   lotteryDraws: LotteryDrawRecord[];
+  sbTickets: SbTicketRecord[];
+  sbHistory: SbTicketRecord[];
+  exchange: ExchangeRecord;
+  accounts: Record<string, AccountRecord>;
+  sessions: Record<string, SessionRecord>;
 };
 
 export const emptyData = (): PersistedData => ({
   version: 1, rumours: [], rumourLikes: {}, guestbook: [], guestbookDays: {}, outfits: {}, votes: [],
-  wallets: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], lotteryTickets: [], lotteryDraws: [],
+  wallets: {}, inventories: {}, homes: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], posters: [], lotteryTickets: [], lotteryDraws: [], sbTickets: [], sbHistory: [], exchange: freshExchange(), accounts: {}, sessions: {},
 });
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -106,13 +163,13 @@ export function sanitizeData(raw: unknown): PersistedData {
   const out = emptyData();
   if (!isObj(raw)) return out;
   for (const r of list(raw.rumours)) {
-    if (isObj(r) && isStr(r.id) && isStr(r.text) && isNum(r.createdAt) && isStr(r.author)) out.rumours.push({ id: r.id, text: r.text, createdAt: r.createdAt, author: r.author });
+    if (isObj(r) && isStr(r.id) && isStr(r.text) && isNum(r.createdAt) && isStr(r.author)) out.rumours.push({ id: r.id.slice(0, 80), text: r.text.slice(0, 600), createdAt: r.createdAt, author: r.author.slice(0, 80) });
   }
   if (isObj(raw.rumourLikes)) {
     for (const [id, who] of Object.entries(raw.rumourLikes)) out.rumourLikes[id] = list(who).filter(isStr);
   }
   for (const g of list(raw.guestbook)) {
-    if (isObj(g) && isStr(g.id) && isStr(g.name) && isStr(g.text) && isNum(g.createdAt) && isStr(g.author)) out.guestbook.push({ id: g.id, name: g.name, text: g.text, createdAt: g.createdAt, author: g.author });
+    if (isObj(g) && isStr(g.id) && isStr(g.name) && isStr(g.text) && isNum(g.createdAt) && isStr(g.author)) out.guestbook.push({ id: g.id.slice(0, 80), name: g.name.slice(0, 60), text: g.text.slice(0, 600), createdAt: g.createdAt, author: g.author.slice(0, 80) });
   }
   if (isObj(raw.guestbookDays)) {
     for (const [id, day] of Object.entries(raw.guestbookDays)) if (isStr(day)) out.guestbookDays[id] = day;
@@ -127,10 +184,12 @@ export function sanitizeData(raw: unknown): PersistedData {
   for (const v of list(raw.votes)) {
     if (isObj(v) && isStr(v.day) && isStr(v.voter) && isStr(v.target)) out.votes.push({ day: v.day, voter: v.voter, target: v.target });
   }
+  if (isObj(raw.homes)) for (const [id, h] of Object.entries(raw.homes)) { const c = cleanHome(h); if (c.placed.length || Object.keys(c.owned).length || c.styles.length || c.wall !== "cream" || c.floor !== "hardwood" || c.scenery !== "suburban" || c.wings.length || c.credits || c.pets.length || Object.keys(c.snacks).length) out.homes[id] = c; }
+  if (isObj(raw.inventories)) for (const [id, inv] of Object.entries(raw.inventories)) { const c = cleanInventory(inv); if (Object.keys(c).length) out.inventories[id] = c; }
   if (isObj(raw.wallets)) {
     for (const [id, w] of Object.entries(raw.wallets)) {
       if (isObj(w) && isNum(w.beans) && isStr(w.name)) {
-        out.wallets[id] = { beans: Math.max(0, Math.floor(w.beans)), name: w.name, topupDay: isStr(w.topupDay) ? w.topupDay : "", updated: isNum(w.updated) ? w.updated : 0 };
+        out.wallets[id] = { beans: Math.max(0, Math.min(BEANS_MAX, Math.floor(w.beans))), name: w.name.slice(0, 60), topupDay: isStr(w.topupDay) ? w.topupDay : "", updated: isNum(w.updated) ? w.updated : 0 };
       }
     }
   }
@@ -150,6 +209,16 @@ export function sanitizeData(raw: unknown): PersistedData {
     for (const q of p.people) if (isObj(q) && isStr(q.name) && isPackedSprite(q.sprite)) people.push({ name: q.name, sprite: q.sprite });
     if (people.length > 0 && people.length <= 6) out.polaroids.push({ id: p.id, ts: p.ts, by: p.by, people });
   }
+  for (const p of list(raw.posters)) { // the Poster Wall: keep only well-formed posters whose file name is one the server could have made
+    if (!isObj(p) || !isStr(p.id) || !isStr(p.owner) || !isStr(p.author) || !isStr(p.caption) || !isNum(p.at) || !isNum(p.size) || !isStr(p.file) || !isStr(p.mime)) continue;
+    const t = POSTER_TYPES[p.mime];
+    if (!t || !MEDIA_FILE_RE.test(p.file) || !p.file.endsWith(`.${t.ext}`) || (p.kind !== "image" && p.kind !== "video") || p.kind !== t.kind) continue;
+    const likes = list(p.likes).filter(isStr).slice(0, 2000);
+    const comments: PosterCommentRecord[] = [];
+    for (const c of list(p.comments)) if (isObj(c) && isStr(c.id) && isStr(c.by) && isStr(c.name) && isStr(c.text) && isNum(c.at) && comments.length < POSTER_LIMITS.commentsPer) comments.push({ id: c.id, by: c.by, name: c.name, text: c.text.slice(0, 400), at: c.at });
+    out.posters.push({ id: p.id, owner: p.owner, author: p.author.slice(0, 60), caption: p.caption.slice(0, 600), kind: p.kind, mime: p.mime, file: p.file, size: p.size, at: p.at, likes: [...new Set(likes)], comments });
+  }
+  out.posters = out.posters.slice(0, POSTER_LIMITS.maxPosters);
   const isPick = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 1000;
   for (const t of list(raw.lotteryTickets)) {
     if (isObj(t) && isStr(t.id) && isStr(t.clientId) && isStr(t.name) && isPick(t.pick) && isNum(t.drawAt)) out.lotteryTickets.push({ id: t.id, clientId: t.clientId, name: t.name, pick: t.pick, drawAt: t.drawAt, boughtAt: isNum(t.boughtAt) ? t.boughtAt : 0 });
@@ -160,7 +229,45 @@ export function sanitizeData(raw: unknown): PersistedData {
     for (const e of list(d.entries)) if (isObj(e) && isStr(e.clientId) && isStr(e.name) && isPick(e.pick)) entries.push({ clientId: e.clientId, name: e.name, pick: e.pick, won: e.pick === d.number });
     out.lotteryDraws.push({ at: d.at, number: d.number, entries });
   }
+  for (const t of list(raw.sbTickets)) { const ok = sbTicket(t); if (ok) out.sbTickets.push(ok); }
+  for (const t of list(raw.sbHistory)) { const ok = sbTicket(t); if (ok && ok.status !== "open") out.sbHistory.push(ok); }
+  out.exchange = sanitizeExchange(raw.exchange);
+  if (isObj(raw.accounts)) {
+    for (const [id, a] of Object.entries(raw.accounts)) {
+      if (!isSafeProfileId(id) || !isObj(a) || a.id !== id || !isStr(a.username) || !/^[A-Za-z0-9_]{3,24}$/.test(a.username) || typeof a.guest !== "boolean") continue;
+      const pw = isStr(a.pw) && /^scrypt\$\d+\$\d+\$\d+\$[0-9a-f]+\$[0-9a-f]+$/.test(a.pw) ? a.pw : null;
+      if (!a.guest && !pw) continue; // a real account without a password hash can never log in: drop it
+      const uname = a.username.toLowerCase();
+      if (Object.values(out.accounts).some((o) => o.username.toLowerCase() === uname)) continue; // names are unique
+      out.accounts[id] = { id, username: a.username, guest: a.guest, pw, created: isNum(a.created) ? a.created : 0, lastLogin: isNum(a.lastLogin) ? a.lastLogin : 0 };
+    }
+  }
+  if (isObj(raw.sessions)) {
+    for (const [h, s] of Object.entries(raw.sessions)) if (/^[0-9a-f]{64}$/.test(h) && isObj(s) && isStr(s.account) && Object.hasOwn(out.accounts, s.account) && isNum(s.expires) && isNum(s.created)) out.sessions[h] = { account: s.account, created: s.created, expires: s.expires };
+  }
   return out;
+}
+
+const KINDS: MarketKind[] = ["ml", "spread", "total", "ou", "anytime"];
+const STATUSES = ["open", "won", "lost", "void"] as const;
+function sbLeg(l: unknown): Leg | null {
+  if (!isObj(l) || !isStr(l.matchId) || !SPORTS.includes(l.sport as Sport) || !isStr(l.market) || !KINDS.includes(l.kind as MarketKind) || !isStr(l.sel) || !isNum(l.odds) || l.odds < 1 || !isStr(l.label) || !isStr(l.match)) return null;
+  return {
+    matchId: l.matchId, sport: l.sport as Sport, market: l.market, kind: l.kind as MarketKind, sel: l.sel, odds: l.odds, label: l.label, match: l.match,
+    ...(isNum(l.line) ? { line: l.line } : {}), ...(isStr(l.player) ? { player: l.player } : {}), ...(isStr(l.stat) ? { stat: l.stat as Leg["stat"] } : {}),
+  };
+}
+/** A stored ticket, or null if anything about it is malformed (so a bad file can never pay out). */
+function sbTicket(t: unknown): SbTicketRecord | null {
+  if (!isObj(t) || !isStr(t.id) || !isStr(t.clientId) || !isStr(t.name) || !Number.isSafeInteger(t.stake) || (t.stake as number) <= 0 || !isNum(t.odds) || !Array.isArray(t.legs)) return null;
+  const legs = t.legs.map(sbLeg);
+  if (!legs.length || legs.some((l) => !l) || !STATUSES.includes(t.status as SbTicketRecord["status"])) return null;
+  const results = list(t.results).filter((r): r is SbTicketRecord["results"][number] => STATUSES.includes(r as never));
+  return {
+    id: t.id, clientId: t.clientId, name: t.name, stake: t.stake as number, odds: t.odds, legs: legs as Leg[], placedAt: isNum(t.placedAt) ? t.placedAt : 0,
+    status: t.status as SbTicketRecord["status"], payout: Number.isSafeInteger(t.payout) ? (t.payout as number) : 0, settledAt: isNum(t.settledAt) ? t.settledAt : 0,
+    results: results.length === legs.length ? results : legs.map(() => "open" as const),
+  };
 }
 
 export class MemoryRepository implements Repository {
@@ -186,7 +293,7 @@ export class MemoryRepository implements Repository {
     for (const id of ids) delete this.data.rumourLikes[id];
     this.changed();
   }
-  rumourLikes(id: string) { return this.data.rumourLikes[id] ?? []; }
+  rumourLikes(id: string) { return Object.hasOwn(this.data.rumourLikes, id) ? this.data.rumourLikes[id] : []; }
   setRumourLike(id: string, clientId: string, liked: boolean) {
     const set = new Set(this.data.rumourLikes[id] ?? []);
     if (liked) set.add(clientId); else set.delete(clientId);
@@ -200,7 +307,7 @@ export class MemoryRepository implements Repository {
     if (this.data.guestbook.length > cap) this.data.guestbook.length = cap;
     this.changed();
   }
-  lastSignDay(clientId: string) { return this.data.guestbookDays[clientId]; }
+  lastSignDay(clientId: string) { return Object.hasOwn(this.data.guestbookDays, clientId) ? this.data.guestbookDays[clientId] : undefined; }
   setLastSignDay(clientId: string, day: string) {
     this.data.guestbookDays[clientId] = day;
     this.changed();
@@ -228,12 +335,19 @@ export class MemoryRepository implements Repository {
     this.changed();
   }
 
-  getWallet(clientId: string) { return this.data.wallets[clientId]; }
+  getWallet(clientId: string) { return Object.hasOwn(this.data.wallets, clientId) ? this.data.wallets[clientId] : undefined; }
   setWallet(clientId: string, w: WalletRecord) {
     this.data.wallets[clientId] = w;
     this.changed();
   }
   listWallets() { return Object.entries(this.data.wallets).map(([clientId, wallet]) => ({ clientId, wallet })); }
+  getInventory(clientId: string) { return { ...(Object.hasOwn(this.data.inventories, clientId) ? this.data.inventories[clientId] : {}) }; }
+  setInventory(clientId: string, inv: Inventory) {
+    if (Object.keys(inv).length) this.data.inventories[clientId] = { ...inv }; else delete this.data.inventories[clientId];
+    this.changed();
+  }
+  getHome(clientId: string) { return structuredClone(Object.hasOwn(this.data.homes, clientId) ? this.data.homes[clientId] : emptyHome()); }
+  setHome(clientId: string, h: HomeRecord) { this.data.homes[clientId] = structuredClone(h); this.changed(); }
   getBest(board: BoardId, clientId: string) { return this.data[board][clientId]; }
   setBest(board: BoardId, clientId: string, r: ScoreRecord) {
     this.data[board][clientId] = r;
@@ -259,6 +373,8 @@ export class MemoryRepository implements Repository {
     if (this.data.polaroids.length > cap) this.data.polaroids.length = cap;
     this.changed();
   }
+  listPosters() { return this.data.posters; }
+  setPosters(list: PosterRecord[]) { this.data.posters = list; this.changed(); }
   listLotteryTickets() { return this.data.lotteryTickets; }
   setLotteryTickets(t: LotteryTicketRecord[]) { this.data.lotteryTickets = t; this.changed(); }
   listLotteryDraws() { return this.data.lotteryDraws; }
@@ -268,6 +384,34 @@ export class MemoryRepository implements Repository {
     this.changed();
   }
 
+  listSbTickets() { return this.data.sbTickets; }
+  setSbTickets(t: SbTicketRecord[]) { this.data.sbTickets = t; this.changed(); }
+  listSbHistory() { return this.data.sbHistory; }
+  addSbHistory(t: SbTicketRecord[], cap: number) {
+    this.data.sbHistory.unshift(...t);
+    if (this.data.sbHistory.length > cap) this.data.sbHistory.length = cap;
+    this.changed();
+  }
+
+  getAccount(id: string) { return Object.hasOwn(this.data.accounts, id) ? this.data.accounts[id] : undefined; }
+  accountIdByName(lower: string) { for (const a of Object.values(this.data.accounts)) if (a.username.toLowerCase() === lower) return a.id; return undefined; }
+  putAccount(a: AccountRecord) { this.data.accounts[a.id] = { ...a }; this.changed(); }
+  getSession(hash: string) { return Object.hasOwn(this.data.sessions, hash) ? this.data.sessions[hash] : undefined; }
+  putSession(hash: string, s: SessionRecord) { this.data.sessions[hash] = { ...s }; this.changed(); }
+  deleteSession(hash: string) { if (Object.hasOwn(this.data.sessions, hash)) { delete this.data.sessions[hash]; this.changed(); } }
+  sessionHashesOf(account: string) { return Object.entries(this.data.sessions).filter(([, s]) => s.account === account).sort((a, b) => a[1].created - b[1].created).map(([h]) => h); }
+  pruneGuests(before: number, now: number) {
+    const live = new Set(Object.values(this.data.sessions).filter((s) => s.expires > now).map((s) => s.account));
+    let n = 0;
+    for (const [id, a] of Object.entries(this.data.accounts)) if (a.guest && a.lastLogin < before && !live.has(id)) { delete this.data.accounts[id]; n++; }
+    if (n) this.changed();
+    return n;
+  }
+  purgeSessions(now: number) { let any = false; for (const [h, s] of Object.entries(this.data.sessions)) if (s.expires <= now) { delete this.data.sessions[h]; any = true; } if (any) this.changed(); }
+
+  getExchange() { return this.data.exchange; }
+  setExchange(r: ExchangeRecord) { this.data.exchange = r; this.changed(); }
+
   flush() {}
 }
 
@@ -275,40 +419,103 @@ export class JsonFileRepository extends MemoryRepository {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private file: string;
   private debounceMs: number;
+  private writing = false;
+  private dirty = false;
+  private lockFd: number | null = null;
+  private static held = new Set<string>(); // lock files this very process holds
 
-  constructor(file: string, debounceMs = 300) {
-    super(JsonFileRepository.read(file));
+  /** `sanitize` is how the loaded JSON is checked (tests may swap in one that fails, to prove a bug can never cost anyone their data). */
+  constructor(file: string, debounceMs = 300, sanitize: (raw: unknown) => PersistedData = sanitizeData) {
+    super(JsonFileRepository.read(file, sanitize));
     this.file = file;
     this.debounceMs = debounceMs;
   }
 
-  private static read(file: string): PersistedData {
-    if (!existsSync(file)) return emptyData();
-    try {
-      return sanitizeData(JSON.parse(readFileSync(file, "utf8")));
-    } catch (err) {
-      // keep the unreadable file for inspection instead of silently overwriting it
+  /** Take an exclusive lock on the data file so two servers can never write over each other. Throws if another live server holds it. */
+  lock(): void {
+    const lockFile = `${this.file}.lock`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        this.lockFd = openSync(lockFile, "wx", 0o600);
+        writeSync(this.lockFd, String(process.pid));
+        JsonFileRepository.held.add(lockFile);
+        return;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+        let pid = 0;
+        try { pid = Number(readFileSync(lockFile, "utf8")); } catch { /* unreadable: treat as stale */ }
+        let alive = false;
+        if (JsonFileRepository.held.has(lockFile)) throw new Error(`Another Pixel Cafe server (pid ${process.pid}) is already using this data file. Stop it first.`);
+        if (pid > 0 && pid !== process.pid) { try { process.kill(pid, 0); alive = true; } catch (e) { alive = (e as NodeJS.ErrnoException).code === "EPERM"; } }
+        if (alive) throw new Error(`Another Pixel Cafe server (pid ${pid}) is already using ${this.file}. Stop it first.`);
+        try { unlinkSync(lockFile); } catch { /* raced with another starter */ }
+      }
+    }
+    throw new Error(`Could not lock ${this.file}.`);
+  }
+  unlock(): void {
+    if (this.lockFd === null) return;
+    try { closeSync(this.lockFd); } catch { /* already closed */ }
+    try { unlinkSync(`${this.file}.lock`); } catch { /* already gone */ }
+    JsonFileRepository.held.delete(`${this.file}.lock`);
+    this.lockFd = null;
+  }
+
+  private static parse(file: string): { ok: true; value: unknown } | { ok: false; err: Error } {
+    try { return { ok: true, value: JSON.parse(readFileSync(file, "utf8")) }; } catch (err) { return { ok: false, err: err as Error }; }
+  }
+
+  private static read(file: string, sanitize: (raw: unknown) => PersistedData): PersistedData {
+    const bak = `${file}.bak`;
+    if (!existsSync(file) && !existsSync(bak)) return emptyData();
+    let parsed = existsSync(file) ? JsonFileRepository.parse(file) : { ok: false as const, err: new Error("the data file is missing") };
+    if (!parsed.ok) {
+      // the main file is unreadable (cut off, garbled). Keep it for inspection, and fall back to the last good copy if there is one.
       const backup = `${file}.corrupt-${Date.now()}`;
-      try { renameSync(file, backup); } catch { /* ignore */ }
-      console.error(`Could not read ${file} (${(err as Error).message}). Moved it to ${backup} and starting empty.`);
-      return emptyData();
+      if (existsSync(file)) { try { renameSync(file, backup); } catch { /* ignore */ } }
+      const b = existsSync(bak) ? JsonFileRepository.parse(bak) : null;
+      if (b && b.ok) { console.error(`Could not read the data file (${parsed.err.message}). Moved it aside and restored the last good backup.`); parsed = b; }
+      else { console.error(`Could not read the data file (${parsed.err.message}). Moved it aside and starting empty.`); return emptyData(); }
+    }
+    // The file is fine JSON. If checking it then FAILS, that is a bug in the code (for instance a server restarted while its source was
+    // half edited), never a reason to set a player's data aside and start empty: refuse to start, and leave the file exactly as it is.
+    try {
+      return sanitize(parsed.value);
+    } catch (err) {
+      throw new Error(`The data file is valid but the server could not load it (${(err as Error).message}). The file was left untouched; fix the error and start the server again.`);
     }
   }
 
   protected override changed() {
+    this.dirty = true;
     if (this.timer) return;
     this.timer = setTimeout(() => this.flush(), this.debounceMs);
     this.timer.unref?.();
   }
 
+  /**
+   * Save to disk: written to a private temp file (owner-only), flushed to the device, the previous good file kept as a backup, then
+   * renamed into place, which is atomic: a crash or a full disk never leaves half a file. Writes never overlap, and a failed write
+   * leaves the data marked unsaved so the next change tries again.
+   */
   override flush() {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (this.writing || !this.dirty) return;
+    this.writing = true;
     try {
-      const tmp = `${this.file}.tmp`;
-      writeFileSync(tmp, JSON.stringify(this.data));
-      renameSync(tmp, this.file); // atomic: a crash mid-write never leaves half a file
+      const json = JSON.stringify(this.data);
+      const tmp = `${this.file}.tmp-${process.pid}`;
+      const fd = openSync(tmp, "w", 0o600);
+      try { writeSync(fd, json); fsyncSync(fd); } finally { closeSync(fd); }
+      if (existsSync(this.file)) { try { copyFileSync(this.file, `${this.file}.bak`); } catch { /* the backup is best effort */ } }
+      renameSync(tmp, this.file);
+      this.dirty = false;
     } catch (err) {
-      console.error(`Could not save ${this.file}:`, err);
+      console.error("Could not save the data file:", (err as Error).message);
+      this.timer = setTimeout(() => this.flush(), 2000); // try again shortly
+      this.timer.unref?.();
+    } finally {
+      this.writing = false;
     }
   }
 }

@@ -224,6 +224,26 @@ test("a corrupt data file is set aside, not crashed on or overwritten", () => {
   }
 });
 
+test("a valid data file is NEVER set aside because of a bug: if checking it fails the server refuses to start and the file stays exactly as it was", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cafe-"));
+  const file = join(dir, "data.json");
+  try {
+    const real = JSON.stringify({ version: 1, wallets: { me: { beans: 999_999_973_211, name: "Me", topupDay: "", updated: 1 } }, homes: { me: { owned: { tv65: 1 } } } });
+    writeFileSync(file, real);
+    // (what once happened: the server restarted while its own source was half edited, so the checking code threw)
+    const broken = () => { throw new ReferenceError("POSTER_TYPES is not defined"); };
+    assert.throws(() => new JsonFileRepository(file, 300, broken as never), /left untouched/);
+    assert.equal(readFileSync(file, "utf8"), real, "the file is byte for byte what it was");
+    assert.deepEqual(readdirSync(dir), ["data.json"], "nothing was renamed or created beside it");
+    // and with working code the very same file loads normally
+    const ok = new JsonFileRepository(file);
+    assert.equal(ok.getWallet("me")?.beans, 999_999_973_211);
+    assert.deepEqual(readdirSync(dir), ["data.json"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("sanitizeData drops malformed records", () => {
   const d = sanitizeData({
     rumours: [{ id: "r1", text: "ok", createdAt: 5, author: "a" }, { id: 1 }, null],

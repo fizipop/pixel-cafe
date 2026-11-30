@@ -12,7 +12,8 @@ import { WALL_H, WORLD_H, WORLD_W, TILE } from "./constants.ts";
 
 test("bets: whole beans between the table limits only", () => {
   assert.ok(validBet(MIN_BET) && validBet(MAX_BET) && validBet(50));
-  for (const bad of [0, 4, 501, 7.5, -10, NaN, Infinity, "10", null, undefined]) assert.equal(validBet(bad), false, String(bad));
+  assert.ok(validBet(1) && validBet(5000) && validBet(1_000_000), "no table cap any more");
+  for (const bad of [0, MAX_BET + 1, 1e300, 7.5, -10, NaN, Infinity, "10", null, undefined]) assert.equal(validBet(bad), false, String(bad));
 });
 
 test("slots: pay table, pairs, and the house keeps an edge (return ~93%)", () => {
@@ -113,7 +114,7 @@ test("roulette: 37 pockets, colours, payouts", () => {
     assert.ok(Math.abs(total / 37 / 10 - 36 / 37) < 1e-9, name);
   }
   assert.ok(validRouletteBet({ kind: "num", n: 36, amount: 5 }));
-  for (const bad of [{ kind: "num", n: 37, amount: 5 }, { kind: "num", amount: 5 }, { kind: "red", amount: 1 }, { kind: "x", amount: 5 }, null, 4]) assert.equal(validRouletteBet(bad), false);
+  for (const bad of [{ kind: "num", n: 37, amount: 5 }, { kind: "num", amount: 5 }, { kind: "red", amount: 0 }, { kind: "x", amount: 5 }, null, 4]) assert.equal(validRouletteBet(bad), false);
 });
 
 test("blackjack: shoe, totals and payouts", () => {

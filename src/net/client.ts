@@ -6,11 +6,21 @@
 import { io, type Socket } from "socket.io-client";
 import type { DrinkKind } from "@/lib/drinks";
 import { unescapeHtml } from "@/shared/text";
+import { LiveStore } from "./live";
+import { socketUrl } from "./url";
+import { AUTH_LOST_EVENT, clearSession, loadSession } from "./auth";
+import { shownBalance } from "@/shared/vials";
+import { HomeStore } from "./home";
+import type { PosterLatest, PosterTicket, PosterView } from "@/shared/posters";
+import type { BoxAck, FeedAck, HomeAck, HomeEvent, HomeView, PosterEvent, RoomEvent, UseAck } from "@/shared/protocol";
+import type { MartEvent } from "@/shared/protocol";
+import type { MartItem } from "@/shared/mart";
+import type { Venue } from "@/shared/flash";
 import type { WorldAction, WorldState } from "@/game/worldState";
 import type { Floor } from "@/shared/floors";
 import {
   playerOccupant,
-  type Ack, type ArcadeEvent, type RooftopEvent, type BlackjackView, type CrashView, type FighterView, type FloorState, type GuestbookView, type InitPayload, type OutfitView,
+  type Ack, type ArcadeEvent, type ExchangeEvent, type PartyEvent, type PartyView, type RooftopEvent, type BlackjackView, type CrashView, type FighterView, type FloorState, type GuestbookView, type InitPayload, type OutfitView,
   type PokerView, type PoolView, type Result, type RouletteView, type RumourView, type ServerToClient, type TableInfo, type WalletMsg,
 } from "@/shared/protocol";
 
@@ -30,9 +40,7 @@ export function clientId(): string {
   }
 }
 
-export function socketUrl(): string {
-  return process.env.NEXT_PUBLIC_SOCKET_URL || `http://${typeof location === "undefined" ? "localhost" : location.hostname}:3001`;
-}
+export { socketUrl };
 
 type Listener = () => void;
 
@@ -51,6 +59,9 @@ export class NetClient {
   /** Socket ids wearing today's #1 outfit crown. */
   crowns: string[];
   closed = false;
+  /** The Poster Wall: the newest few posters (for the display in the cafe) and the full wall while you have it open. */
+  posterLatest: PosterLatest[] = [];
+  posterList: PosterView[] = [];
   /** Which floor you are on (replaced by the server's `floor:state`). */
   floor: Floor;
   /** Your Cafe Beans (fictional currency); the server is the source of truth. */
@@ -64,6 +75,12 @@ export class NetClient {
   poker: PokerView | null = null;
   pool: PoolView | null = null;
   fighter: FighterView | null = null;
+  /** The Floor 4 party table you are sitting at (lobby, game, result); null when you are not at one. */
+  party: PartyView | null = null;
+  /** The Pixel Mart backpack, snack effects, crown, Happy Hour and bean rain (see ./live.ts). */
+  readonly live: LiveStore;
+  /** Your home (what you own from Yes Frills & Beyond) and the private room you are in (see ./home.ts). */
+  readonly home: HomeStore;
   private topupSeq = 0;
   private held: number | null = null;
   /** socket id -> display name, for everyone we've seen (used by the table game UI). */
@@ -79,6 +96,7 @@ export class NetClient {
     this.occupant = playerOccupant(init.selfId);
     this.online = init.online;
     this.rumours = init.rumours;
+    this.posterLatest = init.posterLatest ?? [];
     this.guestbook = init.guestbook;
     this.table = init.table;
     this.locks = init.locks;
@@ -87,10 +105,63 @@ export class NetClient {
     this.beans = init.beans;
     if (init.topup) this.topupNote = { id: ++this.topupSeq, amount: init.topup };
     for (const p of init.players) this.names.set(p.id, unescapeHtml(p.name));
+    this.home = new HomeStore();
+    for (const ev of ["room:state", "room:item", "room:fx", "room:invited", "room:ended", "pet:xp"]) socket.on(ev, (p: unknown) => this.home.apply(ev, p));
+    socket.on("floor:state", (p: FloorState) => this.home.apply("floor", p.floor));
+    const hc = <T,>(event: HomeEvent, payload?: unknown) => this.request<object>(event, payload, "The store didn't answer. Try again.") as unknown as Promise<T>;
+    const rc = (event: RoomEvent, payload?: unknown) => this.request<object>(event, payload, "The room didn't answer. Try again.") as unknown as Promise<{ ok: boolean; reason?: string }>;
+    const withHome = async <T extends { ok: boolean; home?: HomeView; unlocked?: boolean }>(p: Promise<T>) => {
+      const r = await p;
+      if (r.ok && r.home) this.home.setHome(r.home);
+      if (r.ok && r.unlocked) this.home.celebrate("SECRET PET UNLOCKED!", "You adopted every pet in the shop. The Grandmaster Bean Wyvern has chosen you.");
+      return r;
+    };
+    this.home.actions = {
+      refresh: () => withHome(hc<HomeAck>("home:state")),
+      buy: (id, count) => withHome(hc<HomeAck>("home:buy", { id, count })),
+      buyStyle: (kind, id) => withHome(hc<HomeAck>("home:buyStyle", { kind, id })),
+      buyWing: () => withHome(hc<HomeAck>("home:buyWing")),
+      buyPet: (id) => withHome(hc<HomeAck>("home:buyPet", { id })),
+      setCompanion: (id) => withHome(hc<HomeAck>("home:companion", { id })),
+      openBox: () => withHome(hc<BoxAck>("home:box")),
+      buySnack: (id, count) => withHome(hc<HomeAck>("home:buySnack", { id, count })),
+      feed: (pet, snack) => withHome(hc<FeedAck>("home:feed", { pet, snack })),
+      setPet: (id, out) => withHome(hc<HomeAck>("home:pet", { id, out })),
+      expand: (cx, cy) => withHome(hc<HomeAck>("home:expand", { cx, cy })),
+      setStyle: (d) => withHome(hc<HomeAck>("home:style", d)),
+      place: (id, x, y, flip, wr) => withHome(hc<HomeAck>("home:place", { id, x, y, fx: !!(flip & 1), fy: !!(flip & 2), wr })),
+      move: (uid, x, y, flip, wr) => withHome(hc<HomeAck>("home:move", { uid, x, y, fx: !!(flip & 1), fy: !!(flip & 2), wr })),
+      stow: (uid) => withHome(hc<HomeAck>("home:stow", { uid })),
+      use: (uid) => hc<UseAck>("home:use", { uid }),
+      enter: (owner) => rc("room:enter", { owner }),
+      leave: () => rc("room:leave"),
+      invite: (to) => rc("room:invite", { to }),
+      kick: (id) => rc("room:kick", { id }),
+      close: () => rc("room:close"),
+      who: () => this.request<object>("room:who", undefined, "No answer.") as unknown as Promise<{ ok: boolean; players: { id: string; name: string; here: boolean }[] }>,
+    };
+    void this.home.actions.refresh(); // (so the scene knows your companion pet right away)
+    this.live = new LiveStore(init.selfId);
+    this.live.load(init.live);
+    this.live.subscribe(() => this.emit()); // a vial starting or wearing off re-renders everything that shows your balance
+    this.live.loadOthers(init.players);
+    for (const ev of ["mart:inv", "player:fx", "toy", "flash:rain", "beans:taken", "flash:happy", "flash:king", "vial:fx", "vial:end", "bowl:lanes", "bowl:callout"]) socket.on(ev, (p: unknown) => this.live.apply(ev, p));
+    socket.on("player:left", (p: { id: string }) => this.live.forgetPlayer(p.id));
+    socket.on("floor:state", (p: FloorState) => this.live.loadOthers(p.players));
+    this.live.actions = {
+      buy: (item: MartItem, count: number) => this.martCall("mart:buy", { item, count }),
+      use: (item: MartItem) => this.martCall("mart:use", { item }),
+      grab: (id: number) => this.martCall("bean:grab", { id }),
+      trigger: (kind: "rain" | "happy", venue?: Venue) => this.martCall("flash:trigger", { kind, venue }),
+      vialBuy: (id: string) => this.martCall("vial:buy", { id }),
+      vialClear: () => this.martCall("vial:clear"),
+    } as LiveStore["actions"];
 
     socket.on("player:joined", (p: { id: string; name: string }) => this.names.set(p.id, unescapeHtml(p.name)));
     socket.on("online", (p: { count: number }) => { this.online = p.count; this.emit(); });
     socket.on("rumours", (p: RumourView[]) => { this.rumours = p; this.emit(); });
+    socket.on("posters", (p: PosterView[]) => { this.posterList = p; this.emit(); });
+    socket.on("posters:latest", (p: PosterLatest[]) => { this.posterLatest = p; this.emit(); });
     socket.on("guestbook", (p: GuestbookView) => { this.guestbook = p; this.emit(); });
     socket.on("table:info", (p: TableInfo | null) => { this.table = p; this.emit(); });
     socket.on("locks", (p: string[]) => { this.locks = p; this.emit(); });
@@ -99,6 +170,7 @@ export class NetClient {
       this.floor = p.floor;
       for (const q of p.players) this.names.set(q.id, unescapeHtml(q.name));
       if (p.floor !== 2) { this.crash = null; this.roulette = null; this.bj = null; this.poker = null; this.pool = null; this.fighter = null; }
+      if (p.floor !== 4) this.party = null;
       this.emit();
     });
     socket.on("wallet", (p: WalletMsg) => {
@@ -112,6 +184,7 @@ export class NetClient {
     socket.on("pk:state", (p: PokerView | null) => { this.poker = p; this.emit(); });
     socket.on("pl:state", (p: PoolView | null) => { this.pool = p; this.emit(); });
     socket.on("fg:state", (p: FighterView | null) => { this.fighter = p; this.emit(); });
+    socket.on("pty:state", (p: PartyView | null) => { this.party = p; this.emit(); });
     socket.on("disconnect", () => {
       this.closed = true;
       this.emit();
@@ -138,10 +211,14 @@ export class NetClient {
       const timer = setTimeout(() => finish(null), (opts.timeoutMs ?? 2500) + 500);
       socket.on("connect_error", () => finish(null));
       socket.on("connect", () => {
+        const token = loadSession()?.token;
+        // logged in: the server decides who you are from the session (a page can't claim an id or a balance); no session: the old device id
+        const hello = token ? { token, name: opts.name, pixels: opts.pixels } : { clientId: clientId(), name: opts.name, pixels: opts.pixels, beans: opts.beans };
         socket.timeout(3000).emit(
           "join",
-          { clientId: clientId(), name: opts.name, pixels: opts.pixels, beans: opts.beans },
+          hello,
           (err: Error | null, res?: { ok: true; init: InitPayload } | { ok: false; reason: string }) => {
+            if (res && !res.ok && /log in/i.test(res.reason)) { clearSession(); if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_LOST_EVENT)); }
             if (err || !res || !res.ok) return finish(null);
             finish(new NetClient(socket, res.init));
           },
@@ -151,7 +228,7 @@ export class NetClient {
   }
 
   /** The balance to SHOW: frozen at a game's pre-result value while a reel/wheel/card animation plays, so the HUD never spoils it. */
-  get shownBeans() { return this.held ?? this.beans; }
+  get shownBeans() { return shownBalance(this.beans, this.held, this.live.hasVial("mirage")); } // (a Billionaire Mirage fakes the number on screen: the real balance is untouched)
   hold(value: number) { this.held = value; this.emit(); }
   release() { if (this.held !== null) { this.held = null; this.emit(); } }
 
@@ -187,6 +264,9 @@ export class NetClient {
   sendProfile(pixels: string[]) { this.socket.emit("profile", { pixels }); }
   sendDrink(kind: DrinkKind | null) { this.socket.emit("drink", { kind }); }
   sendEmote(n: number) { this.socket.emit("emote", { n }); }
+  /** True while one of your games is auto-playing (drives the "AFK / Auto-Spinning" badge above your character). */
+  selfAfk = false;
+  sendAfk(on: boolean) { if (this.selfAfk === on) return; this.selfAfk = on; if (!this.closed) this.socket.emit("afk", { on }); this.emit(); }
   stand() { this.socket.emit("stand"); }
   rumourLike(id: string) { this.socket.emit("rumour:like", { id }); }
   /** Returns true when the action was handed to the server; the answer arrives as a `world` event. */
@@ -215,10 +295,45 @@ export class NetClient {
   call<T = object>(event: ArcadeEvent, payload?: unknown): Promise<Ack<T>> {
     return this.request<T>(event, payload, "The arcade didn't answer. Try again.");
   }
+  /** A Pixel Mart / bean pickup / event trigger request. Resolves with the server's answer (never throws). */
+  martCall(event: MartEvent, payload?: unknown): Promise<never> {
+    return this.request<object>(event, payload, "The store didn't answer. Try again.") as Promise<never>;
+  }
+  /** A Floor 4 party-table request (lobby settings, start, a move). Resolves with the server's answer (never throws). */
+  pty<T = object>(event: PartyEvent, payload?: unknown): Promise<Ack<T>> {
+    return this.request<T>(event, payload, "The party table didn't answer. Try again.");
+  }
+  /** A Bean Street Exchange request (join, order, stop, options). Resolves with the server's answer (never throws). */
+  ex<T = object>(event: ExchangeEvent, payload?: unknown): Promise<Ack<T>> {
+    return this.request<T>(event, payload, "The exchange didn't answer. Try again.");
+  }
   /** A Floor 3 request (roasting, star wishes, Polaroids). Resolves with the server's answer (never throws). */
   roof<T = object>(event: RooftopEvent, payload?: unknown): Promise<Ack<T>> {
     return this.request<T>(event, payload, "The rooftop didn't answer. Try again.");
   }
+  // ------------------------------------------------------------ the Poster Wall
+  /** Where the cafe server serves a poster's picture or video from. */
+  mediaUrl(file: string) { return `${this.serverBase()}/media/${file}`; }
+  private serverBase() { return ((this.socket as unknown as { io?: { uri?: string } }).io?.uri ?? socketUrl()).replace(/\/+$/, ""); }
+  posterCall<T = object>(event: PosterEvent, payload?: unknown): Promise<Ack<T>> { return this.request<T>(event, payload, "The poster wall didn't answer. Try again."); }
+  /** Open the wall (and start receiving live updates), or close it. */
+  async posterOpen() { const r = await this.posterCall<{ posters: PosterView[] }>("poster:join"); if (r.ok) { this.posterList = r.posters; this.emit(); } return r; }
+  posterClose() { if (!this.closed) this.socket.emit("poster:leave"); }
+  /** Pin a picture or video: get a ticket, then send the bytes over HTTP. `onProgress` gets 0..1. */
+  async posterUpload(file: File, caption: string, onProgress?: (f: number) => void): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const t = await this.posterCall<PosterTicket>("poster:ticket", { mime: file.type, size: file.size, caption });
+    if (!t.ok) return t;
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${this.serverBase()}/posters/upload/${t.token}`);
+      xhr.setRequestHeader("content-type", file.type);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+      xhr.onerror = () => resolve({ ok: false, reason: "The upload did not go through. Check your connection." });
+      xhr.onload = () => { try { const r = JSON.parse(xhr.responseText) as { ok: boolean; reason?: string }; resolve(r.ok ? { ok: true } : { ok: false, reason: r.reason ?? "The upload was refused." }); } catch { resolve({ ok: false, reason: "The upload was refused." }); } };
+      xhr.send(file);
+    });
+  }
+
   private request<T>(event: string, payload: unknown, timeoutMsg: string): Promise<Ack<T>> {
     return new Promise((resolve) => {
       if (this.closed) return resolve({ ok: false, reason: "Disconnected from the cafe." });

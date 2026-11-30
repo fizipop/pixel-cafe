@@ -3,7 +3,10 @@ import { CafeScene, type CafeCallbacks } from "./CafeScene";
 import type { DrinkKind, Rating } from "@/lib/drinks";
 import type { WorldStore } from "./worldState";
 import type { NetClient } from "@/net/client";
+import type { LiveStore } from "@/net/live";
+import type { HomeStore } from "@/net/home";
 import type { Floor } from "@/shared/floors";
+import { perfStore, renderSize } from "@/lib/perf";
 
 export type { CafeCallbacks, DrinkKind, Rating };
 
@@ -25,8 +28,11 @@ export type CafeHandle = {
 /** Boots the Phaser game inside `parent`. Only ever import this from client-side code. */
 export function createCafeGame(
   parent: HTMLElement,
-  opts: { username: string; pixels: string[]; callbacks: CafeCallbacks; world: WorldStore; net: NetClient | null },
+  opts: { username: string; pixels: string[]; callbacks: CafeCallbacks; world: WorldStore; net: NetClient | null; home: HomeStore | null; live: LiveStore | null; livePos: ((x: number, y: number, flip: boolean) => void) | null },
 ): CafeHandle {
+  // The canvas is sized by us (not Phaser's RESIZE mode) so Graphics / Performance mode can render into fewer pixels and stretch them up:
+  // the game's size is the parent's size times the render scale, and the zoom stretches it back, so clicks still land where they should.
+  const first = renderSize(parent.clientWidth || 1024, parent.clientHeight || 768, perfStore.profile.renderScale);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -34,7 +40,8 @@ export function createCafeGame(
     pixelArt: true,
     roundPixels: true,
     audio: { noAudio: true }, // music is handled by src/lib/lofi.ts
-    scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" },
+    fps: { limit: perfStore.profile.fpsCap < 60 ? perfStore.profile.fpsCap : 0 },
+    scale: { mode: Phaser.Scale.NONE, width: first.w, height: first.h, zoom: first.zoom },
     physics: { default: "arcade", arcade: { debug: false } },
     scene: [CafeScene],
     callbacks: {
@@ -44,11 +51,30 @@ export function createCafeGame(
         g.registry.set("callbacks", opts.callbacks);
         g.registry.set("world", opts.world);
         g.registry.set("net", opts.net);
+        g.registry.set("live", opts.live);
+        g.registry.set("home", opts.home);
+        g.registry.set("livePos", opts.livePos);
       },
     },
   });
 
   let destroyed = false;
+  const fit = () => {
+    if (destroyed || !game.scale || !game.canvas) return;
+    try {
+      const pw = parent.clientWidth, ph = parent.clientHeight;
+      if (pw < 2 || ph < 2) return;
+      const sz = renderSize(pw, ph, perfStore.profile.renderScale);
+      game.scale.setZoom(sz.zoom);
+      game.scale.resize(sz.w, sz.h);
+      game.canvas.style.width = `${pw}px`; // (always the parent's size: what you see doesn't change, only how many pixels are drawn)
+      game.canvas.style.height = `${ph}px`;
+    } catch { /* the game is shutting down */ }
+  };
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
+  ro?.observe(parent);
+  const offPerf = perfStore.subscribe(fit);
+  game.events.once(Phaser.Core.Events.READY, fit);
   const scene = () => (destroyed ? null : (game.scene.getScene("Cafe") as CafeScene | null));
 
   if (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_EXPOSE_GAME === "1") { // opt-in for automated visual checks of a production build
@@ -66,6 +92,8 @@ export function createCafeGame(
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      ro?.disconnect();
+      offPerf();
       game.destroy(true);
     },
   };

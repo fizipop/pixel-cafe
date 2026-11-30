@@ -56,7 +56,7 @@ test("plinko: rejects bad bets and gates, and never bets beans you don't have", 
   const { add, up, call, beans } = setup();
   add("a", 12); up("a");
   const start = beans("a");
-  for (const bad of [{ bet: 3, gate: 1 }, { bet: 10.5, gate: 1 }, { bet: "10", gate: 1 }, { bet: 10, gate: 3 }, { bet: 10, gate: -1 }, { bet: 10 }]) assert.equal(call("a", "plinko:drop", bad).ok, false, JSON.stringify(bad));
+  for (const bad of [{ bet: 0, gate: 1 }, { bet: -5, gate: 1 }, { bet: 10.5, gate: 1 }, { bet: "10", gate: 1 }, { bet: 10, gate: 3 }, { bet: 10, gate: -1 }, { bet: 10 }]) assert.equal(call("a", "plinko:drop", bad).ok, false, JSON.stringify(bad));
   assert.equal(beans("a"), start, "a rejected drop costs nothing");
   assert.equal(call("a", "plinko:drop", { bet: start + 5, gate: 1 }).ok, false, "can't bet more than the wallet");
   assert.equal(beans("a"), start);
@@ -82,7 +82,7 @@ test("huff & xtra puff: both machines settle a spin (and any bonus) in one reque
   }
   void bonuses;
   assert.equal(call("a", "huff:spin", { machine: "nope", bet: 10 }).ok, false);
-  assert.equal(call("a", "huff:spin", { machine: "huff", bet: 1 }).ok, false);
+  assert.equal(call("a", "huff:spin", { machine: "huff", bet: 0 }).ok, false);
   assert.equal(call("a", "huff:spin", { machine: "huff", bet: 1e6 }).ok, false);
 });
 

@@ -85,6 +85,28 @@ function drawPlinko(c: Ctx) {
   rect(c, OUT, 12, 75, W - 24, 8); rect(c, "#f2c36b", 26, 77, 8, 3);
 }
 
+/** The BIG PRIZE WHEEL: a standing carnival wheel on a stand, coloured wedges, a pointer flapper and a red jackpot wedge. */
+function drawWheel(c: Ctx) {
+  const W = 80, H = 92, cx = 40, cy = 38, R = 32;
+  ellipse(c, "#00000055", W / 2, H - 2, 34, 3);
+  rect(c, OUT, 30, 66, 20, 24); rect(c, "#5a3a1a", 32, 66, 16, 22); rect(c, "#f2c36b", 32, 66, 3, 22); // stand
+  rect(c, OUT, 18, 84, 44, 6); rect(c, "#3a2a5a", 19, 85, 42, 4);
+  ellipse(c, OUT, cx, cy, R + 3, R + 3);
+  ellipse(c, "#f2c36b", cx, cy, R + 1, R + 1);
+  ellipse(c, OUT, cx, cy, R - 2, R - 2);
+  const cols = ["#ff3b6b", "#3a2a5a", "#58a6e0", "#7fc8a9", "#3a2a5a", "#f2c36b", "#58a6e0", "#3a2a5a", "#ff8a3a", "#7fc8a9", "#c06bff", "#ffffff"];
+  for (let y = -R + 3; y <= R - 3; y++) for (let x = -R + 3; x <= R - 3; x++) {
+    if (x * x + y * y > (R - 3) * (R - 3)) continue;
+    const a = (Math.atan2(y, x) + Math.PI * 2.5) % (Math.PI * 2);
+    c.fillStyle = cols[Math.floor((a / (Math.PI * 2)) * cols.length) % cols.length];
+    c.fillRect(cx + x, cy + y, 1, 1);
+  }
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; rect(c, "#fff6e0", Math.round(cx + Math.cos(a) * (R - 1)), Math.round(cy + Math.sin(a) * (R - 1)), 1, 1); } // pegs
+  ellipse(c, OUT, cx, cy, 6, 6); ellipse(c, "#f2c36b", cx, cy, 4, 4); rect(c, "#fff6e0", cx - 1, cy - 2, 2, 2); // hub
+  rect(c, OUT, cx - 4, 2, 8, 10); rect(c, "#d9304a", cx - 3, 3, 6, 8); rect(c, "#fff6e0", cx - 1, 4, 2, 3); // the pointer
+  rect(c, "#ffffff22", cx - 22, cy - 22, 10, 4);
+}
+
 /** The LUCKY BEAN LOTTERY booth: a little kiosk with an awning, a number board and a ticket window. */
 function drawLottery(c: Ctx) {
   const W = 84, H = 76;
@@ -219,6 +241,7 @@ export function buildCasinoTextures(scene: Phaser.Scene) {
   make(scene, "cab_huff_bonus", 66, 68, drawHuffBonus);
   make(scene, "cab_plinko", 60, 86, drawPlinko);
   make(scene, "lottery_booth", 84, 76, drawLottery);
+  make(scene, "cab_wheel", 80, 92, drawWheel);
   make(scene, "rig_cab", RIG.w, RIG.cabH, drawRigCab);
   make(scene, "rig_seat", RIG.w, RIG.seatH, drawRigSeat);
   make(scene, "dance_pad", 48, 48, drawDancePad);

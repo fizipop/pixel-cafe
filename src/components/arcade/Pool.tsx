@@ -5,7 +5,7 @@ import type { PoolBallView } from "@/shared/protocol";
 import { PAD, PH, PSCALE, PW, ballColor, drawPool, type SceneBall } from "@/game/poolArt";
 import { ArcadeFrame, useBeans, useCountdown, type ArcadeProps } from "./ui";
 
-const STAKES = [0, 10, 25, 50, 100];
+const STAKES = [0, 10, 25, 50, 100, 500, 1000, 5000];
 const toBalls = (v: PoolBallView[]): PoolBall[] => v.map((b) => ({ ...b, vx: 0, vy: 0 }));
 const MAX_PULL = 150; // how far (table px) you pull the cue back for full power
 

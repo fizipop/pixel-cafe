@@ -4,6 +4,7 @@ import type { ArcadeGame } from "@/game/arcadeLayout";
 import type { SfxName } from "@/lib/sfx";
 import ArcadeBoard from "./ArcadeBoard";
 import Blackjack from "./Blackjack";
+import Bowling from "./Bowling";
 import Beat from "./Beat";
 import Fighter from "./Fighter";
 import HuffSlots from "./HuffSlots";
@@ -17,10 +18,12 @@ import Mines from "./Mines";
 import Moon from "./Moon";
 import Roulette from "./Roulette";
 import Slots from "./Slots";
+import Wheel from "./Wheel";
+import Sportsbook from "./Sportsbook";
 import type { ArcadeProps } from "./ui";
 
 /** Games that announce their own big moments; the rest get the shared bridge below. */
-const SELF_ANNOUNCING = new Set<ArcadeGame>(["slots", "plinko", "huff", "huffBonus", "lottery", "fighter", "racer", "beat", "roulette", "board"]);
+const SELF_ANNOUNCING = new Set<ArcadeGame>(["slots", "plinko", "wheel", "huff", "huffBonus", "lottery", "fighter", "racer", "beat", "roulette", "board", "sportsbook", "bowling"]);
 
 /**
  * The shared announcer bridge for the games that only play result sounds (Cafe Mines, To the Moon, Penguin Cross,
@@ -42,12 +45,13 @@ function useAnnouncingSfx(game: ArcadeGame, sfx: (n: SfxName) => void, announce:
 }
 
 /** Picks the right Floor 2 game window. Each one reads the shared state from the NetClient. */
-export default function ArcadeHost({ game, ...props }: { game: ArcadeGame } & ArcadeProps) {
+export default function ArcadeHost({ game, arg, ...props }: { game: ArcadeGame; arg?: string | null } & ArcadeProps) {
   const sfx = useAnnouncingSfx(game, props.sfx, props.announce);
   const p = { ...props, sfx };
   switch (game) {
     case "slots": return <Slots {...p} />;
     case "plinko": return <Plinko {...p} />;
+    case "wheel": return <Wheel {...p} />;
     case "huff": return <HuffSlots machine="huff" {...p} />;
     case "huffBonus": return <HuffSlots machine="huffBonus" {...p} />;
     case "lottery": return <Lottery {...p} />;
@@ -62,5 +66,7 @@ export default function ArcadeHost({ game, ...props }: { game: ArcadeGame } & Ar
     case "board": return <ArcadeBoard {...p} />;
     case "blackjack": return <Blackjack {...p} />;
     case "roulette": return <Roulette {...p} />;
+    case "bowling": return <Bowling {...p} arg={arg} />;
+    case "sportsbook": return <Sportsbook {...p} />; // calls come from the big screen and from settled tickets (see CafeGame)
   }
 }

@@ -72,7 +72,7 @@ export class CrashEngine {
 
   private pay(clientId: string, b: Bet, m: number) {
     b.cashedAt = m;
-    b.payout = Math.floor(b.amount * m);
+    b.payout = this.ctx.boost?.(clientId, Math.floor(b.amount * m), b.amount) ?? Math.floor(b.amount * m);
     this.ctx.wallets.credit(clientId, b.payout);
     this.ctx.touch(clientId);
     this.onCashout({ clientId, name: b.name }, m);

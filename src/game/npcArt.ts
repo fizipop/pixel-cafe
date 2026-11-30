@@ -38,6 +38,14 @@ export type NpcLook = { pal: Record<string, string>; overlays: Overlay[] };
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
+/** A floor trader: white dress shirt, a waistcoat in `vest` and a tie in `tie`. */
+function trader(h: string, skin: string, vest: string, tie: string): NpcLook {
+  return {
+    pal: { h, s: skin, e: "#1f140d", t: "#f4f4f8", T: "#c9cdd8", a: "#f4f4f8", p: "#2a2a3a", b: "#1f1f26", V: vest, I: tie },
+    overlays: [[8, 4, "VVVVVV"], [9, 4, "VVVVVV"], [10, 4, "VVVVVV"], [11, 4, "VVVVVV"], [12, 4, "VVVVVV"], [7, 6, "II"], [8, 6, "II"], [9, 6, "II"], [10, 6, "II"]],
+  };
+}
+
 export const LOOKS: Record<string, NpcLook> = {
   // Barista: green shirt, cream apron, rust beret
   mina: {
@@ -176,6 +184,37 @@ Object.assign(LOOKS, {
   // Rosa, the rumour fan: grey curls, purple shawl
   rosa: { pal: { h: "#b8b8c4", s: "#e8c4a0", e: "#1f140d", t: "#7a3a8a", T: "#5a2a6a", a: "#7a3a8a", p: "#3a2a4a", b: "#2a1a10" }, overlays: [[0, 3, "hhhhhhhh"], [1, 2, "hhhhhhhhhh"], [3, 2, "h"], [3, 11, "h"]] },
   // Stella, the stargazer: star-print navy jacket, silver hair clip
+  // Pixel Mart crew
+  marty: { pal: { h: "#3a2a1a", s: "#d9a577", e: "#1f140d", t: "#2f9e5b", T: "#1f6e3e", a: "#2f9e5b", p: "#3a3a46", b: "#1f1f26", C: "#d9304a", A: "#fff6e0" }, overlays: [[0, 3, "CCCCCCCC"], [8, 5, "AAAA"], [9, 5, "AAAA"]] },
+  bea: { pal: { h: "#c8501a", s: "#f6d8b8", e: "#1f140d", t: "#c06bff", T: "#8a3fcf", a: "#c06bff", p: "#2a3a6a", b: "#fff6e0", C: "#f2c36b" }, overlays: [[0, 2, "hhhhhhhhhh"], [3, 2, "h......h"], [4, 2, "h......h"]] },
+  greta: { pal: { h: "#1a1a2a", s: "#e0b088", e: "#1f140d", t: "#f2c200", T: "#c8a000", a: "#f2c200", p: "#2a2a3a", b: "#1f1f26", G: "#1f140d", C: "#1f1f26" }, overlays: [[0, 3, "CCCCCCCC"], [4, 3, "sGeGGeGs"]] },
+  dex: { pal: { h: "#2a1a11", s: "#c68e5b", e: "#1f140d", t: "#f2c200", T: "#c8a000", a: "#f2c200", p: "#1f1f26", b: "#1f1f26", C: "#1f1f26" }, overlays: [[0, 3, "CCCCCCCC"], [8, 5, "CCCC"], [9, 5, "CCCC"]] },
+  ivy: { pal: { h: "#8a3a8a", s: "#f6d8b8", e: "#1f140d", t: "#58a6e0", T: "#2f6fa8", a: "#58a6e0", p: "#3a3a5a", b: "#fff6e0", C: "#ff5fa8" }, overlays: [[0, 3, "CCCCCCCC"], [1, 3, "CCCCCCCC"]] },
+  sketchy: { pal: { h: "#2a2a2a", s: "#b8c8a0", e: "#1f140d", t: "#8a7a56", T: "#6a5a3a", a: "#8a7a56", p: "#2a2a30", b: "#1f1f26", C: "#3a3226", G: "#1f140d" }, overlays: [[0, 3, "CCCCCCCC"], [1, 1, "CCCCCCCCCCCC"], [2, 3, "CCCCCCCC"], [4, 3, "sGeGGeGs"], [7, 2, "TTTTTTTTTT"], [8, 1, "TTTTTTTTTTTT"]] },
+  // Floor 7: the floor traders (bright pit jackets) and the exchange staff
+  // (the traders wear dress shirts, waistcoats and ties: see trader() below)
+  tr_ace: trader("#2a1a11", "#c68e5b", "#2a2a44", "#d9304a"),
+  tr_bo: trader("#16100c", "#8a5a3a", "#3a3a46", "#f2c200"),
+  tr_cy: trader("#c8501a", "#f6d8b8", "#5a1a24", "#2f9e5b"),
+  tr_di: trader("#4a2a1a", "#f1c27d", "#1f3a5a", "#f2f2f2"),
+  tr_el: trader("#8a3a8a", "#e0b088", "#2a2a30", "#ff8a3a"),
+  tr_fox: trader("#1a1a2a", "#d9a577", "#3a2a5a", "#c06bff"),
+  tr_gus: trader("#b8b8c4", "#e8c4a0", "#2a4a4a", "#58a6e0"),
+  tr_hal: trader("#3a2a1a", "#c68e5b", "#4a2a2a", "#f2c36b"),
+  // the Leaked Tipster: a tan trench coat with the collar up, a fedora and dark sunglasses
+  shade: {
+    pal: { h: "#1a1410", s: "#d9b48a", e: "#1f140d", t: "#a8895a", T: "#7a603a", a: "#a8895a", p: "#8a6e46", b: "#1f1f26", C: "#3a2e24", G: "#0a0a0e", W: "#d8cfb8" },
+    overlays: [[0, 3, "CCCCCCCC"], [1, 2, "CCCCCCCCCC"], [2, 3, "CCCCCCCC"], [4, 3, "sGGGGGGs"], [7, 3, "TTTTTTTT"], [8, 6, "WW"], [9, 6, "TT"], [10, 6, "TT"], [11, 6, "TT"], [12, 4, "TTTTTT"], [13, 3, "TTTTTTTT"], [14, 3, "pppppppp"], [15, 3, "pppppppp"], [16, 3, "pppppppp"], [17, 3, "ppp..ppp"]],
+  },
+  quill: { pal: { h: "#e8d0a0", s: "#f6d8b8", e: "#1f140d", t: "#1f2a5a", T: "#141e44", a: "#1f2a5a", p: "#2a2a34", b: "#1f1f26", G: "#1f140d", Y: "#f2c200" }, overlays: [[4, 3, "sGeGGeGs"], [7, 6, "YY"], [8, 6, "YY"]] },
+  vee: { pal: { h: "#16100c", s: "#8a5a3a", e: "#1f140d", t: "#3a3a46", T: "#2a2a34", a: "#3a3a46", p: "#2a2a34", b: "#1f1f26", C: "#58e1ff", W: "#fff6e0" }, overlays: [[0, 3, "CCCCCCCC"], [8, 4, "WWWW"]] },
+  // Floor 4 party hosts
+  webster: { pal: { h: "#3a2a1a", s: "#f1c27d", e: "#1f140d", t: "#5a3a8a", T: "#3a2560", a: "#5a3a8a", p: "#2a2a3a", b: "#1f140d", G: "#1f140d", Y: "#f2c36b" }, overlays: [[4, 3, "sGeGGeGs"], [7, 5, "YYYY"]] },
+  ollie: { pal: { h: "#2a1a11", s: "#c68e5b", e: "#1f140d", t: "#d9304a", T: "#a82038", a: "#d9304a", p: "#1f1f26", b: "#1f1f26", C: "#2f9e5b" }, overlays: [[0, 3, "CCCCCCCC"], [1, 3, "CCCCCCCC"]] },
+  doodle: { pal: { h: "#8a3f22", s: "#f6d8b8", e: "#1f140d", t: "#58a6e0", T: "#2f6fa8", a: "#58a6e0", p: "#e8d9b0", b: "#3a2a1a", C: "#ff5fa8", Y: "#f2c36b" }, overlays: [[0, 3, "CCCCCCCC"], [11, 12, "YY"], [12, 2, "Y"]] },
+  quizzy: { pal: { h: "#16100c", s: "#8a5a3a", e: "#1f140d", t: "#c06bff", T: "#8a3fcf", a: "#c06bff", p: "#2a1a4a", b: "#f2c36b", Y: "#fff6e0" }, overlays: [[7, 4, "YYYYYY"], [8, 6, "YY"]] },
+  fuse: { pal: { h: "#c8501a", s: "#f1c27d", e: "#1f140d", t: "#ff8a3a", T: "#c8601a", a: "#ff8a3a", p: "#3a3a46", b: "#1f1f26", C: "#f2c36b", G: "#1f140d" }, overlays: [[0, 3, "CCCCCCCC"], [4, 3, "sGGeeGGs"]] },
+  spark: { pal: { h: "#2a1a4a", s: "#d9a577", e: "#1f140d", t: "#1f1f26", T: "#0f0f16", a: "#1f1f26", p: "#2a2a3a", b: "#ff5fa8", C: "#58e1ff", Y: "#ff5fa8" }, overlays: [[0, 3, "CCCCCCCC"], [2, 2, "CY....YC"], [3, 2, "C......C"], [4, 2, "C......C"]] },
   stella: { pal: { h: "#e8d0a0", s: "#f6d8b8", e: "#1f140d", t: "#1f2a5a", T: "#141e44", a: "#1f2a5a", p: "#2a2a34", b: "#9fb8d8", Y: "#fff0a0" }, overlays: [...[3, 4, 5, 6].flatMap((r): Overlay[] => [[r, 2, "h"], [r, 11, "h"]]), [9, 4, "Y"], [11, 8, "Y"], [10, 6, "Y"]] },
   // Jules, the guitarist: flannel, beanie, a guitar slung across
   jules: { pal: { h: "#3a2a1a", s: "#c68e5b", e: "#1f140d", t: "#8a2a2a", T: "#6a1f1f", a: "#8a2a2a", p: "#2a3a5a", b: "#3a2a1a", C: "#3a5a3a", G: "#c88a3a", N: "#5a3a1a" }, overlays: [[0, 4, "CCCCCC"], [1, 3, "CCCCCCCC"], [10, 4, "GGG"], [11, 3, "GGGGG"], [9, 7, "NNN"], [8, 9, "NN"]] },

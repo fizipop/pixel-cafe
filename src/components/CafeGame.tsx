@@ -14,15 +14,38 @@ import type { ArcadeGame } from "@/game/arcadeLayout";
 import type { RooftopGame } from "@/game/rooftopLayout";
 import ArcadeHost from "./arcade/ArcadeHost";
 import RooftopHost from "./rooftop/RooftopHost";
+import PartyHost from "./party/PartyHost";
+import MartWindow from "./mart/MartWindow";
+import HomeHud, { HomeButtons } from "./home/HomeHud";
+import VialShop from "./vials/VialShop";
+import { Hallucination, VialBadges, useVials } from "./vials/VialHud";
+import Hotbar from "./mart/Hotbar";
+import Scratch from "./mart/Scratch";
+import { EventsButton, FlashBanners } from "./mart/FlashHud";
+import { createLocalLive, type LocalLive } from "@/net/localLive";
+import type { LiveStore } from "@/net/live";
+import type { Aisle, ScratchCard } from "@/shared/mart";
+import { VENUE_LABEL } from "@/shared/flash";
+import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
+import Terminal from "./exchange/Terminal";
+import TipsterShop from "./exchange/TipsterShop";
+import Gazette from "./exchange/Gazette";
+import { MarketClock, NewsButton, NewsDrawer } from "./exchange/NewsWire";
+import { exchangeFeed } from "@/net/exchangeFeed";
+import type { ExView } from "@/shared/exchange";
 import { Sfx, type SfxName } from "@/lib/sfx";
 import { Announcer, moodOf, type AnnounceLine } from "@/lib/announcer";
+import { sportsFeed } from "@/game/sportsFeed";
+import { SPORT_LABEL } from "@/shared/sports";
+import type { SbTicketView } from "@/shared/protocol";
 import { moodName } from "@/lib/moods";
 import { addBeans, loadProfile } from "@/lib/profile";
 import { PLAYER_ID } from "@/game/constants";
 import { WorldStore, loadWorldPrefs, newWorld, saveWorldPrefs } from "@/game/worldState";
 import type { CafeHandle } from "@/game/createGame";
 import RumourBoard from "./RumourBoard";
+import PosterWall from "./PosterWall";
 import DrinkMaker from "./DrinkMaker";
 import JukeboxMenu from "./JukeboxMenu";
 import TableGame from "./TableGame";
@@ -35,7 +58,7 @@ import { localGuestbook, localRumours, netGuestbook, netRumours } from "@/net/st
 
 const AUDIO_KEY = "pixelcafe.audio.v1";
 
-type Modal = null | "board" | "order" | "jukebox" | "guestbook" | "game" | "outfits" | "floors";
+type Modal = null | "board" | "posters" | "order" | "jukebox" | "guestbook" | "game" | "outfits" | "floors";
 
 function loadAudioPrefs(): { volume: number; muted: boolean; sfx: boolean; voice: boolean } {
   try {
@@ -82,12 +105,23 @@ export default function CafeGame() {
   const [connecting, setConnecting] = useState(false);
   const [chatting, setChatting] = useState(false);
   const [arcade, setArcade] = useState<ArcadeGame | null>(null); // the Floor 2 game window that is open
+  const [arcadeArg, setArcadeArg] = useState<string | null>(null); // which lane / machine opened it (the bowling alley uses this)
   const [rooftop, setRooftop] = useState<RooftopGame | null>(null); // the Floor 3 window that is open (roast, telescope, photo stand, wall)
+  const [mart, setMart] = useState<Aisle | null>(null); // the Pixel Mart window (which aisle you opened it at)
+  const [vialShop, setVialShop] = useState(false); // Dr. Sketchy's vial shop (the secret back room)
+  const [scratch, setScratch] = useState<ScratchCard | null>(null); // a scratch-off ticket being scratched
+  const [local, setLocal] = useState<LocalLive | null>(null); // offline solo mode: the store and events run in the browser
+  const [exchange, setExchange] = useState(false); // the Floor 7 Trading Terminal
+  const [gazette, setGazette] = useState<string | false>(false); // The Bean Street Gazette (a ticker symbol = open on that page, "" = the front page)
+  const [tipster, setTipster] = useState(false); // the Leaked Tipster's shop (Floor 7 hallway)
+  const [newsOpen, setNewsOpen] = useState(false); // the Bean Street Wire drawer (bottom-right News button)
+  const [party, setParty] = useState<PartyKind | null>(null); // the Floor 4 party table window that is open
   const [toast, setToast] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<CafeHandle | null>(null);
   const netRef = useRef<NetClient | null>(null);
+  const localRef = useRef<LocalLive | null>(null);
   const musicRef = useRef<LofiPlayer | null>(null);
   const sfxRef = useRef<Sfx | null>(null);
   const announcerRef = useRef<Announcer | null>(null);
@@ -97,12 +131,30 @@ export default function CafeGame() {
   const closeModal = useCallback(() => setModal(null), []);
   const playSfx = useCallback((n: SfxName) => sfxRef.current?.play(n), []);
   const announce = useCallback((line: AnnounceLine) => announcerRef.current?.say(line), []);
+  const flash = useCallback((text: string, ms = 4000) => {
+    setToast(text);
+    window.setTimeout(() => setToast((t) => (t === text ? null : t)), ms);
+  }, []);
+  /** A sportsbook ticket settled (wherever you are in the cafe): a toast, and the arena PA for a win. */
+  const onTicketSettled = useCallback((t: SbTicketView) => {
+    const legs = t.legs.length;
+    if (t.status === "won") {
+      announcerRef.current?.say(legs > 1 ? "PARLAY WINNER!" : t.payout >= t.stake * 8 ? "BIG PAYOUT!" : "WINNER!");
+      flash(`🎟 ${legs > 1 ? `${legs}-leg parlay` : "Ticket"} won! +${t.payout} Cafe Beans`, 6000);
+    } else if (t.status === "lost") {
+      if (legs > 1 && t.legs.filter((l) => l.result === "lost").length === 1) announcerRef.current?.say("SO CLOSE!");
+      flash(`🎟 ${legs > 1 ? "Parlay" : "Ticket"} lost: ${t.legs.find((l) => l.result === "lost")?.label ?? ""}`, 5000);
+    } else if (t.status === "void") flash(`🎟 Ticket void: ${t.payout} Cafe Beans refunded`, 5000);
+  }, [flash]);
 
   // Which floor you are on, your server-side Cafe Beans and the daily top-up notice all come from the NetClient.
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = modal !== null || arcade !== null || rooftop !== null;
+  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || tipster || gazette !== false;
+  const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
+  const vfx = useVials(live);
+  useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
 
   useEffect(() => {
     if (!topup) return;
@@ -110,6 +162,15 @@ export default function CafeGame() {
     const t = setTimeout(() => setToast(null), 7000);
     return () => clearTimeout(t);
   }, [topup]);
+
+  // The sports lounge: the big screen's headline moments get an arena call, but only while you can see the screen
+  // (or have the Sportsbook open), so the rest of the arcade isn't shouted at every few seconds.
+  const floorRef = useRef<Floor>(1);
+  const arcadeRef = useRef<ArcadeGame | null>(null);
+  useEffect(() => { floorRef.current = floor; arcadeRef.current = arcade; }, [floor, arcade]);
+  useEffect(() => sportsFeed.onCall((line) => {
+    if (floorRef.current === 2 && (sportsFeed.visible || arcadeRef.current === "sportsbook")) announcerRef.current?.say(line);
+  }), []);
 
   // Floor 2 windows only make sense on Floor 2 (and while connected)
   useEffect(() => {
@@ -120,6 +181,52 @@ export default function CafeGame() {
   useEffect(() => {
     if (floor !== 3 && rooftop !== null) queueMicrotask(() => setRooftop(null));
   }, [floor, rooftop]);
+
+  // Room-wide events: the arena PA counts down the bean rain, calls Happy Hour and crowns each new King of the Cafe.
+  useEffect(() => {
+    if (!live) return;
+    const timers: number[] = [];
+    const offs = [
+      live.on("flash:rain", (r) => {
+        if (r.phase === "countdown") {
+          announce("GET READY!");
+          timers.push(window.setTimeout(() => announce("THREE, TWO, ONE! GO!"), Math.max(0, r.ms - 3600)));
+          flash("🌧 Golden Bean Rain is coming to Floor 1!", 5000);
+        } else if (r.phase === "go") flash("✨ GOLDEN BEAN RAIN! Grab the glowing beans on Floor 1 before they vanish!", 5000);
+      }),
+      live.on("flash:happy", (h) => { if (h) { announce("BONUS!"); flash(`⭐ HAPPY HOUR at ${VENUE_LABEL[h.venue]}! Your profit there pays double for 3 minutes.`, 6000); } }),
+      live.on("flash:king", (k) => {
+        if (!k.sock) return;
+        announce("FIRST PLACE!");
+        flash(k.sock === live.selfId ? "👑 You are the KING OF THE CAFE!" : `👑 ${k.name} is the new King of the Cafe${k.prev ? `, overtaking ${k.prev}` : ""}!`, 6000);
+      }),
+    ];
+    return () => { offs.forEach((f) => f()); timers.forEach((t) => window.clearTimeout(t)); };
+  }, [live, announce, flash]);
+
+  // Bean Street Exchange: you only receive the live market (one tick a second) while on Floor 7; the News wire works everywhere.
+  useEffect(() => {
+    if (!net || net.closed) return;
+    if (floor === 7) void net.ex<{ view: ExView }>("ex:join").then((r) => { if (r.ok) exchangeFeed.applyView(r.view); });
+    else { void net.ex("ex:leave"); queueMicrotask(() => setExchange(false)); }
+  }, [net, floor]);
+  // bells, the circuit-breaker alarm and your stops / margin calls / expiring options
+  useEffect(() => {
+    const offA = exchangeFeed.onAlert((a) => {
+      if (floorRef.current !== 7) return;
+      if (a.kind === "bell-open") playSfx("bellOpen");
+      else if (a.kind === "bell-close") playSfx("bellClose");
+      else if (a.kind === "breaker" || a.kind === "rug") { playSfx("bellClose"); flash(`⏸ ${a.text}`, 4500); }
+      else if (a.kind === "bull") playSfx("bullRise");
+    });
+    const offN = exchangeFeed.onNote((n) => { flash(n.kind === "tip" ? `🕶️ ${n.text}` : n.text, n.kind === "tip" ? 9000 : 6000); playSfx(n.kind === "tip" ? (n.hit ? "bullRise" : "lose") : n.beans > 0 ? "cashout" : "lose"); });
+    return () => { offA(); offN(); };
+  }, [playSfx, flash]);
+
+  // Party windows only make sense on Floor 4
+  useEffect(() => {
+    if (floor !== 4 && party !== null) queueMicrotask(() => setParty(null));
+  }, [floor, party]);
 
   // Load saved data (browser only).
   useEffect(() => {
@@ -156,21 +263,50 @@ export default function CafeGame() {
       if (cancelled || !containerRef.current) { connection?.close(); return; }
       netRef.current = connection;
       setNet(connection);
+      const localLive = connection ? null : createLocalLive(() => setBeans(loadProfile().beans)); // no server: the same store and events run offline
+      localRef.current = localLive;
+      setLocal(localLive);
+      if (connection) {
+        connection.on("sb:screen", (s) => sportsFeed.push(s)); // the lounge's big screen (shared channel)
+        connection.on("sb:settled", (t) => onTicketSettled(t));
+        connection.on("ex:tick", (t) => exchangeFeed.applyTick(t)); // Bean Street Exchange (Floor 7)
+        connection.on("ex:news", (n) => exchangeFeed.applyNews(n));
+        connection.on("ex:alert", (a) => exchangeFeed.alert(a));
+        connection.on("ex:note", (n) => exchangeFeed.note(n));
+        // fetch the market once so the News wire and the clock work on every floor, then stop the per-second ticks until you visit Floor 7
+        void connection.ex<{ view: ExView }>("ex:join").then((r) => { if (r.ok) exchangeFeed.applyView(r.view); void connection.ex("ex:leave"); });
+      }
       setConnecting(false);
       handle = createCafeGame(containerRef.current, {
         ...initialRef.current,
         world,
         net: connection,
+        live: connection ? connection.live : localLive!.live,
+        home: connection ? connection.home : null,
+        livePos: localLive ? localLive.setPos : null,
         callbacks: {
           onOpenBoard: () => setModal("board"),
+          onOpenPosters: () => setModal("posters"),
           onOpenOrder: () => setModal("order"),
           onOpenJukebox: () => setModal("jukebox"),
           onOpenGuestbook: () => setModal("guestbook"),
           onOpenGame: () => setModal("game"),
           onOpenOutfits: () => setModal("outfits"),
-          onOpenArcade: (game) => setArcade(game),
+          onOpenArcade: (game, arg) => { setArcadeArg(arg ?? null); setArcade(game); },
           onOpenFloors: () => setModal("floors"),
           onOpenRooftop: (game) => setRooftop(game),
+          onOpenParty: (kind) => setParty(kind),
+          onOpenMart: (aisle) => setMart(aisle),
+          onOpenVials: () => setVialShop(true),
+          onOpenExchange: () => setExchange(true),
+          onOpenTipster: () => setTipster(true),
+          onOpenGazette: () => setGazette(""),
+          onChannel: () => {
+            const next = sportsFeed.nextChannel();
+            const n = netRef.current;
+            if (n && !n.closed) void n.call("sb:channel", { sport: next }).then((r) => { if (!r.ok) flash(r.reason); });
+            else { sportsFeed.setLocalChannel(next); flash(`Now showing: ${SPORT_LABEL[next]}`); }
+          },
           onSfx: (n) => sfxRef.current?.play(n),
           onBeans: (n, made) => { setBeans(addBeans(n, made).beans); netRef.current?.earn(n); },
         },
@@ -181,11 +317,14 @@ export default function CafeGame() {
       cancelled = true;
       handle?.destroy();
       handleRef.current = null;
+      localRef.current?.stop();
+      localRef.current = null;
+      setLocal(null);
       netRef.current?.close();
       netRef.current = null;
       setNet(null);
     };
-  }, [entered, world]);
+  }, [entered, world, flash, onTicketSettled]);
 
   // Pause the game keyboard while a modal is open so typing never walks the character.
   useEffect(() => {
@@ -229,7 +368,7 @@ export default function CafeGame() {
   }, [floor, entered, arcade]);
 
   // Stop the audio if the player leaves the page.
-  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.stop(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); }, []);
+  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.dispose(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); }, []);
 
   const selected = chars.find((c) => c.id === selectedId);
 
@@ -333,14 +472,22 @@ export default function CafeGame() {
         if (el && !el.closest("[data-nosfx]")) playSfx("click"); // soft click for every button
       }}
     >
-      <div ref={containerRef} className="absolute inset-0" />
+      <div className={`absolute inset-0 ${vfx.dizzy && vfx.tilt ? "vial-t-both" : vfx.tilt ? "vial-t-tilt" : vfx.dizzy ? "vial-t-wobble" : ""}`}>
+        <div ref={containerRef} className={`absolute inset-0 ${vfx.pixel && vfx.kaleido ? "vial-f-neonkal" : vfx.pixel ? "vial-f-neon" : vfx.kaleido ? "vial-f-kaleido" : vfx.dizzy ? "vial-f-swirl" : ""}`} data-vials={Object.entries(vfx).filter(([, on]) => on).map(([k]) => k).join(" ")} />
+      </div>
+      {vfx.kaleido && <div className="vial-kaleido-overlay" aria-hidden />}
+      {vfx.pixel && <div className="vial-scanlines" aria-hidden />}
+      {vfx.mirage && <Hallucination />}
 
-      <div className="px-panel absolute left-3 top-3 z-10 flex flex-col gap-2 p-3 text-lg">
-        <span className="text-amber">{username}</span>
-        <span className="text-mint" data-testid="floor-name" title="Use the elevator to change floors">{FLOOR_NAMES[floor]}</span>
-        <span className="text-latte" title="Fictional Cafe Beans: earn them making drinks, play with them on Floor 2">Beans: <b className="text-cream" data-testid="hud-beans">{netBeans >= 0 ? netBeans : beans}</b></span>
+      {/* the whole left side is ONE column: the profile panel, then My Room and the pet menu underneath, so nothing can overlap the Cafe Bean readout */}
+      <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-1.5rem)] w-60 max-w-[46vw] flex-col gap-2 overflow-y-auto overflow-x-hidden" data-testid="left-hud">
+      <div className="px-panel flex min-w-0 flex-col gap-2 p-3 text-lg">
+        <span className="min-w-0 truncate text-amber" title={username}>{username}</span>
+        <span className="min-w-0 truncate text-mint" data-testid="floor-name" title={FLOOR_NAMES[floor]}>{FLOOR_NAMES[floor]}</span>
+        {net && !net.closed && <MarketClock />}
+        <span className="whitespace-nowrap text-latte" title="Fictional Cafe Beans: earn them making drinks, play with them on Floor 2">Beans: <b className="text-cream" data-testid="hud-beans">{netBeans >= 0 ? netBeans : beans}</b></span>
         <select
-          className="px-input !w-auto !py-0.5 !text-lg"
+          className="px-input w-full min-w-0 !py-0.5 !text-lg"
           value={selectedId}
           onChange={(e) => switchCharacter(e.target.value)}
           aria-label="Switch character"
@@ -355,6 +502,8 @@ export default function CafeGame() {
           <Link href="/create" className="text-latte underline">Edit</Link>
           <Link href="/" className="text-latte underline">Leave</Link>
         </div>
+      </div>
+      {net && !net.closed && <HomeButtons net={net} flash={flash} sfx={playSfx} />}
       </div>
 
       <div className="px-panel absolute right-3 top-3 z-10 flex items-center gap-3 p-3 text-lg">
@@ -385,7 +534,7 @@ export default function CafeGame() {
           className={`px-btn secondary ${voiceOn ? "active" : ""}`}
           onClick={(e) => { setVoiceOn((v) => !v); e.currentTarget.blur(); }}
           aria-pressed={voiceOn}
-          title="Toggle the arcade announcer voice"
+          title="Toggle the arena announcer voice (sound effects stay on the SFX switch)"
         >
           {voiceOn ? "Voice on" : "Voice off"}
         </button>
@@ -395,8 +544,10 @@ export default function CafeGame() {
 
       <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 bg-espresso/80 px-4 py-1 text-latte">
         WASD move · E interact · G gift drink · 1-4 emotes
-        {floor === 2 && " · E at a machine to play, sit at a table to join"}
+        {floor === 2 && " · E at a machine to play, sit at a table to join · E at the big screen to change the channel"}
         {floor === 3 && " · sit at the campfire (E) to roast · E at the telescope, photo stand or wall"}
+        {floor === 7 && " · E at a trading desk opens the Trading Terminal · the pit reacts to the market"}
+        {floor === 4 && " · sit at a party table (E) to play: NPCs join if you are solo · chat with the hosts"}
       </div>
 
       {toast && <div className="px-panel pointer-events-none absolute left-1/2 top-20 z-20 -translate-x-1/2 px-4 py-2 text-xl text-mint" role="status">{toast}</div>}
@@ -404,6 +555,7 @@ export default function CafeGame() {
       <ChatPanel net={net} disabled={anyModal} onTypingChange={setChatting} />
 
       {modal === "board" && <RumourBoard source={rumourSource} onClose={closeModal} />}
+      {modal === "posters" && <PosterWall net={net && !net.closed ? net : null} onClose={closeModal} sfx={playSfx} />}
       {modal === "order" && (
         <DrinkMaker
           onClose={closeModal}
@@ -425,6 +577,7 @@ export default function CafeGame() {
       {arcade && net && !net.closed && (
         <ArcadeHost
           game={arcade}
+          arg={arcadeArg}
           net={net}
           onClose={() => setArcade(null)}
           sfx={playSfx}
@@ -441,6 +594,36 @@ export default function CafeGame() {
           onOpen={(g) => setRooftop(g)}
         />
       )}
+      {live && (
+        <>
+          <FlashBanners live={live} floor={floor} />
+          <VialBadges live={live} flash={flash} sfx={playSfx} />
+          <Hotbar live={live} enabled={!anyModal && !chatting} sfx={playSfx} toast={flash} onScratch={setScratch} />
+          <EventsButton live={live} flash={flash} />
+        </>
+      )}
+      {net && !net.closed && <HomeHud net={net} flash={flash} sfx={playSfx} />}
+      {mart && live && (
+        <MartWindow live={live} home={net && !net.closed ? net.home : null} beans={netBeans >= 0 ? netBeans : beans} aisle={mart} onClose={() => setMart(null)} sfx={playSfx} onScratch={(c) => { setMart(null); setScratch(c); }} />
+      )}
+      {vialShop && live && <VialShop live={live} beans={netBeans >= 0 ? netBeans : beans} onClose={() => setVialShop(false)} sfx={playSfx} />}
+      {scratch && (
+        <div className="fixed inset-0 z-30 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Scratch-off ticket">
+          <div className="px-panel w-full max-w-md p-4">
+            <h2 className="mb-3 font-pixel text-xs text-amber">LUCKY BEAN SCRATCH-OFF</h2>
+            <Scratch card={scratch} onScratch={() => playSfx("scratch")} onDone={() => { if (scratch.prize > 0) playSfx("jackpot"); setScratch(null); }} />
+            <p className="mt-2 text-sm text-latte">Fictional Cafe Beans only. Your prize was already added to your balance.</p>
+          </div>
+        </div>
+      )}
+      {party && net && !net.closed && (
+        <PartyHost kind={party} net={net} onClose={() => setParty(null)} onStand={() => { handleRef.current?.standUp(); setParty(null); }} sfx={playSfx} announce={announce} />
+      )}
+      {net && !net.closed && <NewsButton open={newsOpen} onToggle={() => setNewsOpen((v) => !v)} />}
+      {newsOpen && net && !net.closed && <NewsDrawer onClose={() => setNewsOpen(false)} />}
+      {exchange && floor === 7 && net && !net.closed && <Terminal net={net} onClose={() => setExchange(false)} sfx={playSfx} onGazette={(sym) => setGazette(sym)} />}
+      {gazette !== false && floor === 7 && net && !net.closed && <Gazette net={net} initialSym={gazette} onClose={() => setGazette(false)} sfx={playSfx} />}
+      {tipster && floor === 7 && net && !net.closed && <TipsterShop net={net} onClose={() => setTipster(false)} sfx={playSfx} flash={flash} />}
       {modal === "game" && <TableGame world={world} me={net?.occupant ?? PLAYER_ID} nameOf={net ? (o) => net.nameOf(o) : undefined} onClose={closeModal} sfx={playSfx} />}
     </div>
   );

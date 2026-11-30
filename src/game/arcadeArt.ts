@@ -247,6 +247,28 @@ function drawKiosk(c: Ctx) {
   rect(c, "#0a0716", 12, 58, 32, 8);
 }
 
+/** The Pixel Sportsbook kiosk: a green-neon betting terminal with a live odds board and the four sports' icons. */
+function drawSportsKiosk(c: Ctx) {
+  ellipse(c, "#00000055", 24, 66, 21, 3);
+  rect(c, "#0a0716", 2, 2, 44, 66);
+  rect(c, "#14281e", 4, 6, 40, 60);
+  rect(c, "#7fe0a9", 4, 6, 2, 60); rect(c, "#7fe0a9", 42, 6, 2, 60);
+  rect(c, "#7fe0a9", 8, 2, 32, 7); // marquee
+  rect(c, "#0a2a1a", 10, 4, 28, 3);
+  rect(c, "#05030c", 8, 12, 32, 30); // the odds board
+  for (let r = 0; r < 4; r++) {
+    rect(c, ["#e8642a", "#fff6e0", "#7a3a1a", "#9fc8f0"][r], 10, 14 + r * 7, 4, 4); // ball, ball, football, puck
+    rect(c, "#3a4a5a", 16, 15 + r * 7, 10, 2);
+    rect(c, r % 2 ? "#ffe080" : "#7fe0a9", 29, 14 + r * 7, 9, 4); // a price
+  }
+  rect(c, "#ffffff22", 8, 12, 32, 3);
+  rect(c, "#2a3a32", 8, 46, 32, 10); // ticket printer + slot
+  rect(c, "#05030c", 14, 48, 20, 2);
+  rect(c, "#fff6e0", 18, 50, 12, 4); // a ticket poking out
+  rect(c, "#d9304a", 20, 51, 8, 1);
+  rect(c, "#0a0716", 10, 58, 28, 8);
+}
+
 function drawElevator(dir: "up" | "down") {
   return (c: Ctx) => {
     ellipse(c, "#00000055", 28, 70, 24, 3);
@@ -420,6 +442,7 @@ export function buildArcadeTextures(scene: Phaser.Scene) {
   make(scene, "cab_beat", 44, 60, (c) => cabinet(c, "#3a1a50", "#ff5fa8", "#7a2d7a", sBeat, ["#58e1ff", "#7fe0a9"]));
   make(scene, "cab_deco0", 44, 60, (c) => cabinet(c, "#3a1a50", "#9b5de5", "#7a2d9a", sInvaders, ["#7fe0a9", "#ff5fa8"]));
   make(scene, "kiosk", 56, 68, drawKiosk);
+  make(scene, "kiosk_sports", 48, 68, drawSportsKiosk);
   make(scene, "elevator_up", 56, 72, drawElevator("up"));
   make(scene, "elevator_down", 56, 72, drawElevator("down"));
   make(scene, "bj_table", BLACKJACK.w, BLACKJACK.h, drawBlackjack);

@@ -1,5 +1,5 @@
-// The Arcade & Casino expansion: zones, rigs, dance floor, lounge, the crowd and the Pixel Restaurant crew, the big
-// screen's football match, the announcer's rules, and the Neon Drift terrain clearance.
+// The Arcade & Casino expansion: zones, rigs, dance floor, lounge, the crowd and the Pixel Restaurant crew, the
+// announcer's rules, and the Neon Drift terrain clearance. (The big screen's four-sport broadcast: sports.test.ts.)
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,7 +10,6 @@ import { buildSeats } from "./layout.ts";
 import { LOOKS, renderNpcBackPixels, renderNpcPixels } from "./npcArt.ts";
 import { NavGrid } from "./pathing.ts";
 import { FLOOR2_X, STAIRS, WORLD_TOTAL_H, WORLD_TOTAL_W, clampToFloor, floorBounds } from "../shared/floors.ts";
-import { PITCH, newMatch, stepMatch } from "./sportsSim.ts";
 import { AnnounceQueue, LINE_PRIORITY, PHRASING, SHOW_CUES, hitAtMs, moodOf, performanceMs, pickVoice } from "../lib/announcer.ts";
 import { SFX_NAMES } from "../lib/sfx.ts";
 import { NPC_BUBBLE_CAP, bubblesOverlap, roomFor, type LiveBubble } from "./bubbleRules.ts";
@@ -105,22 +104,6 @@ test("NPC seats: every chair an NPC sits in exists, and the server keeps players
   for (const [seat, who] of Object.entries(ALL_NPC_SEATS)) { assert.ok(ids.has(seat), seat); assert.match(who, /^npc:/); }
   const back = renderNpcBackPixels(LOOKS.marco), front = renderNpcPixels(LOOKS.marco);
   assert.notDeepEqual(back, front, "sports fans are seen from behind");
-});
-
-test("big screen: an endless fictional match with a running clock, goals, and everyone staying on the pitch", () => {
-  const m = newMatch(5);
-  const kinds = new Set<string>();
-  let goals = 0;
-  for (let i = 0; i < 12 * 60 * 6; i++) { // six minutes of screen time at 12 frames a second
-    const before = m.score[0] + m.score[1];
-    stepMatch(m, 1 / 12);
-    if (m.event) kinds.add(m.event.kind);
-    goals += Math.max(0, m.score[0] + m.score[1] - before);
-    assert.ok(m.ball.x >= -5 && m.ball.x <= PITCH.w + 5 && m.ball.y >= -5 && m.ball.y <= PITCH.h + 5, "ball on the pitch");
-  }
-  assert.ok(m.t > 60 * 60 || kinds.has("fulltime"), "the clock runs");
-  assert.ok(goals > 0, "somebody scores");
-  assert.ok(kinds.has("kickoff") && kinds.has("goal"));
 });
 
 test("announcer: one line at a time, big moments cut in, small ones wait their turn, nothing repeats too fast", () => {

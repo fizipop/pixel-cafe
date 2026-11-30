@@ -123,7 +123,7 @@ test("floors: need to be at the elevator, standing, and ask for a real floor", (
   assert.equal(room.goFloor("a", { floor: 2 }).ok, false, "too far from the elevator");
   room.players.get("a")!.state.x = STAIRS[1].spot.x; room.players.get("a")!.state.y = STAIRS[1].spot.y;
   assert.equal(room.goFloor("a", { floor: 1 }).ok, false, "already there");
-  assert.equal(room.goFloor("a", { floor: 4 as any }).ok, false);
+  assert.equal(room.goFloor("a", { floor: 8 as any }).ok, false);
   assert.equal(room.goFloor("a", { floor: "3" as any }).ok, false);
   assert.equal(room.goFloor("nobody", { floor: 2 }).ok, false);
   assert.equal(sit("a", "t0-top").ok, true);
@@ -219,7 +219,7 @@ test("slots: pays the table, never lets you bet what you don't have", () => {
   assert.equal(r2.reels[0], "cup");
   assert.equal(r2.reels[1], "cup");
   assert.equal(slotMultiplier(r2.reels), r2.reels[2] === "cup" ? 7 : 0.5);
-  assert.equal(call("a", "slots:spin", { bet: 1 }).ok, false);
+  assert.equal(call("a", "slots:spin", { bet: 0 }).ok, false);
   assert.equal(call("a", "slots:spin", { bet: 100000 }).ok, false);
   assert.equal(call("a", "slots:spin", { bet: 7.5 }).ok, false);
   assert.equal(call("a", "slots:spin", { bet: "10" }).ok, false);
@@ -331,7 +331,7 @@ test("crash: validates bets and leaving the floor unsubscribes", () => {
   up("a");
   call("a", "crash:join");
   assert.equal(room.arcade.crash.subs.size, 1);
-  assert.equal(call("a", "crash:bet", { amount: 3 }).ok, false);
+  assert.equal(call("a", "crash:bet", { amount: 0 }).ok, false);
   assert.equal(call("a", "crash:bet", { amount: 20, auto: 1.0 }).ok, false);
   assert.equal(call("a", "crash:bet", { amount: 20, auto: "5" }).ok, false);
   assert.equal(call("a", "crash:bet", { amount: 5000 }).ok, false);

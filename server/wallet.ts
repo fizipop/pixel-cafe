@@ -1,7 +1,7 @@
 // Cafe Beans wallets (server-authoritative). Fictional tokens: they cannot be bought, sold or redeemed.
 // One wallet per device (client id), stored through the Repository so it survives restarts.
 import { dayKey } from "../src/lib/guestbook.ts";
-import { MIN_BET, SEED_MAX, START_BEANS, TOPUP_BEANS } from "../src/shared/arcade.ts";
+import { BEANS_MAX, SEED_MAX, START_BEANS, TOPUP_BEANS, TOPUP_BELOW } from "../src/shared/arcade.ts";
 import type { Repository } from "./repository.ts";
 
 export const EARN_MAX_EACH = 20; // one drink or gift is never worth more than this
@@ -45,7 +45,16 @@ export class Wallets {
   credit(clientId: string, n: number): number {
     const w = this.repo.getWallet(clientId);
     if (!w || !Number.isInteger(n) || n <= 0) return w?.beans ?? 0;
-    const beans = w.beans + n;
+    const beans = Math.min(BEANS_MAX, w.beans + n); // a wallet tops out at a trillion, so no sum can ever overflow
+    this.repo.setWallet(clientId, { ...w, beans, updated: this.now() });
+    return beans;
+  }
+
+  /** Test commands (/givebeans, /setbeans): set the exact balance, clamped to 0..BEANS_MAX. Returns the new balance (or null if there is no wallet). */
+  set(clientId: string, n: number): number | null {
+    const w = this.repo.getWallet(clientId);
+    if (!w || !Number.isFinite(n)) return null;
+    const beans = Math.max(0, Math.min(BEANS_MAX, Math.floor(n)));
     this.repo.setWallet(clientId, { ...w, beans, updated: this.now() });
     return beans;
   }
@@ -68,7 +77,7 @@ export class Wallets {
   topup(clientId: string): number {
     const w = this.repo.getWallet(clientId);
     const today = dayKey(this.now());
-    if (!w || w.beans >= MIN_BET || w.topupDay === today) return 0;
+    if (!w || w.beans >= TOPUP_BELOW || w.topupDay === today) return 0;
     this.repo.setWallet(clientId, { ...w, beans: w.beans + TOPUP_BEANS, topupDay: today, updated: this.now() });
     return TOPUP_BEANS;
   }

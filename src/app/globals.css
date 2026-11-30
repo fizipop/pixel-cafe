@@ -108,3 +108,86 @@ canvas.pixelated {
   from { transform: rotateY(90deg) scale(0.9); opacity: 0.4; }
   to { transform: none; opacity: 1; }
 }
+
+/* Dr. Sketchy's vials (the secret back room). These are purely visual; reduced-motion users get a still tint instead. */
+@keyframes vial-wobble {
+  0%, 100% { transform: rotate(0deg) scale(1.025) skewX(0deg); }
+  25% { transform: rotate(0.8deg) scale(1.04) skewX(1.6deg); }
+  50% { transform: rotate(-0.7deg) scale(1.025) skewX(-1.2deg); }
+  75% { transform: rotate(0.5deg) scale(1.045) skewX(1deg); }
+}
+@keyframes vial-swirl {
+  0% { filter: hue-rotate(0deg) blur(0.3px) drop-shadow(4px 0 0 rgba(255, 0, 80, 0.55)) drop-shadow(-4px 0 0 rgba(0, 220, 255, 0.55)); }
+  50% { filter: hue-rotate(180deg) blur(1.1px) drop-shadow(8px 2px 0 rgba(255, 0, 80, 0.5)) drop-shadow(-8px -2px 0 rgba(0, 220, 255, 0.5)); }
+  100% { filter: hue-rotate(360deg) blur(0.3px) drop-shadow(4px 0 0 rgba(255, 0, 80, 0.55)) drop-shadow(-4px 0 0 rgba(0, 220, 255, 0.55)); }
+}
+.vial-dizzy { animation: vial-wobble 2.4s ease-in-out infinite, vial-swirl 6s linear infinite; }
+/* the screen effects can stack (Tabs is neon AND kaleidoscope): transforms live on a wrapper, filters on the game itself, so they combine */
+@keyframes vial-tilt {
+  0%, 100% { transform: perspective(900px) rotateX(0deg) rotateZ(-1.6deg) skewX(-4deg) skewY(1deg); }
+  50% { transform: perspective(900px) rotateX(4deg) rotateZ(1.8deg) skewX(5deg) skewY(-1.5deg); }
+}
+@keyframes vial-tilt-wobble {
+  0%, 100% { transform: perspective(900px) rotateZ(-1.6deg) skewX(-4deg) scale(1.03); }
+  33% { transform: perspective(900px) rotateX(3deg) rotateZ(1.4deg) skewX(3deg) scale(1.05); }
+  66% { transform: perspective(900px) rotateX(-2deg) rotateZ(-0.6deg) skewX(5deg) scale(1.03); }
+}
+.vial-t-wobble { animation: vial-wobble 2.4s ease-in-out infinite; }
+.vial-t-tilt { animation: vial-tilt 3.2s ease-in-out infinite; }
+.vial-t-both { animation: vial-tilt-wobble 2.8s ease-in-out infinite; }
+@keyframes vial-hue { from { filter: hue-rotate(0deg) saturate(2.2) contrast(1.15); } to { filter: hue-rotate(360deg) saturate(2.2) contrast(1.15); } }
+@keyframes vial-neon-hue { from { filter: invert(1) hue-rotate(0deg) saturate(3) contrast(1.4); } to { filter: invert(1) hue-rotate(720deg) saturate(3) contrast(1.4); } }
+.vial-f-swirl { animation: vial-swirl 6s linear infinite; }
+.vial-f-neon { animation: vial-kaleido 4s linear infinite; }
+.vial-f-kaleido { animation: vial-hue 3s linear infinite; }
+.vial-f-neonkal { animation: vial-neon-hue 3s linear infinite; }
+@keyframes vial-spin { to { transform: rotate(360deg); } }
+.vial-kaleido-overlay { position: absolute; inset: -30%; pointer-events: none; z-index: 14; mix-blend-mode: overlay; opacity: 0.6; animation: vial-spin 14s linear infinite;
+  background: conic-gradient(from 0deg, #ff3a3a, #ffd23a, #7cff3a, #3affd2, #3a7cff, #c03aff, #ff3a3a); -webkit-mask-image: repeating-conic-gradient(#000 0 12deg, transparent 12deg 24deg); mask-image: repeating-conic-gradient(#000 0 12deg, transparent 12deg 24deg); }
+@keyframes vial-kaleido {
+  from { filter: invert(1) hue-rotate(0deg) saturate(2.4) contrast(1.3); }
+  to { filter: invert(1) hue-rotate(360deg) saturate(2.4) contrast(1.3); }
+}
+.vial-pixel { animation: vial-kaleido 4s linear infinite; }
+.vial-scanlines {
+  position: absolute; inset: 0; pointer-events: none; z-index: 15; mix-blend-mode: multiply;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.32) 0 2px, transparent 2px 4px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+}
+@keyframes vial-float {
+  0% { opacity: 0; transform: translateY(24px) scale(0.8) rotate(-3deg); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-160px) scale(1.2) rotate(3deg); }
+}
+.vial-float { animation: vial-float 2.6s ease-out forwards; }
+@keyframes vial-rainbow { to { background-position: 200% 0; } }
+.vial-rainbow {
+  background: linear-gradient(90deg, #ff3a3a, #ffd23a, #7cff3a, #3affd2, #3a7cff, #c03aff, #ff3a3a); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: vial-rainbow 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vial-dizzy { animation: none; filter: hue-rotate(25deg) blur(0.4px); }
+  .vial-pixel { animation: none; filter: invert(1) hue-rotate(180deg) saturate(2.2) contrast(1.2); }
+  .vial-float { animation-duration: 0.01s; }
+  .vial-t-wobble, .vial-t-tilt, .vial-t-both { animation: none; transform: rotate(0.6deg); }
+  .vial-f-swirl, .vial-f-kaleido { animation: none; filter: hue-rotate(40deg) saturate(1.8); }
+  .vial-f-neon, .vial-f-neonkal { animation: none; filter: invert(1) hue-rotate(180deg) saturate(2.2) contrast(1.2); }
+  .vial-kaleido-overlay { animation: none; }
+}
+
+/* The Mystery Box opening: a shaking box, a burst of tier-coloured light, then the reveal card. */
+@keyframes box-shake { 0%, 100% { transform: rotate(0) scale(1); } 15% { transform: rotate(-9deg) scale(1.05); } 30% { transform: rotate(8deg) scale(1.1); } 45% { transform: rotate(-12deg) scale(1.12); } 60% { transform: rotate(11deg) scale(1.15); } 80% { transform: rotate(-6deg) scale(1.2); } }
+.box-shake { animation: box-shake 0.55s ease-in-out infinite; filter: drop-shadow(0 0 24px #ffd23a); }
+@keyframes box-burst { 0% { transform: scale(0.1); opacity: 1; } 100% { transform: scale(7); opacity: 0; } }
+.box-burst { width: 12rem; height: 12rem; border-radius: 9999px; background: radial-gradient(circle, #fff 0%, var(--c) 40%, transparent 70%); animation: box-burst 0.65s ease-out forwards; }
+@keyframes box-reveal { 0% { transform: scale(0.4) rotate(-6deg); opacity: 0; } 70% { transform: scale(1.06) rotate(1deg); opacity: 1; } 100% { transform: scale(1); } }
+.box-reveal { animation: box-reveal 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+@keyframes secret-banner { 0% { transform: translateY(-120%); opacity: 0; } 12%, 88% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-120%); opacity: 0; } }
+.secret-banner { animation: secret-banner 7s ease-in-out forwards; background: linear-gradient(90deg, #2a0a4a, #6a1a8a, #2a0a4a); }
+@media (prefers-reduced-motion: reduce) { .box-shake { animation: none; } .box-burst { animation-duration: 0.01s; } .box-reveal { animation: none; } .secret-banner { animation: none; } }
+
+/* The Bean Street Gazette: a quick page-turn when you flip to the next or the previous ticker */
+@keyframes gz-next { from { transform: perspective(1500px) rotateY(-62deg); opacity: 0.25; } to { transform: perspective(1500px) rotateY(0); opacity: 1; } }
+@keyframes gz-prev { from { transform: perspective(1500px) rotateY(62deg); opacity: 0.25; } to { transform: perspective(1500px) rotateY(0); opacity: 1; } }
+.gz-flip-next { animation: gz-next 0.34s ease-out; transform-origin: left center; }
+.gz-flip-prev { animation: gz-prev 0.34s ease-out; transform-origin: right center; }
+@media (prefers-reduced-motion: reduce) { .gz-flip-next, .gz-flip-prev { animation: none; } }
