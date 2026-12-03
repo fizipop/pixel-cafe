@@ -2,6 +2,7 @@
 // (spread and slippage), a deterministic order-book preview, Black-Scholes option pricing and the wire types.
 // Cafe Beans are a fictional play currency: they cannot be bought with money, cashed out or traded outside the cafe.
 import type { TipMine, TipPending, TipStats } from "./tipster.ts";
+import type { NpcSnap } from "./traderNpcs.ts";
 // Nothing in here touches Node or the browser, so the server, the page and the tests all use the very same rules.
 
 // ------------------------------------------------------------------------------------------------ the in-game clock
@@ -284,6 +285,8 @@ export type ExView = {
   days: Candle[][]; // daily candles per ticker
   idx: number; idxChg: number; mood: Mood; breaker: Breaker;
   news: NewsItem[];
+  /** The live-trading NPCs' books (empty when the server runs without them). */
+  npcs?: NpcSnap[];
   account: Account;
   beans: number;
   tip: TipStats; // the Leaked Tipster's Burn Count and Lucky Hits, server-wide

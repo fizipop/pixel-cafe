@@ -4,6 +4,7 @@
 import { EX, TICKERS, TICKER_BY_SYM, isSym, type Group, type Account, type Breaker, type Candle, type NewsItem, type NewsKind, type OptionLot, type Position, type SettledOption } from "../src/shared/exchange.ts";
 import type { Catalyst } from "../src/shared/gazette.ts";
 import { LADDER, TIER, isLadder, type TierMove } from "../src/shared/tiers.ts";
+import { TRADERS, TRADE_KEEP, freshSnap, type NpcSnap, type NpcTrade, type TradeTag } from "../src/shared/traderNpcs.ts";
 import { isTier, type TipMine, type TipOutcome, type TipTier } from "../src/shared/tipster.ts";
 
 /** A multi-minute move in progress on one ticker (a pump, a dump, a sweep warning...). */
@@ -32,6 +33,8 @@ export type ExchangeRecord = {
   macro: { left: number; drift: number } | null; mktBreakDay: number; breaker: Breaker;
   t: Record<string, TickerRec>; news: NewsItem[]; accts: Record<string, Account>;
   tipper: TipperRec;
+  /** The live-trading NPCs' books (absent in older files). */
+  npcs?: Record<string, NpcSnap>;
 };
 
 export const freshTicker = (sym: string): TickerRec => {
@@ -117,6 +120,18 @@ function tipper(raw: unknown): TipperRec {
   return out;
 }
 
+const TAGS: TradeTag[] = ["entry", "dip", "fomo", "profit", "stop", "rebalance", "blowup"];
+/** A trader's saved book: money that does not check out (a negative wallet, a holding of nothing) is dropped. */
+function npcSnap(id: string, raw: unknown): NpcSnap {
+  const p = TRADERS.find((t) => t.id === id)!, f = freshSnap(p);
+  if (!isObj(raw) || !safeInt(raw.cash) || raw.cash < 0) return f;
+  const hold = arr(raw.hold).flatMap((h) => (isObj(h) && isStr(h.sym) && isSym(h.sym) && safeInt(h.shares) && h.shares > 0 && pos(h.avg) ? [{ sym: h.sym, shares: h.shares as number, avg: h.avg as number }] : []));
+  const trades = arr(raw.trades).flatMap((t): NpcTrade[] => (
+    isObj(t) && isNum(t.at) && isNum(t.gm) && (t.side === "buy" || t.side === "sell") && isStr(t.sym) && t.sym.length <= 12 && safeInt(t.shares) && isNum(t.price) && TAGS.includes(t.tag as TradeTag)
+      ? [{ at: t.at, gm: t.gm, side: t.side, sym: t.sym, shares: t.shares as number, price: t.price, ...(isNum(t.pnl) ? { pnl: t.pnl } : {}), tag: t.tag as TradeTag }] : [])).slice(0, TRADE_KEEP);
+  return { id, cash: raw.cash, hold, realized: safeInt(raw.realized) ? raw.realized : 0, trades, flag: null, start: safeInt(raw.start) && raw.start > 0 ? raw.start : f.start, blowups: cnt(raw.blowups) };
+}
+
 export function sanitizeExchange(raw: unknown): ExchangeRecord {
   const out = freshExchange();
   if (!isObj(raw)) return out;
@@ -131,6 +146,7 @@ export function sanitizeExchange(raw: unknown): ExchangeRecord {
   for (const s of TICKERS) out.t[s.sym] = ticker(s.sym, t[s.sym]);
   out.news = arr(raw.news).map(news).filter((n): n is NewsItem => !!n).slice(0, EX.NEWS_KEEP);
   out.tipper = tipper(raw.tipper);
+  if (isObj(raw.npcs)) { out.npcs = {}; for (const p of TRADERS) if (p.id in raw.npcs) out.npcs[p.id] = npcSnap(p.id, raw.npcs[p.id]); }
   if (isObj(raw.accts)) for (const [id, a] of Object.entries(raw.accts)) if (typeof id === "string" && id.length <= 64) out.accts[id] = account(a);
   return out;
 }

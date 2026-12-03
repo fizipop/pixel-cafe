@@ -2,8 +2,9 @@
 // per-second `ex:tick`s), the Bean Street Wire (news), your portfolio, and a few listeners for bells and alarms.
 // The market itself runs on the server; this is only a mirror that the trading terminal, the HUD and the Phaser pit
 // (jumbotron, traders, wall screens) all read from. No server, no market: everything stays empty offline.
-import { TICKERS, gameMinute, type Group, type Account, type Breaker, type Candle, type ExAlert, type ExNote, type ExTick, type ExView, type Mood, type NewsItem } from "../shared/exchange.ts";
+import { TICKERS, TICKER_INDEX, gameMinute, type Group, type Account, type Breaker, type Candle, type ExAlert, type ExNote, type ExTick, type ExView, type Mood, type NewsItem } from "../shared/exchange.ts";
 import type { TipMine, TipPending, TipStats } from "../shared/tipster.ts";
+import type { NpcSnap } from "../shared/traderNpcs.ts";
 
 export const emptyAccount = (): Account => ({ pos: [], opts: [], realized: 0, trades: 0, history: [] });
 const NEWS_CAP = 80;
@@ -33,6 +34,8 @@ export class ExchangeFeed {
   tip: TipStats = { burns: 0, hits: 0, sold: 0 };
   mine: TipMine = { burns: 0, hits: 0, spent: 0 };
   tips: TipPending[] = [];
+  /** The twelve live-trading NPCs' books, by trader id (kept fresh by `ex:npcs`; their P&L is worked out from the live prices above). */
+  npcs: Record<string, NpcSnap> = {};
   ver = 0;
   /** Server clock minus this browser's clock, so the in-game clock ticks smoothly between server pushes. */
   private skew = 0;
@@ -50,6 +53,12 @@ export class ExchangeFeed {
   onAlert(fn: (a: ExAlert) => void) { this.alertSubs.add(fn); return () => { this.alertSubs.delete(fn); }; }
   onNote(fn: (n: ExNote) => void) { this.noteSubs.add(fn); return () => { this.noteSubs.delete(fn); }; }
   onNews(fn: (n: NewsItem) => void) { this.newsSubs.add(fn); return () => { this.newsSubs.delete(fn); }; }
+
+  /** The server's clock right now (this browser's, until the first server message). */
+  serverNow(): number { return Date.now() + this.skew; }
+  /** The live price of a ticker, if the market has loaded. */
+  priceOf = (sym: string): number | undefined => { const i = TICKER_INDEX[sym]; return i === undefined ? undefined : this.prices[i]; };
+  applyNpcs(list: NpcSnap[]) { for (const s of list) this.npcs[s.id] = s; if (list.length) this.emit(); }
 
   /** The in-game minute right now (smooth between server pushes). */
   nowGm(): number { return this.ready ? gameMinute(Date.now() + this.skew) : 0; }
@@ -76,6 +85,7 @@ export class ExchangeFeed {
     this.account = v.account;
     this.beans = v.beans;
     this.tip = v.tip; this.mine = v.mine; this.tips = v.tips;
+    for (const s of v.npcs ?? []) this.npcs[s.id] = s;
     this.emit();
   }
 

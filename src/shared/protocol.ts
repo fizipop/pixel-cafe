@@ -27,6 +27,7 @@ import type { TriviaView } from "./party/trivia.ts";
 import type { BombView } from "./party/bomb.ts";
 import type { SbMatchView, SbScreen } from "./sportsLeague.ts";
 import type { Account, ExAlert, ExNote, ExTick, ExView, NewsItem, OptionLot, OrderSide } from "./exchange.ts";
+import type { NpcSnap } from "./traderNpcs.ts";
 import type { GazettePage } from "./gazette.ts";
 import type { TipMine, TipPending, TipStats } from "./tipster.ts";
 export type { SbMatchView, SbScreen } from "./sportsLeague.ts";
@@ -510,7 +511,7 @@ export const MART_EVENTS = ["mart:state", "mart:buy", "mart:use", "bean:grab", "
 export type MartEvent = (typeof MART_EVENTS)[number];
 
 /** The Bean Street Exchange requests the server routes to the Exchange class (see server/exchange.ts). */
-export const EXCHANGE_EVENTS = ["ex:join", "ex:leave", "ex:order", "ex:stop", "ex:optbuy", "ex:optsell", "ex:tip", "ex:gazette"] as const;
+export const EXCHANGE_EVENTS = ["ex:join", "ex:leave", "ex:order", "ex:stop", "ex:optbuy", "ex:optsell", "ex:tip", "ex:gazette", "ex:npc"] as const;
 export type ExchangeEvent = (typeof EXCHANGE_EVENTS)[number];
 
 /** The party-table requests the server routes to the Party class (see server/party.ts). */
@@ -584,6 +585,7 @@ export interface ServerToClient {
   "pty:draw": (p: PartyDraw) => void; // new Pixel Sketch strokes (everyone at the table except the drawer)
   "ex:tick": (p: ExTick) => void; // every in-game minute (a real second) while you are on Floor 7 or have the terminal open
   "ex:news": (p: NewsItem) => void; // a Bean Street Wire headline (sent to everyone, on every floor)
+  "ex:npcs": (p: NpcSnap[]) => void; // trader NPCs whose books just changed (a trade, a mood flag): sent to everyone
   "ex:alert": (p: ExAlert) => void; // a bell, a circuit breaker or a rug pull (bell and alarm sounds, jumbotron flashes)
   "ex:note": (p: ExNote) => void; // private: one of your stops, margin calls or options just settled
   "polaroid:new": (p: PolaroidView) => void; // a photo was just pinned (sent to everyone on Floor 3)

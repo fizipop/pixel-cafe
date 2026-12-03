@@ -83,6 +83,7 @@ export type RoomOptions = {
   /** Test chat commands (/givebeans, /setbeans, /triggerflash). On by default so friends can test; set PIXEL_CAFE_DEV_COMMANDS=off to disable. */
   devCommands?: boolean;
   exchangeRng?: () => number; // the exchange market's randomness (tests seed it)
+  traders?: boolean; // run the twelve live-trading NPCs on Bean Street Exchange (server/index.ts turns it on)
   sports?: { matchMs?: number; breakMs?: number; mcRuns?: number; rng?: () => number }; // the sportsbook's pacing and randomness (tests run short, seeded matches)
 };
 
@@ -220,6 +221,7 @@ export class Room {
       socketsOf: (clientId) => [...this.players.values()].filter((q) => q.clientId === clientId).map((q) => q.conn.id),
       floorSockets: (floor) => [...this.players.values()].filter((q) => q.floor === floor).map((q) => q.conn.id),
       floorOf: (id) => this.players.get(id)?.floor,
+      traders: opts.traders === true,
     }, this.repo);
     for (const [seatId, who] of Object.entries(ALL_NPC_SEATS)) this.seats.sit(who, seatId); // NPCs' chairs are taken (cafe, crew, arcade crowd)
     this.world = new WorldStore(newWorld());
@@ -1002,6 +1004,7 @@ export class Room {
       case "ex:optsell": return this.exchange.optSell(w, x);
       case "ex:tip": return this.exchange.tipBuy(w, x);
       case "ex:gazette": return this.exchange.gazette(x);
+      case "ex:npc": return this.exchange.npcInspect(x);
       default: return { ok: false, reason: "Unknown request." };
     }
   }
