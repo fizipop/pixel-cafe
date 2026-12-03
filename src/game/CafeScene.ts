@@ -28,7 +28,10 @@ import { ExchangeFloor } from "./exchangeFloor";
 import { perfStore } from "@/lib/perf";
 import { setFpsLimit } from "./fpsLimit";
 import { exchangeCrew } from "./exchangeCrowd";
-import { DESKS, DESK_RANGE, GAZETTE, type Desk } from "./exchangeLayout";
+import { FLOOR7_WAYPOINTS, openSpots, traderCrew, traderFloor } from "./traderCrew";
+import { exchangeFeed } from "@/net/exchangeFeed";
+import { MOOD_COLOR, MOOD_ICON, TRADER_BY_NPC, TRADERS, assess } from "@/shared/traderNpcs";
+import { DESKS, DESK_RANGE, GAZETTE, floor7Solids, type Desk } from "./exchangeLayout";
 import { ALLEY_CURTAIN, ALLEY_WALLS, VENDOR_SPOT, VENDOR_TABLE, MART_FIXTURES, STORE_EXIT, STORE_FRONT, STORE_PLANTS, STORE_PROPS, STORE_SIGN, STORE_SIGNS, STORE_TVS, floor5Solids, plantBox, type MartFixture } from "./martLayout";
 import { RoomWorld } from "./roomWorld";
 import { buildDecorTextures, drawScreen } from "./roomArt";
@@ -81,6 +84,8 @@ export type CafeCallbacks = {
   onOpenVials: () => void;
   /** E at a trading desk on Floor 7: open the Trading Terminal. */
   onOpenExchange: () => void;
+  /** You talked to one of the twelve live-trading NPCs (E or a click): open their portfolio card. */
+  onTalkTrader: (traderId: string, npcId: string) => void;
   /** E at the Leaked Tipster in the hallway outside the exchange office: open his (very sketchy) shop. */
   onOpenTipster: () => void;
   /** E at the newsstand in the Floor 7 lobby: open The Bean Street Gazette, Ticker Ledger. */
@@ -283,10 +288,14 @@ export class CafeScene extends Phaser.Scene {
       .setVisible(false);
 
     const cam = this.cameras.main;
-    cam.setZoom(2 * perfStore.profile.renderScale); // (the canvas is drawn at this fraction of its size on weaker devices: the zoom keeps the view the same)
+    this.fitCameraZoom(); // (the canvas is drawn at this fraction of its size on weaker devices: the zoom keeps the view the same)
     this.applyPerf();
     const offPerf = perfStore.subscribe(() => this.applyPerf());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offPerf);
+    // browser zoom-out / window resize makes the canvas bigger: keep the view inside the player's own floor
+    const onResize = () => this.fitCameraZoom();
+    this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, onResize));
     cam.setBounds(0, -CAM_TOP, WORLD_W, WORLD_H + CAM_TOP); // Floor 1; changeFloor() moves this to the floor you travel to
     // the ceiling band above each floor (what the camera shows behind the HUD's top bar)
     for (const [x0, col] of [[0, 0x140d08], [FLOOR2_X, 0x0a0716], [FLOOR3_X, 0x0b1020], [FLOOR4_X, 0x120a22], [FLOOR5_X, 0x1a1a14], [FLOOR6_X, 0x0b0814], [FLOOR7_X, 0x06081a]] as const) this.add.rectangle(x0, -CAM_TOP, WORLD_W, CAM_TOP, col).setOrigin(0).setDepth(0);
@@ -552,7 +561,15 @@ export class CafeScene extends Phaser.Scene {
     const floor4 = PARTY_CROWD.map((spec) => new Npc(spec, world)); // the party hosts: they stay by their tables
     const floor5 = STORE_CREW.map((spec) => new Npc(spec, world)); // the superstore's clerk, shopper and home advisor
     const floor7 = exchangeCrew().map((spec) => new Npc(spec, world)); // the pit traders, the analyst and compliance
-    this.npcs = [...floor1, ...this.arcadeCrowd, ...floor3, ...floor4, ...floor5, ...floor7];
+    // the twelve live traders: Floor 7 is home (its own path-finding grid), and the Cafe and the Arcade are where they go visiting
+    const nav7 = new NavGrid(WORLD_TOTAL_W, WORLD_H, floor7Solids());
+    const world7: NpcWorld = { ...world, nav: nav7 };
+    this.traders = traderCrew().map((spec) => new Npc(spec, world7));
+    world7.others = () => this.traders;
+    this.traderWorlds = { 1: world, 2: world2, 7: world7 };
+    const b1 = floorBounds(1), b2 = floorBounds(2);
+    this.traderSpots = { 1: openSpots(this.nav, b1.x, b1.y, b1.w, b1.h), 2: openSpots(nav2, b2.x, b2.y, b2.w, Math.min(b2.h, ARCADE_H)), 7: FLOOR7_WAYPOINTS };
+    this.npcs = [...floor1, ...this.arcadeCrowd, ...floor3, ...floor4, ...floor5, ...floor7, ...this.traders];
     this.barista = this.npcs.find((n) => n.spec.id === "mina")!;
     this.talks = TALK_GROUPS.map((g) => ({ ...g, people: this.npcs.filter((n) => g.members.includes(n.spec.id)), next: this.time.now + 5000 + Math.random() * 6000, idx: Math.floor(Math.random() * g.talks.length) }));
   }
@@ -769,6 +786,11 @@ export class CafeScene extends Phaser.Scene {
   }
 
   private arcadeCrowd: Npc[] = [];
+  /** The twelve live-trading NPCs: they live on Floor 7 and take trips to the Cafe and the Arcade (see traderCrew.ts). */
+  private traders: Npc[] = [];
+  private traderWorlds!: Record<1 | 2 | 7, NpcWorld>;
+  private traderSpots!: Record<1 | 2 | 7, import("./npcs").Waypoint[]>;
+  private traderTick = 0;
   private talks: ((typeof TALK_GROUPS)[number] & { people: Npc[]; next: number; idx: number })[] = [];
 
   /**
@@ -1155,6 +1177,7 @@ export class CafeScene extends Phaser.Scene {
     const b = floorBounds(floor);
     const cam = this.cameras.main;
     cam.setBounds(b.x, b.y - CAM_TOP, b.w, b.h + CAM_TOP);
+    this.fitCameraZoom();
     cam.centerOn(x, y);
     cam.fadeIn(350, 12, 8, 24);
     this.lastSent = { x: -1, y: -1, flip: false, moving: false, t: 0 };
@@ -1205,7 +1228,14 @@ export class CafeScene extends Phaser.Scene {
   }
 
   private talkTo(npc: Npc) {
+    const tr = TRADER_BY_NPC[npc.spec.id];
+    if (tr && this.net) { npc.faceTowards(this.hitbox.x); this.cb()?.onTalkTrader(tr.id, npc.spec.id); return; } // the server answers with their live portfolio and a reply
     npc.talk();
+  }
+
+  /** A speech bubble over an NPC (the trader card's live reply). */
+  npcSay(npcId: string, text: string) {
+    this.npcs.find((n) => n.spec.id === npcId)?.say(text, 5200, "direct");
   }
 
   private onNpcClick(npc: Npc) {
@@ -1287,10 +1317,42 @@ export class CafeScene extends Phaser.Scene {
 
   // --------------------------------------------------------------- update
 
+  /**
+   * The camera zoom: the normal 2x (times the render scale), but never so far out that the view is bigger than the floor
+   * you are on. Otherwise zooming the browser out (a bigger canvas) would show the neighbouring floors that sit beside this
+   * one in the world. Only the active floor's rectangle is ever in view.
+   */
+  private fitCameraZoom() {
+    const cam = this.cameras.main;
+    const b = floorBounds(this.floor);
+    const base = 2 * perfStore.profile.renderScale;
+    const need = Math.max(cam.width / b.w, cam.height / (b.h + CAM_TOP));
+    cam.setZoom(Math.max(base, need));
+  }
+
+  /** The live traders: send them to the Cafe / Arcade / home on the server's schedule, and keep each one's mood badge current. */
+  private updateTraders(time: number) {
+    if (time < this.traderTick || !this.traders.length) return;
+    this.traderTick = time + 1000;
+    const now = exchangeFeed.serverNow();
+    this.traders.forEach((n, i) => {
+      const want = traderFloor(i, now);
+      if ((n.spec.floor ?? 7) !== want) {
+        const spots = this.traderSpots[want];
+        const lift = STAIRS[want].arrive;
+        n.relocate(want, this.traderWorlds[want], spots.length ? spots : FLOOR7_WAYPOINTS, want === 7 ? { x: n.spec.home.x, y: n.spec.home.y } : { x: lift.x, y: lift.y });
+      }
+      const snap = exchangeFeed.npcs[TRADERS[i].id];
+      if (!snap) { n.setBadge(null); return; }
+      const mood = assess(snap, exchangeFeed.priceOf).mood;
+      n.setBadge(MOOD_ICON[mood], MOOD_COLOR[mood]);
+    });
+  }
+
   /** Graphics / Performance mode: the camera zoom that matches the render scale, the frame cap, and which optional layers are drawn. */
   private applyPerf() {
     const p = perfStore.profile;
-    this.cameras.main.setZoom(2 * p.renderScale);
+    this.fitCameraZoom();
     setFpsLimit(this.game, p.fpsCap);
     for (const o of this.children.list) {
       const key = (o as Phaser.GameObjects.Image).texture?.key;
@@ -1305,6 +1367,7 @@ export class CafeScene extends Phaser.Scene {
     this.bubbles.update(time);
     // NPCs only think when the player is on their floor (a hidden floor costs nothing)
     for (const npc of this.npcs) if ((npc.spec.floor ?? 1) === this.floor || npc.spec.behavior === "barista") npc.update(time, delta);
+    this.updateTraders(time);
     this.updateGroupTalks(time);
     this.cat.update(time, delta);
     this.weather.update(delta);

@@ -4,6 +4,7 @@
 //   MEDIA_DIR=...        where Poster Wall pictures and videos are saved (default: server/media)
 //   DATA_FILE=...        where accounts, rumours, guestbook, outfit votes, bean wallets, portfolios and scores are saved (default: server/data.json)
 //   ADMIN_USERS=a,b      usernames allowed to use the test commands (/givebeans ...) even when PIXEL_CAFE_DEV_COMMANDS=off
+//   PIXEL_CAFE_TRADERS=off   turn off the twelve live-trading NPCs on Bean Street Exchange (on by default)
 //   PIXEL_CAFE_OPEN=1    skip logins and trust the id a page sends (old local-only behaviour; never use this on a public server)
 //   TRUST_PROXY=1        read client addresses from x-forwarded-for (only behind a reverse proxy you run)
 import { fileURLToPath } from "node:url";
@@ -23,7 +24,8 @@ console.log("Saving game data (accounts, wallets, portfolios) to the data file."
 // poster pictures and videos live next to the data file (MEDIA_DIR overrides): they are cleaned up with the posters that use them
 const mediaDir = process.env.MEDIA_DIR ?? fileURLToPath(new URL("./media", import.meta.url));
 // with ADMIN_USERS set, only those players get the test commands; otherwise they follow PIXEL_CAFE_DEV_COMMANDS (on by default, for friends testing)
-const server = createCafeServer({ origins, admins, requireAuth: !open, trustProxy: process.env.TRUST_PROXY === "1", room: { repo, mediaDir, ...(admins?.length ? { devCommands: false } : {}) } });
+const server = createCafeServer({ origins, admins, requireAuth: !open, trustProxy: process.env.TRUST_PROXY === "1", room: { repo, mediaDir, traders: process.env.PIXEL_CAFE_TRADERS !== "off", // the twelve live-trading NPCs on Bean Street Exchange
+   ...(admins?.length ? { devCommands: false } : {}) } });
 if (open) console.warn("WARNING: PIXEL_CAFE_OPEN=1: logins are off and any page can claim any player id. Local testing only.");
 if (!origins?.length) console.warn("Note: CLIENT_ORIGIN is not set, so any website may connect. Set it when you host this publicly.");
 

@@ -24,6 +24,8 @@ import { RUG_RATE, SQUEEZERS, TRIALISTS, PUMPERS, cycleOf, reportAt, reportResul
 import { TIPS, TIP_BY_ID, TIP_DELAY, TIP_MAX_PENDING, excuseLine, hitLine, isTier, rollOutcome, whisperLine, type TipMine, type TipOutcome, type TipPending, type TipStats, type TipTier } from "../src/shared/tipster.ts";
 import { emptyAccount, type Ev, type ExchangeRecord, type TickerRec, type TipPlan } from "./exchangeData.ts";
 import type { Repository } from "./repository.ts";
+import { TraderDesk } from "./traderNpcs.ts";
+import type { NpcCard } from "../src/shared/traderNpcs.ts";
 import type { Wallets } from "./wallet.ts";
 
 export const EXCHANGE_FLOOR = 7;
@@ -50,6 +52,8 @@ export type ExchangeHost = {
   socketsOf: (clientId: string) => string[];
   floorSockets: (floor: number) => string[];
   floorOf: (sockId: string) => number | undefined;
+  /** Run the twelve live-trading NPCs (server/traderNpcs.ts). Off by default so tests stay deterministic; server/index.ts turns it on. */
+  traders?: boolean;
 };
 
 export type ForceKind = "moon" | "earnings" | "insider" | "sweep" | "dilution" | "pump" | "squeeze" | "trial" | "macro-crash" | "macro-bull" | "rug";
@@ -71,11 +75,57 @@ export class Exchange {
   private lastSave = 0;
   private pending: Record<string, number> = {};
   private noRug = false;
+  /** The live-trading NPCs (null unless the host asked for them). */
+  readonly desk: TraderDesk | null;
 
   constructor(host: ExchangeHost, repo: Repository) {
     this.host = host;
     this.repo = repo;
     this.R = repo.getExchange();
+    this.desk = host.traders ? new TraderDesk({
+      now: () => this.host.now(), gm: () => this.R.gm, rng: () => this.host.rng(),
+      price: (sym) => this.R.t[sym]?.p ?? 0,
+      tradable: (sym) => this.npcTradable(sym),
+      fill: (sym, side, qty, budget) => this.npcFill(sym, side, qty, budget),
+      publish: (snaps) => { if (this.started) this.host.all("ex:npcs", snaps); },
+    }, (this.R.npcs ??= {})) : null;
+  }
+
+  /** Talk to one of the trader NPCs: their live card and a reply that fits it. */
+  npcInspect(x: Record<string, unknown>): { ok: true; card: NpcCard } | Fail {
+    if (!this.desk) return fail("Nobody is trading right now.");
+    if (typeof x.id !== "string") return fail("Talk to one of the traders.");
+    const card = this.desk.inspect(x.id);
+    return card ? { ok: true, card } : fail("Nobody by that name trades here.");
+  }
+
+  private npcTradable(sym: string): boolean {
+    const t = this.R.t[sym];
+    if (!t) return false;
+    return SESSION_FX[sessionOf(this.eff(sym), this.R.gm)].liq > 0 && t.halt <= this.R.gm;
+  }
+
+  /**
+   * An NPC's order against the live market: the same slippage and price impact as a player's, but from the NPC's own wallet.
+   * Buys are shrunk to fit `budget`; every order is held to half of the book so one NPC can't wreck a thin ticker in a single print.
+   */
+  private npcFill(sym: string, side: "buy" | "sell", qty: number, budget = Infinity): { qty: number; price: number } | null {
+    if (!this.npcTradable(sym) || !Number.isFinite(qty) || qty < 1) return null;
+    const spec = this.eff(sym), t = this.R.t[sym];
+    const q = quoteFor(spec, t.p, sessionOf(spec, this.R.gm), t.floatM);
+    const up = side === "buy";
+    let n = Math.min(Math.floor(qty), Math.max(1, Math.floor((0.5 * q.liqBeans) / t.p)));
+    let sl = slippage(q.spreadBps, t.p * n, q.liqBeans), px = roundPrice(fillPrice(t.p, sl.fill, up));
+    for (let k = 0; up && k < 4 && n * px > budget; k++) {
+      n = Math.floor(budget / px);
+      if (n < 1) return null;
+      sl = slippage(q.spreadBps, t.p * n, q.liqBeans); px = roundPrice(fillPrice(t.p, sl.fill, true));
+    }
+    if (n < 1 || (up && n * px > budget)) return null;
+    const moved = roundPrice(impactPrice(t.p, sl.impact, up));
+    if (Number.isFinite(moved) && moved > 0) t.p = moved;
+    this.addCandle(t, this.R.gm, t.p, n);
+    return { qty: n, price: px };
   }
 
   get rec() { return this.R; }
@@ -110,6 +160,7 @@ export class Exchange {
       days: TICKERS.map((s) => R.t[s.sym].days),
       idx: R.idx, idxChg: R.idx / R.idxClose - 1, mood: this.mood(), breaker: this.liveBreaker(),
       news: R.news.slice(0, EX.NEWS_KEEP),
+      npcs: this.desk?.all() ?? [],
       account: this.account(w.clientId),
       beans: this.host.wallets.balance(w.clientId),
       tip: this.tipStats(), mine: this.tipMine(w.clientId), tips: this.tipsOf(w.clientId),
@@ -156,6 +207,7 @@ export class Exchange {
     }
     let n = 0;
     while (this.R.gm < g) { this.step(this.R.gm + 1); n++; }
+    this.desk?.tick(now);
     if (!n) return;
     this.pushTick(now);
     if (now - this.lastSave >= SAVE_MS) this.save(now);

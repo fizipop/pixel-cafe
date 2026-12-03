@@ -50,8 +50,6 @@ export default function Racer({ net, onClose, sfx, announce }: ArcadeProps) {
     window.addEventListener("keyup", ku);
     const rng = mulberry32(token.current);
     let raf = 0, last = performance.now(), acc = 0, tick = 0, finished = false, wasUp = false, wasDrift = false;
-    // the countdown lights: the announcer counts the grid down so "GO!" lands with the green light
-    const countdown = window.setTimeout(() => annRef.current("THREE, TWO, ONE! GO!"), Math.max(0, RACE.COUNTDOWN_MS - 2700));
     const STEP = 1000 / 60;
     const loop = (now: number) => {
       const r = race.current;
@@ -95,7 +93,7 @@ export default function Racer({ net, onClose, sfx, announce }: ArcadeProps) {
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); window.clearTimeout(countdown); window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); };
   }, [phase, net]);
 
   return (

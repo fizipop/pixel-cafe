@@ -201,6 +201,19 @@ Object.assign(LOOKS, {
   tr_fox: trader("#1a1a2a", "#d9a577", "#3a2a5a", "#c06bff"),
   tr_gus: trader("#b8b8c4", "#e8c4a0", "#2a4a4a", "#58a6e0"),
   tr_hal: trader("#3a2a1a", "#c68e5b", "#4a2a2a", "#f2c36b"),
+  // the twelve live traders (see src/shared/traderNpcs.ts)
+  tn_arthur: trader("#d8d8d8", "#e8c4a0", "#5a5a66", "#7a1a2a"),
+  tn_mabel: { pal: { h: "#c8c8d0", s: "#f1c8a0", e: "#1f140d", t: "#8a4a9a", T: "#6a3278", a: "#8a4a9a", p: "#4a3a5a", b: "#3a2a1a" }, overlays: [[0, 3, "hhhhhhhh"], [1, 2, "hhhhhhhhhh"], [3, 2, "h"], [3, 11, "h"]] },
+  tn_kenji: trader("#16100c", "#e8c49a", "#2a3a4a", "#4a8a6a"),
+  tn_priya: trader("#16100c", "#a8704a", "#4a2a6a", "#f2c36b"),
+  tn_marcus: trader("#0e0a08", "#6a4028", "#7a2a2a", "#f2f2f2"),
+  tn_elena: trader("#3a1a10", "#d9a577", "#1a1a2a", "#d9304a"),
+  tn_dex: trader("#f2c200", "#c68e5b", "#1f1f26", "#58e1ff"),
+  tn_chloe: trader("#16100c", "#8a5a3a", "#2a6a5a", "#ff5fa8"),
+  tn_tariq: trader("#0e0a08", "#8a5a3a", "#2a2a2a", "#2f9e5b"),
+  tn_buster: { pal: { h: "#2a1a11", s: "#e0b088", e: "#1f140d", t: "#d9304a", T: "#a82038", a: "#d9304a", p: "#3a3a46", b: "#1f1f26", C: "#f2c200" }, overlays: [[0, 3, "CCCCCCCC"], [1, 3, "CCCCCCCC"], [2, 2, "CCCCCCCCCC"]] },
+  tn_zoe: { pal: { h: "#ff5fa8", s: "#f6d8b8", e: "#1f140d", t: "#c06bff", T: "#8a3fcf", a: "#c06bff", p: "#2a2a5a", b: "#58e1ff" }, overlays: [[3, 2, "h"], [4, 2, "h"], [5, 2, "h"], [6, 2, "h"], [3, 11, "h"], [4, 11, "h"], [5, 11, "h"], [6, 11, "h"]] },
+  tn_vinnie: trader("#1a1210", "#e0b088", "#3a2a1a", "#f2c200"),
   // the Leaked Tipster: a tan trench coat with the collar up, a fedora and dark sunglasses
   shade: {
     pal: { h: "#1a1410", s: "#d9b48a", e: "#1f140d", t: "#a8895a", T: "#7a603a", a: "#a8895a", p: "#8a6e46", b: "#1f1f26", C: "#3a2e24", G: "#0a0a0e", W: "#d8cfb8" },

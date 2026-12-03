@@ -127,7 +127,6 @@ export default function Beat({ net, onClose, sfx, announce }: ArcadeProps) {
     let combo = 0;
     const flash = [0, 0, 0, 0];
     let finished = false;
-    annRef.current("GET READY!");
 
     const resolve = (i: number, j: Judge) => {
       letters[i] = j;

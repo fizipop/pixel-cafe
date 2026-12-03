@@ -16,6 +16,8 @@ export type CafeHandle = {
   setInputEnabled: (enabled: boolean) => void;
   serveDrink: (kind: DrinkKind, rating: Rating) => void;
   talkToBarista: () => void;
+  /** Show a speech bubble over an NPC (the trader card's reply). */
+  npcSay: (npcId: string, text: string) => void;
   /** Ride the elevator to another floor (from the floor picker). */
   travel: (floor: Floor) => void;
   /** Stand up from the table you are sitting at (used by the blackjack / roulette windows). */
@@ -86,6 +88,7 @@ export function createCafeGame(
     setInputEnabled: (enabled) => scene()?.setInputEnabled(enabled),
     serveDrink: (kind, rating) => scene()?.serveDrink(kind, rating),
     talkToBarista: () => scene()?.talkToBarista(),
+    npcSay: (id, text) => scene()?.npcSay(id, text),
     travel: (floor) => void scene()?.travel(floor),
     standUp: () => scene()?.standUpFromHud(),
     crowdReact: (mood) => scene()?.crowdReact(mood),

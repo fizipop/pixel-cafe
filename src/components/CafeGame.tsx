@@ -29,6 +29,7 @@ import { VENUE_LABEL } from "@/shared/flash";
 import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
 import Terminal from "./exchange/Terminal";
+import TraderCard from "./exchange/TraderCard";
 import TipsterShop from "./exchange/TipsterShop";
 import Gazette from "./exchange/Gazette";
 import { MarketClock, NewsButton, NewsDrawer } from "./exchange/NewsWire";
@@ -112,6 +113,7 @@ export default function CafeGame() {
   const [scratch, setScratch] = useState<ScratchCard | null>(null); // a scratch-off ticket being scratched
   const [local, setLocal] = useState<LocalLive | null>(null); // offline solo mode: the store and events run in the browser
   const [exchange, setExchange] = useState(false); // the Floor 7 Trading Terminal
+  const [trader, setTrader] = useState<{ id: string; npc: string } | null>(null); // a live-trading NPC you are talking to
   const [gazette, setGazette] = useState<string | false>(false); // The Bean Street Gazette (a ticker symbol = open on that page, "" = the front page)
   const [tipster, setTipster] = useState(false); // the Leaked Tipster's shop (Floor 7 hallway)
   const [newsOpen, setNewsOpen] = useState(false); // the Bean Street Wire drawer (bottom-right News button)
@@ -151,7 +153,7 @@ export default function CafeGame() {
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || tipster || gazette !== false;
+  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -182,27 +184,23 @@ export default function CafeGame() {
     if (floor !== 3 && rooftop !== null) queueMicrotask(() => setRooftop(null));
   }, [floor, rooftop]);
 
-  // Room-wide events: the arena PA counts down the bean rain, calls Happy Hour and crowns each new King of the Cafe.
+  // Room-wide events: banners only (no audio) for the bean rain, Happy Hour and each new King of the Cafe.
   useEffect(() => {
     if (!live) return;
-    const timers: number[] = [];
     const offs = [
       live.on("flash:rain", (r) => {
         if (r.phase === "countdown") {
-          announce("GET READY!");
-          timers.push(window.setTimeout(() => announce("THREE, TWO, ONE! GO!"), Math.max(0, r.ms - 3600)));
           flash("🌧 Golden Bean Rain is coming to Floor 1!", 5000);
         } else if (r.phase === "go") flash("✨ GOLDEN BEAN RAIN! Grab the glowing beans on Floor 1 before they vanish!", 5000);
       }),
-      live.on("flash:happy", (h) => { if (h) { announce("BONUS!"); flash(`⭐ HAPPY HOUR at ${VENUE_LABEL[h.venue]}! Your profit there pays double for 3 minutes.`, 6000); } }),
+      live.on("flash:happy", (h) => { if (h) { flash(`⭐ HAPPY HOUR at ${VENUE_LABEL[h.venue]}! Your profit there pays double for 3 minutes.`, 6000); } }),
       live.on("flash:king", (k) => {
         if (!k.sock) return;
-        announce("FIRST PLACE!");
         flash(k.sock === live.selfId ? "👑 You are the KING OF THE CAFE!" : `👑 ${k.name} is the new King of the Cafe${k.prev ? `, overtaking ${k.prev}` : ""}!`, 6000);
       }),
     ];
-    return () => { offs.forEach((f) => f()); timers.forEach((t) => window.clearTimeout(t)); };
-  }, [live, announce, flash]);
+    return () => { offs.forEach((f) => f()); };
+  }, [live, flash]);
 
   // Bean Street Exchange: you only receive the live market (one tick a second) while on Floor 7; the News wire works everywhere.
   useEffect(() => {
@@ -273,6 +271,7 @@ export default function CafeGame() {
         connection.on("ex:news", (n) => exchangeFeed.applyNews(n));
         connection.on("ex:alert", (a) => exchangeFeed.alert(a));
         connection.on("ex:note", (n) => exchangeFeed.note(n));
+        connection.on("ex:npcs", (s) => exchangeFeed.applyNpcs(s)); // the trader NPCs' books (a trade, a mood change)
         // fetch the market once so the News wire and the clock work on every floor, then stop the per-second ticks until you visit Floor 7
         void connection.ex<{ view: ExView }>("ex:join").then((r) => { if (r.ok) exchangeFeed.applyView(r.view); void connection.ex("ex:leave"); });
       }
@@ -299,6 +298,7 @@ export default function CafeGame() {
           onOpenMart: (aisle) => setMart(aisle),
           onOpenVials: () => setVialShop(true),
           onOpenExchange: () => setExchange(true),
+          onTalkTrader: (id, npc) => setTrader({ id, npc }),
           onOpenTipster: () => setTipster(true),
           onOpenGazette: () => setGazette(""),
           onChannel: () => {
@@ -473,7 +473,7 @@ export default function CafeGame() {
       }}
     >
       <div className={`absolute inset-0 ${vfx.dizzy && vfx.tilt ? "vial-t-both" : vfx.tilt ? "vial-t-tilt" : vfx.dizzy ? "vial-t-wobble" : ""}`}>
-        <div ref={containerRef} className={`absolute inset-0 ${vfx.pixel && vfx.kaleido ? "vial-f-neonkal" : vfx.pixel ? "vial-f-neon" : vfx.kaleido ? "vial-f-kaleido" : vfx.dizzy ? "vial-f-swirl" : ""}`} data-vials={Object.entries(vfx).filter(([, on]) => on).map(([k]) => k).join(" ")} />
+        <div ref={containerRef} className={`absolute inset-0 overflow-hidden ${vfx.pixel && vfx.kaleido ? "vial-f-neonkal" : vfx.pixel ? "vial-f-neon" : vfx.kaleido ? "vial-f-kaleido" : vfx.dizzy ? "vial-f-swirl" : ""}`} data-vials={Object.entries(vfx).filter(([, on]) => on).map(([k]) => k).join(" ")} />
       </div>
       {vfx.kaleido && <div className="vial-kaleido-overlay" aria-hidden />}
       {vfx.pixel && <div className="vial-scanlines" aria-hidden />}
@@ -621,6 +621,7 @@ export default function CafeGame() {
       )}
       {net && !net.closed && <NewsButton open={newsOpen} onToggle={() => setNewsOpen((v) => !v)} />}
       {newsOpen && net && !net.closed && <NewsDrawer onClose={() => setNewsOpen(false)} />}
+      {trader && net && !net.closed && <TraderCard net={net} traderId={trader.id} onClose={() => setTrader(null)} onSay={(text) => handleRef.current?.npcSay(trader.npc, text)} />}
       {exchange && floor === 7 && net && !net.closed && <Terminal net={net} onClose={() => setExchange(false)} sfx={playSfx} onGazette={(sym) => setGazette(sym)} />}
       {gazette !== false && floor === 7 && net && !net.closed && <Gazette net={net} initialSym={gazette} onClose={() => setGazette(false)} sfx={playSfx} />}
       {tipster && floor === 7 && net && !net.closed && <TipsterShop net={net} onClose={() => setTipster(false)} sfx={playSfx} flash={flash} />}

@@ -134,6 +134,7 @@ export class Npc {
   private w: NpcWorld;
   private shadow: Phaser.GameObjects.Image;
   private label: Phaser.GameObjects.Text;
+  private badge: Phaser.GameObjects.Text | null = null;
   private cloth: Phaser.GameObjects.Image | null = null;
   private path: Point[] = [];
   private lineIdx = 0;
@@ -211,6 +212,34 @@ export class Npc {
     if (mood === "jackpot" || mood === "big") this.hypeUntil = now + 2200;
     const p = this.w.playerPos();
     this.faceOverride = { dir: p.x < this.x ? -1 : 1, until: now + 4000 };
+  }
+
+  /** Turn to face a point (a trader you are talking to). */
+  faceTowards(x: number) {
+    if (this.mode !== "sit") this.sprite.setFlipX(x < this.x);
+    this.lookAt(x, 5000);
+  }
+
+  /** A small mood badge over the head (the trader NPCs show how their portfolio is feeling). Pass null to remove it. */
+  setBadge(text: string | null, color = "#ffffff") {
+    if (!text) { this.badge?.destroy(); this.badge = null; return; }
+    if (!this.badge) {
+      this.badge = this.w.scene.add.text(this.x, this.y, text, { fontFamily: "VT323, monospace", fontSize: "13px", color, stroke: "#1f140d", strokeThickness: 3 }).setOrigin(0.5, 1).setResolution(3).setDepth(80001);
+    } else if (this.badge.text !== text) this.badge.setText(text);
+    this.badge.setColor(color);
+  }
+
+  /** Visit another floor (or come home): a new floor, path-finding grid and set of places to walk to, appearing at `at`. */
+  relocate(floor: NonNullable<NpcSpec["floor"]>, world: NpcWorld, waypoints: Waypoint[], at: Point) {
+    this.spec.floor = floor;
+    this.spec.waypoints = waypoints;
+    this.w = world;
+    this.path = [];
+    this.x = at.x; this.y = at.y;
+    this.mode = "stand";
+    this.vState = "linger";
+    this.vTimer = rand(1200, 3500);
+    this.vAt = -1;
   }
 
   /** Bounce excitedly for a while (a cheering or panicking trader). */
@@ -595,6 +624,7 @@ export class Npc {
     const labelOn = Math.hypot(p.x - this.x, p.y - this.y) < 150;
     this.label.setVisible(labelOn);
     if (labelOn) this.label.setPosition(Math.round(this.sprite.x), Math.round(this.sprite.y) - ART_TOP - 4).setDepth(80000);
+    if (this.badge) this.badge.setPosition(Math.round(this.sprite.x), Math.round(this.sprite.y) - ART_TOP - (labelOn ? 18 : 4));
     this.cup.follow(this.sprite.x + (this.sprite.flipX ? -8 : 8), this.sprite.y - 13, this.sprite.depth + 1, time);
   }
 }
