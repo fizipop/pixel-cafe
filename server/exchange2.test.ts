@@ -260,7 +260,7 @@ test("buying a leak: Floor 7 only, tiers cost Cafe Beans up front, no ETFs, a si
   const r = setup(10 * 60, 17);
   r.add("a", 3000);
   const off = r.ex("a", "ex:tip", { tier: "bronze" });
-  assert.equal(off.ok, false); assert.match(off.reason, /Floor 7/);
+  assert.equal(off.ok, false); assert.match(off.reason, /Floor 5/);
   assert.equal(r.beans("a"), 3000);
   r.up("a");
   assert.equal(r.ex("a", "ex:tip", { tier: "platinum" }).ok, false);

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { FLOORS, FLOOR_NAMES, type Floor } from "@/shared/floors";
+import { FLOORS_BOTTOM_UP, FLOOR_LABEL, FLOOR_NAMES, floorFromLabel, type Floor } from "@/shared/floors";
 
 const BLURB: Record<Floor, string> = {
   1: "Coffee, the jukebox, tic-tac-toe, the cat and the Rumour Board.",
@@ -19,8 +19,8 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.key === "Escape") { onClose(); return; }
-      const n = Number(e.key);
-      if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5 || n === 7) { if (n !== current) onPick(n); }
+      const f = floorFromLabel(Number(e.key));
+      if (f && f !== current) onPick(f);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -39,7 +39,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
         >
-          {[...FLOORS].reverse().map((f) => (
+          {[...FLOORS_BOTTOM_UP].reverse().map((f) => (
             <li key={f}>
               <button
                 className={`px-btn flex w-full items-center gap-3 !text-left ${f === current ? "secondary" : ""}`}
@@ -48,7 +48,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
                 data-testid={`floor-${f}`}
                 aria-label={`${FLOOR_NAMES[f]}${f === current ? " (you are here)" : ""}`}
               >
-                <span className="font-pixel text-lg" aria-hidden>{f}</span>
+                <span className="font-pixel text-lg" aria-hidden>{FLOOR_LABEL[f]}</span>
                 <span className="flex-1">
                   <span className="block text-xl">{ICON[f]} {FLOOR_NAMES[f].replace(/^Floor \d · /, "")}</span>
                   <span className="block text-base opacity-80">{f === current ? "You are here" : BLURB[f]}</span>
@@ -57,7 +57,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm text-latte">Press 1-5 or 7 to go straight to a floor.</p>
+        <p className="mt-3 text-sm text-latte">Press 1-6 to go straight to a floor.</p>
       </div>
     </div>
   );

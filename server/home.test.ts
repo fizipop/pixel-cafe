@@ -67,7 +67,7 @@ test("buying: only in the superstore, with the beans, beans taken once, stock ca
   s.add("a"); s.fund("a", 5000);
   const b0 = s.beans("a");
   s.room.players.get("a")!.floor = 1;
-  assert.match(s.home("a", "home:buy", { id: "beanbag" }).reason, /Floor 5/);
+  assert.match(s.home("a", "home:buy", { id: "beanbag" }).reason, /Floor 4/);
   const r = s.buy("a", "beanbag", 2);
   assert.equal(r.ok, true);
   assert.equal(r.cost, 600);

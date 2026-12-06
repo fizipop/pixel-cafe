@@ -881,17 +881,17 @@ export class Room {
     switch (event) {
       case "home:state": return { ok: true, home: mine };
       case "home:buy": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buy(p.clientId, x.id, x.count);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buyStyle": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buyStyle(p.clientId, x.kind, x.id);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buyPet": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buyPet(p.clientId, x.id);
         return r.ok ? { ok: true, home: this.homes.view(p.clientId), unlocked: r.unlocked } : r;
       }
@@ -902,7 +902,7 @@ export class Room {
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buySnack": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buySnack(p.clientId, x.id, x.count);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
@@ -922,12 +922,12 @@ export class Room {
         return { ok: true, home: this.homes.view(p.clientId) };
       }
       case "home:box": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.openBox(p.clientId);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buyWing": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buyWing(p.clientId);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }

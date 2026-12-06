@@ -35,14 +35,21 @@ export const floorW = (f: Floor) => (f === 6 ? FLOOR6_W : WORLD_W);
 /** The tallest floor: the physics world has to fit it. */
 export const WORLD_TOTAL_H = Math.max(WORLD_H, FLOOR2_H, FLOOR6_H);
 
+/** The number players SEE. Internal ids never change (positions, seats and saves use them), but labels run 1-6 with no gap and the Rooftop Lounge on top. */
+export const FLOOR_LABEL: Record<Floor, number> = { 1: 1, 2: 2, 4: 3, 5: 4, 7: 5, 3: 6, 6: 0 };
+/** Elevator order, bottom to top (Rooftop Lounge last). */
+export const FLOORS_BOTTOM_UP: Floor[] = [1, 2, 4, 5, 7, 3];
+/** The floor for a number typed in the elevator (1-6). */
+export const floorFromLabel = (n: number): Floor | null => FLOORS_BOTTOM_UP[n - 1] ?? null;
+
 export const FLOOR_NAMES: Record<Floor, string> = {
   1: "Floor 1 · Main Cafe",
   2: "Floor 2 · Arcade",
-  3: "Floor 3 · Rooftop Lounge",
-  4: "Floor 4 · Party Games",
-  5: "Floor 5 · Yes Frills & Beyond",
+  4: "Floor 3 · Party Games",
+  5: "Floor 4 · Yes Frills & Beyond",
+  7: "Floor 5 · Bean Street Exchange",
+  3: "Floor 6 · Rooftop Lounge",
   6: "My Room",
-  7: "Floor 7 · Bean Street Exchange",
 };
 
 /** A floor you can ride the elevator to (never a private room). */

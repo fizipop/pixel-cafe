@@ -202,7 +202,7 @@ test("mystery box: a Dev Rare pull is the Secret Pet; a second one is a big Cafe
 
 test("mystery box: over the wire it is sold only at Yes Frills & Beyond, rolled by the server, and answers with the prize and your new inventory", () => {
   const s = setup(); s.add("a"); s.fund("a", 20_000);
-  assert.match(s.home("a", "home:box").reason, /Floor 5/);
+  assert.match(s.home("a", "home:box").reason, /Floor 4/);
   s.store("a");
   const before = s.beans("a");
   const r = s.home("a", "home:box");

@@ -194,7 +194,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
                     <input className="px-input w-full !py-0.5" type="search" placeholder="Search items…" aria-label="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
                     {dtab === "surfaces" && <p className="text-xs text-latte">Desks, tables and stands hold the small things: drop a console, lamp or trophy near one and it snaps flat onto the top, then moves and turns with it.</p>}
                     <ul className="max-h-48 space-y-1 overflow-y-auto" aria-label={dtab === "surfaces" ? "Surfaces and tabletop items" : "Inventory"}>
-                      {list.length === 0 && <li className="text-latte">{inv.length === 0 ? "Nothing in storage. Buy decor at Yes Frills & Beyond (Floor 5)." : "Nothing matches."}</li>}
+                      {list.length === 0 && <li className="text-latte">{inv.length === 0 ? "Nothing in storage. Buy decor at Yes Frills & Beyond (Floor 4)." : "Nothing matches."}</li>}
                       {list.map((d) => {
                         const tier = tierOf(d.price);
                         return (
@@ -211,7 +211,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
                 <div className="space-y-1">
                   <p className="text-xs text-latte">Let your pets out into the room ({room.pets.length}/{MAX_PETS_OUT}). Click one to pat it.</p>
                   <ul className="max-h-64 space-y-1 overflow-y-auto overflow-x-hidden" aria-label="Your pets">
-                    {(h?.pets ?? []).length === 0 && <li className="text-latte">No pets yet. Adopt one at Yes Frills &amp; Beyond (Floor 5).</li>}
+                    {(h?.pets ?? []).length === 0 && <li className="text-latte">No pets yet. Adopt one at Yes Frills &amp; Beyond (Floor 4).</li>}
                     {PETS.concat([SECRET_PET]).filter((p) => h?.pets?.includes(p.id)).map((p) => {
                       const out = room.pets.includes(p.id);
                       return (

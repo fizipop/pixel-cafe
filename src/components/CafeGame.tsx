@@ -28,6 +28,7 @@ import type { Aisle, ScratchCard } from "@/shared/mart";
 import { VENUE_LABEL } from "@/shared/flash";
 import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
+import Tutorial, { tutorialSeen } from "./Tutorial";
 import Terminal from "./exchange/Terminal";
 import TraderCard from "./exchange/TraderCard";
 import TipsterShop from "./exchange/TipsterShop";
@@ -92,6 +93,7 @@ export default function CafeGame() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [username, setUsername] = useState("");
   const [entered, setEntered] = useState(false);
+  const [tour, setTour] = useState(false); // the welcome tutorial
   const [volume, setVolume] = useState(0.5);
   const [muted, setMuted] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
@@ -153,7 +155,7 @@ export default function CafeGame() {
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || trader !== null || tipster || gazette !== false;
+  const anyModal = tour || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -378,7 +380,9 @@ export default function CafeGame() {
 
   const enter = () => {
     if (!selected) return;
-    initialRef.current = { username, pixels: selected.pixels };
+    const name = getUsername(); // re-read on every join so a changed/new account name is never stale
+    setUsername(name);
+    initialRef.current = { username: name, pixels: selected.pixels };
     // Browsers only allow audio after a click, so we start it here.
     const music = (musicRef.current ??= new LofiPlayer());
     music.setVolume(volume);
@@ -408,6 +412,7 @@ export default function CafeGame() {
     roof.start();
     setActiveId(selected.id);
     setEntered(true);
+    setTour(!tutorialSeen(name));
   };
 
   const switchCharacter = (id: string) => {
@@ -565,6 +570,7 @@ export default function CafeGame() {
         />
       )}
       {modal === "jukebox" && <JukeboxMenu world={world} onClose={closeModal} sfx={playSfx} />}
+      {tour && <Tutorial name={username} onDone={() => setTour(false)} />}
       {modal === "floors" && (
         <FloorPicker
           current={floor}

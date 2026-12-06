@@ -3,7 +3,7 @@
 // pit mood and news. Cafe Beans are a fictional play currency: they can't be bought, cashed out or traded outside the cafe.
 //
 // Guardrails, all enforced here (the browser is never trusted):
-//   * orders and options are only taken from a player standing on Floor 7, and only while the ticker is trading (not closed, not halted)
+//   * orders and options are only taken from a player standing on Floor 5, and only while the ticker is trading (not closed, not halted)
 //   * every cost is taken from the wallet BEFORE the position is created, in whole beans; every payout leaves the position
 //     list in the same step that pays it, so nothing can be paid twice
 //   * a long can lose at most its cost; a short escrows its full entry value and is closed out when covering would cost 1.9x that;
@@ -778,7 +778,7 @@ export class Exchange {
   /** Pay Cafe Beans for a "guaranteed insider leak". The outcome is rolled now and fires 26-40 in-game minutes (real seconds) later. */
   tipBuy(w: Who, x: Record<string, unknown>): { ok: true; whisper: string; sym: string; fireAt: number; tier: string; price: number; beans: number; mine: TipMine; tip: TipStats; tips: TipPending[] } | Fail {
     if (!isTier(x.tier)) return fail("Pick Bronze, Executive or Offshore.");
-    if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("The tipster only lurks outside the Bean Street Exchange office on Floor 7.");
+    if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("The tipster only lurks outside the Bean Street Exchange office on Floor 5.");
     const T = this.R.tipper, def = TIP_BY_ID[x.tier];
     if (T.plans.filter((p) => p.cid === w.clientId).length >= TIP_MAX_PENDING) return fail(`You already have ${TIP_MAX_PENDING} leaks cooking. Let them play out.`);
     const delay = TIP_DELAY[0] + Math.floor(this.rng() * (TIP_DELAY[1] - TIP_DELAY[0] + 1));
@@ -828,7 +828,7 @@ export class Exchange {
   // ------------------------------------------------------------------------------------------------ trading
   private gate(w: Who, sym: unknown): { spec: TickerSpec; t: TickerRec } | Fail {
     if (!isSym(sym)) return fail("No such ticker.");
-    if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("Walk up to a trading desk on Floor 7 (Bean Street Exchange) to trade.");
+    if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("Walk up to a trading desk on Floor 5 (Bean Street Exchange) to trade.");
     const spec = this.eff(sym), t = this.R.t[sym];
     const sess = sessionOf(spec, this.R.gm);
     if (SESSION_FX[sess].liq === 0) return fail(`${sym} is closed. Equities trade 04:00 to 20:00 in-game time; crypto trades all day and night.`);
@@ -938,7 +938,7 @@ export class Exchange {
 
   /** Sell an option back before it expires, at its fair value less 6%. */
   optSell(w: Who, x: Record<string, unknown>): OptOk | Fail {
-    if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("Walk up to a trading desk on Floor 7 to trade.");
+    if (this.host.floorOf(w.sockId) !== EXCHANGE_FLOOR) return fail("Walk up to a trading desk on Floor 5 to trade.");
     const a = this.account(w.clientId);
     const lot = a.opts.find((o) => o.id === x.id);
     if (!lot) return fail("That option is gone (it may have just expired).");

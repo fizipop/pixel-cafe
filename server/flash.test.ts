@@ -41,7 +41,7 @@ test("Yes Frills & Beyond: you must be in the store (Floor 5) with the beans; th
   const { room, add, at, atMart, call, beans, repo } = setup();
   add("a", 100);
   at("a", 100, 400);
-  assert.match(call("a", "mart:buy", { item: "beast" }).reason, /Floor 5/, "you are on Floor 1: not in the store");
+  assert.match(call("a", "mart:buy", { item: "beast" }).reason, /Floor 4/, "you are on Floor 1: not in the store");
   atMart("a");
   const b0 = beans("a");
   const r = call("a", "mart:buy", { item: "beast", count: 2 });
@@ -61,7 +61,7 @@ test("Yes Frills & Beyond: you must be in the store (Floor 5) with the beans; th
   assert.match(broke.reason, /Not enough/);
   assert.ok(beans("a") >= 0);
   room.players.get("a")!.floor = 2;
-  assert.match(call("a", "mart:buy", { item: "slushie" }).reason, /Floor 5/);
+  assert.match(call("a", "mart:buy", { item: "slushie" }).reason, /Floor 4/);
 });
 
 test("snacks: using one consumes it, starts its effect for everyone to see, and the effect ends on time", () => {
