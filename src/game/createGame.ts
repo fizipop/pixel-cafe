@@ -16,6 +16,10 @@ export type CafeHandle = {
   setInputEnabled: (enabled: boolean) => void;
   /** Freeze the world camera (position, zoom, bounds) while a full-screen game such as bowling is up; unfreezing refits it. */
   lockView: (locked: boolean) => void;
+  /** Where a named world object is on screen (see CafeScene.guideTarget), for the spy guide. */
+  guideTarget: (name: string) => { left: number; top: number; right: number; bottom: number } | null;
+  /** Pan the camera to a named world object for the spy guide (null gives the camera back to you). */
+  guideFocus: (name: string | null) => void;
   serveDrink: (kind: DrinkKind, rating: Rating) => void;
   talkToBarista: () => void;
   /** Show a speech bubble over an NPC (the trader card's reply). */
@@ -89,6 +93,8 @@ export function createCafeGame(
     setCharacter: (pixels) => game.registry.set("pixels", pixels),
     setInputEnabled: (enabled) => scene()?.setInputEnabled(enabled),
     lockView: (locked) => scene()?.lockView(locked),
+    guideTarget: (name) => scene()?.guideTarget(name) ?? null,
+    guideFocus: (name) => scene()?.guideFocus(name),
     serveDrink: (kind, rating) => scene()?.serveDrink(kind, rating),
     talkToBarista: () => scene()?.talkToBarista(),
     npcSay: (id, text) => scene()?.npcSay(id, text),

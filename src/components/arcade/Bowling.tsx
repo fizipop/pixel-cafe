@@ -141,7 +141,7 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
                 <input data-guide="bowl-spin" type="range" min={-1} max={1} step={0.05} value={spin} onChange={(e) => setSpin(Number(e.target.value))} className="w-full" aria-label="Spin" />
               </label>
               <div>
-                <div className="relative h-5 w-full border-2 border-bark bg-espresso" aria-label="Power meter">
+                <div data-guide="bowl-power" className="relative h-5 w-full border-2 border-bark bg-espresso" aria-label="Power meter">
                   <div className="absolute inset-y-0 bg-[#2f9e5b]/60" style={{ left: `${(BEST_POWER - 0.07) * 100}%`, width: "14%" }} />
                   <div className="absolute inset-y-0 w-1.5 bg-amber" style={{ left: `calc(${powerShown}% - 3px)` }} />
                 </div>
@@ -174,7 +174,7 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
           ) : (
             <>
               <div className="flex items-baseline justify-between"><h3 className="text-xl text-cream">Lane {mine.lane + 1}</h3><span className="font-pixel text-xs text-amber">Score {mine.total}</span></div>
-              <div className="grid grid-cols-5 gap-1 border-2 border-[#58e1ff]/40 bg-[#0a0716] p-1 shadow-[0_0_14px_#58e1ff33] sm:grid-cols-10" aria-label="Scoreboard">
+              <div data-guide="bowl-score" className="grid grid-cols-5 gap-1 border-2 border-[#58e1ff]/40 bg-[#0a0716] p-1 shadow-[0_0_14px_#58e1ff33] sm:grid-cols-10" aria-label="Scoreboard">
                 {frames.map((f, i) => <Cell key={i} f={f} n={i + 1} active={!!next && !next.done && next.frame === i + 1} />)}
               </div>
               {next && !next.done && <p className="text-latte">Frame {next.frame}, ball {next.ball}{next.fresh ? "" : " (pins still standing)"}</p>}

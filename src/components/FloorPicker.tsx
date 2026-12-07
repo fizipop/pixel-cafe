@@ -28,7 +28,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
   }, [current, onPick, onClose]);
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Elevator" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-30 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Elevator" data-guide="floor-picker" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
       <div className="px-panel w-full max-w-md p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-pixel text-xs text-amber">Elevator</h2>

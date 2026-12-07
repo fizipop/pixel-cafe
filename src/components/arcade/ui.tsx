@@ -50,7 +50,7 @@ export function ArcadeFrame({
             <button className="px-btn secondary" onClick={onClose}>Close (Esc)</button>
           </div>
         </div>
-        <div className="overflow-y-auto pr-1">{children}</div>
+        <div className="overflow-y-auto pr-1" data-guide="arcade-game">{children}</div>
         <p className="mt-3 text-sm text-latte">
           Cafe Beans are a fictional play currency: they can&apos;t be bought, cashed out or traded for anything. Just for fun. Bet any amount from {MIN_BET} up to the Cafe Beans you have: there is no table maximum.
         </p>

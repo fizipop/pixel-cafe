@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { authApi, type Session } from "@/net/auth";
+import { guides } from "@/lib/guides";
 import { PERF_MODES, perfStore, type PerfMode } from "@/lib/perf";
 
 // Settings: Graphics / Performance mode (Auto, Low, Medium, High) and your account (claim a guest, log out). A small gear, bottom left.
@@ -25,10 +26,15 @@ export default function SettingsPanel({ session, offline, onSession, onLoggedOut
 
   return (
     <>
-      <button className="px-btn fixed bottom-3 left-3 z-[26] !px-4 !py-2 !text-4xl leading-none shadow-[0_0_0_3px_#f5b942]" onClick={(e) => { setOpen((o) => !o); e.currentTarget.blur(); }} aria-label="Settings" aria-expanded={open} title="Settings: graphics and account" data-testid="settings-button">⚙</button>
+      <button data-guide="settings" className="px-btn fixed bottom-3 left-3 z-[26] !px-4 !py-2 !text-4xl leading-none shadow-[0_0_0_3px_#f5b942]" onClick={(e) => { setOpen((o) => !o); e.currentTarget.blur(); }} aria-label="Settings" aria-expanded={open} title="Settings: graphics and account" data-testid="settings-button">⚙</button>
       {open && (
         <aside className="px-panel fixed bottom-16 left-3 z-[27] flex w-[min(22rem,94vw)] flex-col gap-3 p-4" role="dialog" aria-label="Settings" data-testid="settings-panel">
           <div className="flex items-center justify-between"><h2 className="font-pixel text-xs text-amber">⚙ SETTINGS</h2><button className="px-btn secondary !py-1" onClick={() => setOpen(false)}>Close</button></div>
+          <section aria-label="Tutorials">
+            <h3 className="text-xl text-cream">Tutorials</h3>
+            <p className="text-sm text-latte">The little spy explains each floor and game the first time you visit. Want him back?</p>
+            <button className="px-btn secondary mt-1 !py-1" onClick={() => { guides.reset(); setOpen(false); }} data-testid="replay-tutorials">Replay Tutorials</button>
+          </section>
           <section aria-labelledby="gfx-h">
             <h3 id="gfx-h" className="text-xl text-cream">Graphics / Performance</h3>
             <div className="mt-1 flex flex-wrap gap-1" role="radiogroup" aria-label="Graphics mode">
