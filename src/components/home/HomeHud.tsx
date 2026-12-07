@@ -122,9 +122,9 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
   const spots = wingSpots(room.wings), credits = h?.credits ?? 0, nextPrice = credits > 0 ? 0 : wingPrice(room.wings.length), chosen = dec.spot ? spots.find((s) => s.cx === dec.spot!.cx && s.cy === dec.spot!.cy) : undefined;
 
   return (
-    <aside className="px-panel absolute right-3 top-24 z-10 flex max-h-[70vh] w-72 flex-col gap-2 overflow-y-auto p-3" aria-label="Room controls" data-guide="room-panel">
+    <aside className="px-panel absolute right-3 top-24 z-10 flex max-h-[calc(100dvh-8rem)] w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden p-3" aria-label="Room controls" data-guide="room-panel">
       <h2 className="font-pixel text-[0.6rem] text-amber">🏠 {room.mine ? "Your room" : `${room.ownerName}'s room`}</h2>
-      <div className="flex gap-1" role="tablist">
+      <div className="flex flex-wrap gap-1" role="tablist">
         <button role="tab" aria-selected={tab === "guests"} className={`px-btn !px-2 !py-0 ${tab === "guests" ? "active" : "secondary"}`} onClick={() => setTab("guests")}>Guests ({room.guests.length}/{MAX_GUESTS})</button>
         {room.mine && <button role="tab" aria-selected={tab === "invite"} className={`px-btn !px-2 !py-0 ${tab === "invite" ? "active" : "secondary"}`} onClick={() => setTab("invite")}>Invite</button>}
         {room.mine && <button role="tab" aria-selected={tab === "decor"} className={`px-btn !px-2 !py-0 ${tab === "decor" ? "active" : "secondary"}`} onClick={() => setTab("decor")}>Decorate</button>}
@@ -241,7 +241,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
                 <div className="space-y-2">
                   <label className="block text-sm text-latte">Scenery
                     <select className="px-input ml-2 !w-auto !py-0" value={room.scenery} onChange={(e) => void home.actions.setStyle({ scenery: e.target.value }).then((r) => say(r))}>{ownedScenery.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-                  <p className="text-xs text-latte">Shows around the room and through any real window.</p>
+                  <p className="text-xs text-latte">Shows through any real window in your room.</p>
                 <div className="bg-bark p-2">
                   <button className={`px-btn w-full !py-0.5 ${dec.blueprint ? "active" : "secondary"}`} aria-pressed={dec.blueprint} onClick={() => home.setDecorate({ blueprint: !dec.blueprint, spot: null, hold: null })}>{dec.blueprint ? "✔ Blueprint view" : "Blueprint: add a 9×9 wing"}</button>
                   <p className="mt-1 text-xs text-latte">{room.wings.length}/{MAX_WINGS} wings{credits > 0 ? ` · ${credits} ready to place` : ""}.</p>

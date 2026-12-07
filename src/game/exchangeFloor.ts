@@ -246,7 +246,10 @@ export class ExchangeFloor {
       const avg = f.ready ? idx.reduce((a, q) => a + (f.day[q.i] ?? 0), 0) / Math.max(1, idx.length) : 0;
       c.fillStyle = f.ready ? heat(avg) : "#1a2622"; c.fillRect(x, y, gw, gh);
       c.fillStyle = "#ffffff18"; c.fillRect(x, y, gw, 1);
-      c.fillStyle = "#f6f2e4"; c.font = `12px ${FONT}`; c.fillText(g.label.toUpperCase(), x + 3, y + 10);
+      c.fillStyle = "#f6f2e4";
+      const label = (g.id === "low" ? "Small Cap" : g.label).toUpperCase(); let size = 12; // shrink the label until it fits its tile (never runs into the next one)
+      for (; size > 7; size--) { c.font = `${size}px ${FONT}`; if (c.measureText(label).width <= gw - 5) break; }
+      c.font = `${size}px ${FONT}`; c.fillText(label, x + 3, y + 10);
       c.font = `15px ${FONT}`; c.fillText(f.ready ? pct(avg) : "--", x + 3, y + gh - 4);
     });
     t.refresh();

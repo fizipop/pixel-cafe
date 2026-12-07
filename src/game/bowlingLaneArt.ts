@@ -310,7 +310,7 @@ export function drawLane(c: CanvasRenderingContext2D, now: number, a: Anim | nul
     const gone = ball.d > PERSP.pitD - 0.05, size = bp.s * 2.5 * (1 - ball.dip * 0.12);
     if (!gone) {
       c.fillStyle = "rgba(0,0,0,0.34)"; c.beginPath(); c.ellipse(bp.x + 2, bp.y + 1, 11 * size, 3.6 * size, 0, 0, 7); c.fill();
-      put(c, SPR.balls[Math.floor(t / 55) % 8], bp.x, bp.y + 12 * size * 0.5 + (ball.inGutter ? 3 * size : 0), size, 0, 1, 0);
+      put(c, SPR.balls[(((Math.floor(t / 55) % 8) + 8) % 8)], bp.x, bp.y + 12 * size * 0.5 + (ball.inGutter ? 3 * size : 0), size, 0, 1, 0);
     }
   }
 

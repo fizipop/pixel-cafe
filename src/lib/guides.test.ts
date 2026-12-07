@@ -87,3 +87,15 @@ test("guides: locate finds world objects through the game, and nothing for unkno
   assert.equal(g.locate(null, null), null);
   assert.equal(g.locate("settings", null), null, "no document, no element");
 });
+
+test("guides: Skip ends only the tip on screen, later floors and games still get theirs", () => {
+  const st = mem(), g = new Guides(st);
+  g.request("intro");
+  g.finish(); // what the Skip button does
+  assert.equal(g.current, null);
+  assert.equal(g.request("intro"), false, "the skipped tip does not come back");
+  assert.equal(g.request("floor2"), true, "but a new floor's tip still plays");
+  g.finish();
+  assert.equal(g.request("mines"), true, "and so does a game's");
+  assert.equal(new Guides(st).request("floor8"), true, "even after a reload");
+});

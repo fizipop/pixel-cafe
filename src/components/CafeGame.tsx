@@ -32,6 +32,8 @@ import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
 import SpyGuide from "./SpyGuide";
 import { GUIDES, guides, type GuideId } from "@/lib/guides";
+import { firstGoals } from "@/lib/firstGoals";
+import FirstGoals from "./FirstGoals";
 import Terminal from "./exchange/Terminal";
 import TraderCard from "./exchange/TraderCard";
 import TipsterShop from "./exchange/TipsterShop";
@@ -183,6 +185,15 @@ export default function CafeGame() {
   useEffect(() => sportsFeed.onCall((line) => {
     if (!tvMutedRef.current && floorRef.current === 2 && (sportsFeed.visible || arcadeRef.current === "sportsbook")) announcerRef.current?.say(line);
   }), []);
+
+  // first goals: ticked off as you do them (chat, the Rumour Board, the elevator); the last one pops a little cheer
+  useEffect(() => {
+    const done = (id: Parameters<typeof firstGoals.complete>[0]) => { if (firstGoals.complete(id)) flash("🎉 First goals done! The whole cafe is yours."); };
+    if (modal === "board") done("board");
+    if (floor !== 1 && floor !== 6) done("ride");
+    if (!net || net.closed) return;
+    return net.on("chat", (m) => { if (m.from === net.selfId) done("say"); });
+  }, [modal, floor, net, flash]);
 
   // Floor 2 windows only make sense on Floor 2 (and while connected)
   useEffect(() => {
@@ -461,6 +472,7 @@ export default function CafeGame() {
     fm.start();
     setActiveId(selected.id);
     setEntered(true);
+    firstGoals.load(name);
     guides.request("intro", `intro.${name}`); // the spy walks a new player through the basics (once per name)
   };
 
@@ -537,7 +549,7 @@ export default function CafeGame() {
       <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-1.5rem)] w-60 max-w-[46vw] flex-col gap-2 overflow-y-auto overflow-x-hidden" data-testid="left-hud">
       <div className="px-panel flex min-w-0 flex-col gap-2 p-3 text-lg">
         <span className="min-w-0 truncate text-amber" title={username}>{username}</span>
-        <span className="min-w-0 truncate text-mint" data-guide="floors" data-testid="floor-name" title={FLOOR_NAMES[floor]}>{FLOOR_NAMES[floor]}</span>
+        <span className="min-w-0 break-words leading-tight text-mint" data-guide="floors" data-testid="floor-name" title={FLOOR_NAMES[floor]}>{FLOOR_NAMES[floor]}</span>
         {net && !net.closed && <MarketClock />}
         <span className="whitespace-nowrap text-latte" title="Fictional Cafe Beans: earn them making drinks, play with them on Floor 2">Beans: <b className="text-cream" data-testid="hud-beans">{netBeans >= 0 ? netBeans : beans}</b></span>
         <select
@@ -558,6 +570,7 @@ export default function CafeGame() {
         </div>
       </div>
       {net && !net.closed && <HomeButtons net={net} flash={flash} sfx={playSfx} />}
+      <FirstGoals />
       </div>
 
       <div className="px-panel absolute right-3 top-3 z-10 flex items-center gap-3 p-3 text-lg">
@@ -607,7 +620,7 @@ export default function CafeGame() {
         <OnlineBadge net={net} connecting={connecting} />
       </div>
 
-      <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 bg-espresso/80 px-4 py-1 text-latte">
+      <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 w-max min-w-[14rem] max-w-[min(46rem,calc(100vw-40rem))] -translate-x-1/2 bg-espresso/80 px-3 py-0.5 text-center text-base leading-tight text-latte max-md:hidden" data-testid="hint-bar">
         WASD move · E interact · G gift drink · 1-4 emotes
         {floor === 2 && " · E at a machine to play, sit at a table to join · E at the big screen to change the channel"}
         {floor === 3 && " · sit at the campfire (E) to roast · E at the telescope, photo stand or wall"}
@@ -615,7 +628,7 @@ export default function CafeGame() {
         {floor === 4 && " · sit at a party table (E) to play: NPCs join if you are solo · chat with the hosts"}
       </div>
 
-      {toast && <div className="px-panel pointer-events-none absolute left-1/2 top-20 z-20 -translate-x-1/2 px-4 py-2 text-xl text-mint" role="status">{toast}</div>}
+      {toast && <div className="px-panel pointer-events-none absolute left-1/2 top-[6rem] z-20 -translate-x-1/2 px-4 py-2 text-xl text-mint" role="status">{toast}</div>}
 
       <ChatPanel net={net} disabled={anyModal} onTypingChange={setChatting} />
 

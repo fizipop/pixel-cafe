@@ -14,7 +14,7 @@ const BLURB: Record<Floor, string> = {
 };
 const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙", 4: "🎉", 5: "🛒", 6: "🏠", 7: "📈", 8: "🥊" };
 
-/** The elevator's buttons: pick a floor (or press 1-5). Esc closes. */
+/** The elevator's buttons: pick a floor (or press 1-7). Esc closes. */
 export default function FloorPicker({ current, onPick, onClose }: { current: Floor; onPick: (f: Floor) => void; onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

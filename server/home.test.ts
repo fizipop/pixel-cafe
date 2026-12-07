@@ -7,7 +7,7 @@ import { JsonFileRepository, MemoryRepository, sanitizeData } from "./repository
 import { mulberry32 } from "../src/shared/arcade.ts";
 import { STORE_DOOR_1, STORE_DOOR_5, STAIRS } from "../src/shared/floors.ts";
 import {
-  CELL, DECOR, DOOR, INVITE_MS, LANDING, MAX_GUESTS, MAX_OWNED, MAX_PLACED, ROOM, cellX, cleanHome, decorSeats, emptyHome, floorCellY, itemRect, placementError, tierOf, wallCellY,
+  CELL, DECOR, DOOR, STARTER_PACK, INVITE_MS, LANDING, MAX_GUESTS, MAX_OWNED, MAX_PLACED, ROOM, cellX, cleanHome, decorSeats, emptyHome, floorCellY, itemRect, placementError, tierOf, wallCellY,
   DECOR_BY_ID, type Placed,
 } from "../src/shared/decor.ts";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -460,4 +460,24 @@ test("geometry: wall items live on rows 0-2, floor items on the floor grid, and 
   assert.equal(seats.length, 3);
   for (const q of seats) { assert.ok(q.x > cr.x && q.x < cr.x + cr.w); assert.match(q.id, /^f6\|sock1\|s\|[123]$/); assert.ok(q.exit.y > cr.y + cr.h - 1); }
   assert.ok(LANDING.x === 0 && DOOR.arrive.x > DOOR.spot.x);
+});
+
+// ------------------------------------------------------------------------------------------------ the free starter pack
+test("starter pack: a brand-new room opens with a few free items, once, and never for someone who already owns decor", () => {
+  const s = setup();
+  s.add("a"); s.add("b"); rich(s, "b");
+  s.enterOwn("a");
+  const first = s.home("a", "home:state");
+  assert.equal(first.ok, true);
+  for (const id of STARTER_PACK) assert.equal(first.home.owned[id], 1, `starter ${id}`);
+  const ids = first.home.placed.map((p: { id: string }) => p.id).sort();
+  assert.deepEqual(ids, [...STARTER_PACK].sort(), "and it is already set out in the room, not left in a drawer");
+  s.home("a", "home:stow", { uid: first.home.placed[0].uid });
+  assert.equal(s.home("a", "home:state").home.placed.length, STARTER_PACK.length - 1, "stowing one never hands out a second pack");
+  // someone who bought something first is not given the pack
+  s.buy("b", "sectional", 1); s.enterOwn("b");
+  assert.deepEqual(s.home("b", "home:state").home.owned, { sectional: 1 });
+  // and not when asking from outside your own room
+  s.add("c"); s.room.players.get("c")!.floor = 1;
+  assert.deepEqual(s.home("c", "home:state").home.owned, {});
 });

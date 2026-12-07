@@ -3,7 +3,7 @@
 // not exceed your stock, put it somewhere legal) and saved through the repository (server/data.json). Cafe Beans only: a
 // fictional play currency, never bought with real money, cashed out or traded. (Who may be INSIDE a room is the Room's job.)
 import {
-  DECOR, DECOR_BY_ID, MAX_OWNED, MAX_WINGS, decorDef, floorStyle, flipFields, flipOf, homeValue, isFlip, itemsOn, maxPlaced, placedCount, placementError, sceneryStyle, someoneInside, unplaced, wallStyle, wingError, wingPrice,
+  DECOR, DECOR_BY_ID, MAX_OWNED, STARTER_PACK, MAX_WINGS, decorDef, floorStyle, flipFields, flipOf, homeValue, isFlip, itemsOn, maxPlaced, placedCount, placementError, sceneryStyle, someoneInside, unplaced, wallStyle, wingError, wingPrice,
   type DecorDef, type Flip, type HomeRecord, type Placed,
 } from "../src/shared/decor.ts";
 import { FEED_COOLDOWN_MS, MAX_PETS_OUT, SECRET_PET, SNACK_MAX, XP_MAX, clampXp, completionist, levelOf, petDef, snackDef, stageOf, type Stage } from "../src/shared/pets.ts";
@@ -62,6 +62,23 @@ export class Homes {
 
   home(clientId: string): HomeRecord { return this.host.store.get(clientId); }
   private save(clientId: string, h: HomeRecord) { this.host.store.set(clientId, h); }
+  /** The first time a player opens their room with nothing at all, they get the free starter pack (once, ever). Returns true if it was handed out. */
+  grantStarter(clientId: string): boolean {
+    const h = this.home(clientId);
+    if (h.starter) return false;
+    h.starter = true;
+    const empty = Object.keys(h.owned).length === 0 && h.placed.length === 0;
+    if (empty) for (const id of STARTER_PACK) h.owned[id] = 1;
+    this.save(clientId, h);
+    return empty;
+  }
+  /** Put the starter pack out in a new room (a rug, a beanbag, a lamp and a poster, away from the door). Anything that does not fit stays in storage. */
+  furnishStarter(clientId: string) {
+    const spots: { id: string; x: number; y: number; wr?: number }[] = [
+      { id: "rug_checker", x: 8, y: 3 }, { id: "beanbag", x: 9, y: 4 }, { id: "lamp", x: 14, y: 2 }, { id: "poster", x: 9, y: 0, wr: 0 },
+    ];
+    for (const s of spots) this.place(clientId, s, []);
+  }
   view(clientId: string) { const h = this.home(clientId); return { owned: h.owned, styles: h.styles, wall: h.wall, floor: h.floor, scenery: h.scenery, wings: h.wings, credits: h.credits, placed: h.placed, pets: h.pets, petsOut: h.petsOut, companion: h.companion, petXp: h.petXp, snacks: h.snacks }; }
 
   // ------------------------------------------------------------ buying (the caller has checked the buyer is in the store)

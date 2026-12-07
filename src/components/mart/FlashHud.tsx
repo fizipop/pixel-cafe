@@ -13,7 +13,7 @@ export function FlashBanners({ live, floor }: { live: LiveStore; floor: number }
   const rain = live.rain, happy = live.happy, king = live.king;
   const rainLeft = rain ? Math.max(0, rain.at - now) : 0;
   return (
-    <div className="pointer-events-none absolute left-1/2 top-14 z-10 flex -translate-x-1/2 flex-col items-center gap-1" aria-live="polite">
+    <div className="pointer-events-none absolute left-1/2 top-[6rem] z-10 flex w-[min(52rem,calc(100vw-34rem))] min-w-[18rem] -translate-x-1/2 flex-col items-center gap-1 text-center" aria-live="polite">
       {rain && now > 0 && (
         <div className="border-4 border-amber bg-espresso/90 px-4 py-1 text-xl text-cream shadow-[0_0_24px_#f2c36b88]">
           {rain.phase === "countdown" ? <>🌧 GOLDEN BEAN RAIN in <b className="text-amber">{Math.ceil(rainLeft / 1000)}</b>… get to Floor 1!</>
