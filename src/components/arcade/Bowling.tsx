@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BEST_POWER, GAME_BONUS, LANES, REWARD, STAKE, type BowlCallout, type BowlResultMsg, type BowlStateMsg, type Frame, type NextBall } from "@/shared/bowling";
 import { ArcadeFrame, useBeans, type ArcadeProps } from "./ui";
-import { CH, CW, HALF, MID, ROLL_MS, drawLane, kindOf, timeline, type Anim, type Kind } from "@/game/bowlingLaneArt";
+import { CH, CW, aimFromX, ROLL_MS, drawLane, kindOf, timeline, type Anim, type Kind } from "@/game/bowlingLaneArt";
 
 /** One cell of the scoreboard: the rolls in the frame (X for a strike, / for a spare) and the running total. */
 function Cell({ f, n, active }: { f: Frame; n: number; active: boolean }) {
@@ -114,7 +114,7 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
   const aimFromPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (anim.current) return;
     const r = e.currentTarget.getBoundingClientRect();
-    setAim(Math.max(-1, Math.min(1, +((((e.clientX - r.left) / r.width) * CW - MID) / HALF).toFixed(2))));
+    setAim(+aimFromX(((e.clientX - r.left) / r.width) * CW).toFixed(2));
   };
   const mine = st?.mine ?? null;
   const frames = mine?.frames ?? Array.from({ length: 10 }, () => ({ rolls: [], cum: null, mark: "" as const }));

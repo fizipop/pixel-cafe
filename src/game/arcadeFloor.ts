@@ -9,6 +9,7 @@ import type { LiveStore } from "@/net/live";
 import { buildBowlingAlley } from "./bowlingFloor";
 import { drawBroadcast, newAnim, stepAnim } from "./sportsBroadcast";
 import { sportsFeed } from "./sportsFeed";
+import { buildAttractScreens } from "./arcadeAttractFloor";
 
 /** What the scene lends this builder: its own furniture helpers (so collisions and depth behave the same everywhere). */
 export type FloorBuilder = {
@@ -124,6 +125,8 @@ export function buildArcadeFloor(b: FloorBuilder, live: LiveStore | null = null)
 
   // ---- the bowling alley, directly below the poker and pool area
   buildBowlingAlley(b, live);
+
+  buildAttractScreens(b); // the cabinets' screens keep moving even when nobody is playing
 
   scene.add.image(FLOOR2_X, 0, "vignette").setOrigin(0).setDisplaySize(WORLD_W, ARCADE_H).setDepth(100000);
 }

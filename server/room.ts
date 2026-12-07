@@ -1051,7 +1051,7 @@ export class Room {
   boxEvent(id: string, event: BoxEvent, d: unknown): unknown {
     switch (event) {
       case "box:state": return this.boxing.state(id);
-      case "box:corner": return this.boxing.corner(id, ((d ?? {}) as Record<string, unknown>).side);
+      case "box:corner": return this.boxing.corner(id, ((d ?? {}) as Record<string, unknown>).side, ((d ?? {}) as Record<string, unknown>).bot);
       case "box:leave": this.boxing.leave(id); return { ok: true };
       default: this.boxing.input(id, ((d ?? {}) as Record<string, unknown>).bits); return { ok: true };
     }

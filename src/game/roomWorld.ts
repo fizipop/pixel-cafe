@@ -3,13 +3,13 @@ import type { HomeStore } from "@/net/home";
 import type { RoomView } from "@/shared/protocol";
 import type { SfxName } from "@/lib/sfx";
 import type { Seat } from "./layout";
-import { DECOR_UP, drawScreen } from "./roomArt";
+import { DECOR_FOOT, DECOR_UP, drawScreen } from "./roomArt";
 import { RoomPets } from "./roomPets";
 import { BAND, SHELL, SIDE, paintChunk } from "./roomShell";
 import { SCENERY_SCALE, paintScenery } from "./sceneryArt";
 import { rect as fill } from "./art";
 import {
-  CELL, CRT_GAMES, DECOR_BY_ID, FLOOR_TOP, LED_COLORS, MURALS, NEON_GLOWS, TV_CHANNELS, ULTRA_MODES, WALL_ROWS, apertureOf, cellX, flipOf, chunkRect, decorSeats, exposedSides, floorCellY, isSolid, itemRect, placementError, planOf, roomX0, snapToSurface, standPoint, supportOf, topAnchor, wallCellY, wallSlot, wingPrice, wingSpots,
+  CELL, CRT_GAMES, DECOR_BY_ID, FLOOR_TOP, LED_COLORS, MURALS, NEON_GLOWS, TV_CHANNELS, ULTRA_MODES, WALL_ROWS, TOP_SINK, apertureOf, cellX, flipOf, chunkRect, decorSeats, exposedSides, floorCellY, isSolid, itemRect, placementError, planOf, roomX0, snapToSurface, standPoint, supportOf, topAnchor, wallCellY, wallSlot, wingPrice, wingSpots,
   type DecorDef, type Flip, type Placed, type Wing,
 } from "@/shared/decor";
 import { FLOOR6_X, ROOM_ARENA } from "@/shared/floors";
@@ -198,10 +198,10 @@ export class RoomWorld {
     const v: View = { sig: "", st: p.st, objs: [] };
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => { v.objs.push(o); return o; };
     const base = supportOf(all, p); // a tabletop piece rests on its desk, table or shelf: a little above it, drawn in front of it
-    const bottom = base ? topAnchor(p, base).bottom : r.y + r.h; // flush on the surface's top plane; it moves and rotates with its parent because it is rebuilt whenever either changes
+    const bottom = base ? topAnchor(p, base).bottom + (DECOR_FOOT[p.id] ?? TOP_SINK) : r.y + r.h; // flush on the surface's top plane; it moves and rotates with its parent because it is rebuilt whenever either changes
     const baseRect = base ? itemRect(base) : null;
     const depth = def.kind === "rug" ? 2 : def.kind === "wall" ? 6 : base ? baseRect!.y + baseRect!.h + 1 : bottom - 2;
-    const flip = !!p.fx, flipV = def.kind !== "wall" && !!p.fy;
+    const flip = !!p.fx, flipV = def.kind !== "wall" && def.kind !== "top" && !!p.fy; // tabletop pieces always stand upright (a vertical flip would turn them upside down)
     const glow = (x: number, y: number, scale: number, tint: number, alpha: number) => add(s.add.image(x, y, "glow").setScale(scale).setTint(tint).setBlendMode(Phaser.BlendModes.ADD).setAlpha(alpha).setDepth(90001));
 
     if (isSolid(all, p)) { // solid furniture (and tabletop pieces standing on the bare floor)
@@ -342,12 +342,13 @@ export class RoomWorld {
         break;
       }
       case "soundbar": {
-        const L = this.layer(v, r.x + 8, bottom - (r.h + (DECOR_UP.soundbar ?? 0)) + 3, 72, 6, depth + 1, `snd_${p.uid}`);
-        const g = glow(r.x + r.w - 20, bottom - 10, 1.3, 0x58e1ff, 0) as Phaser.GameObjects.Image;
+        // the grille sits on the front of the bar (mirrored when the item is flipped); the equaliser lights up over it
+        const L = this.layer(v, flip ? r.x + r.w - 60 : r.x + 31, bottom - 11, 29, 6, depth + 1, `snd_${p.uid}`);
+        const g = glow(flip ? r.x + r.w - 13 : r.x + 13, bottom - 12, 1.3, 0x58e1ff, 0) as Phaser.GameObjects.Image;
         v.update = (t, st) => {
           g.setAlpha(st ? 0.12 + 0.1 * Math.max(0, Math.sin(t * 9)) : 0);
           if (!st) { L.hide(); return; }
-          L.draw(t, st, (c, W, H, tt) => { c.clearRect(0, 0, W, H); for (let i = 0; i < 12; i++) { const hh = 1 + Math.round((Math.sin(tt * 9 + i * 1.3) * 0.5 + 0.5) * (H - 1)); c.fillStyle = i < 8 ? "#7cff3a" : "#ffd23a"; c.fillRect(i * 6, H - hh, 4, hh); } });
+          L.draw(t, st, (c, W, H, tt) => { c.clearRect(0, 0, W, H); for (let i = 0; i < 6; i++) { const k = flip ? 5 - i : i, hh = 1 + Math.round((Math.sin(tt * 9 + i * 1.3) * 0.5 + 0.5) * (H - 1)); c.fillStyle = i < 4 ? "#7cff3a" : "#ffd23a"; c.fillRect(k * 5, H - hh, 3, hh); } });
         };
         break;
       }
@@ -614,13 +615,20 @@ export class RoomWorld {
   }
   private selected(): Placed | null { const r = this.room(); const u = this.home.decorate.sel; return r && u ? r.placed.find((p) => p.uid === u) ?? null : null; }
 
+  /** Where an item is actually DRAWN (world pixels): a tabletop piece sits up on its table, so its clickable area and selection box follow the sprite, not the floor cell underneath. */
+  private visual(p: Placed, all: readonly Placed[]) {
+    const d = DECOR_BY_ID.get(p.id)!, r = itemRect(p), up = d.kind === "floor" || d.kind === "top" ? (DECOR_UP[p.id] ?? 0) : 0;
+    const base = d.kind === "top" ? supportOf(all, p) : null;
+    if (base) { const bottom = topAnchor(p, base).bottom + (DECOR_FOOT[p.id] ?? TOP_SINK); return { x: r.x, y: bottom - (r.h + up), w: r.w, h: r.h + up }; }
+    return { x: r.x, y: r.y - up, w: r.w, h: r.h + up };
+  }
   private hit(wx: number, wy: number): Placed | null {
     const r = this.room(); if (!r) return null;
     const order = [...r.placed].sort((a, b) => {
       const k = (p: Placed) => { const kd = DECOR_BY_ID.get(p.id)!.kind; return kd === "rug" ? 0 : kd === "wall" ? 1 : kd === "floor" ? 2 : 3; };
       return k(b) - k(a) || itemRect(b).y - itemRect(a).y;
     });
-    return order.find((p) => { const rc = itemRect(p); const kd = DECOR_BY_ID.get(p.id)!.kind; const up = kd === "floor" || kd === "top" ? (DECOR_UP[p.id] ?? 0) : 0; return wx >= rc.x && wx <= rc.x + rc.w && wy >= rc.y - up && wy <= rc.y + rc.h; }) ?? null;
+    return order.find((p) => { const v = this.visual(p, r.placed); return wx >= v.x && wx <= v.x + v.w && wy >= v.y && wy <= v.y + v.h; }) ?? null;
   }
 
   private onDown(pointer: Phaser.Input.Pointer) {
@@ -697,7 +705,7 @@ export class RoomWorld {
       }
     }
     const p = this.selected();
-    if (p) { const rc = itemRect(p); this.sel.setPosition(rc.x, rc.y).setSize(rc.w, rc.h).setVisible(true); } else this.sel.setVisible(false);
+    if (p) { const rc = this.visual(p, r.placed); this.sel.setPosition(rc.x, rc.y).setSize(rc.w, rc.h).setVisible(true); } else this.sel.setVisible(false);
     // the ghost: what you are holding, or what you are dragging
     let def: DecorDef | null = null, rot: Flip = dec.flip, ignore: string | undefined, c: { x: number; y: number; wr?: number } = { x: 0, y: 0 };
     if (dec.hold) { def = DECOR_BY_ID.get(dec.hold)!; const f = { w: def.w, h: def.h }; c = this.cellAt(ptr.worldX - (f.w * CELL) / 2 + CELL / 2, ptr.worldY - (f.h * CELL) / 2 + CELL / 2, def, rot); }

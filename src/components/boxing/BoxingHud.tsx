@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { NetClient } from "@/net/client";
 import type { SfxName } from "@/lib/sfx";
 import { BTN, MAX_HP, MAX_ST, MOVES, RING_W, type BoxEvent, type BoxView, type FighterView } from "@/shared/boxing";
+import { BOT_LEVELS, BOT_NAMES } from "@/shared/boxingBot";
 
 const CW = 640, CH = 210, GROUND = 168, RX = 120; // ring x 0..400 is drawn at canvas x 120..520
 const COLORS = [{ trunks: "#d9304a", glove: "#ff5a6a", name: "#ff8a8a" }, { trunks: "#2f6fd9", glove: "#5a9aff", name: "#8ab8ff" }];
@@ -220,6 +221,12 @@ export default function BoxingHud({ net, side, name, sfx, onLeave }: { net: NetC
           </p>
           {side !== null && <button className="px-btn secondary !py-0.5" onClick={onLeave}>{view.mode === "fight" || view.mode === "countdown" ? "Forfeit" : "Leave ring"}</button>}
         </div>
+        {side !== null && view.mode === "waiting" && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 pt-1" aria-label="Practice bots" data-testid="box-bots">
+            <span className="text-sm text-latte">No challenger? Spar a practice bot:</span>
+            {BOT_LEVELS.map((lv) => <button key={lv} className="px-btn !px-2 !py-0.5" onClick={() => { void net.boxCall("box:corner", { side, bot: lv }); }}>{BOT_NAMES[lv]}</button>)}
+          </div>
+        )}
         {fighting && (
           <div className="pointer-events-auto flex flex-wrap justify-center gap-1 pt-1 sm:hidden" aria-label="Touch controls">
             {touch(BTN.LEFT, "◀")}{touch(BTN.RIGHT, "▶")}{touch(BTN.JAB, "Jab")}{touch(BTN.HEAVY, "Heavy")}{touch(BTN.BLOCK, "Block", "secondary")}{touch(BTN.DODGE, "Dodge", "secondary")}
