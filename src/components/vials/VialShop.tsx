@@ -55,7 +55,7 @@ export default function VialShop({ live, beans, onClose, sfx }: { live: LiveStor
           })}
         </ul>
         <p className={`mt-3 min-h-8 text-2xl ${msg?.kind === "bad" ? "animate-pulse font-bold text-ember" : msg?.kind === "good" ? "text-mint" : "text-latte"}`} role="alert">{msg?.text}</p>
-        <p className="text-sm text-latte">Whatever happens wears off by itself, and you can always shake it off with the Clear button. Cafe Beans are a fictional play currency: they can&apos;t be bought, cashed out or traded.</p>
+        <p className="text-sm text-latte">Whatever happens wears off by itself. Cafe Beans are a fictional play currency: they can&apos;t be bought, cashed out or traded.</p>
       </div>
     </div>
   );

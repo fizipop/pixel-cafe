@@ -33,7 +33,7 @@ export const LANDING = { x: 0, y: 3, w: 3, h: 3 };
 export const MAX_PLACED = 40; // plus 12 for every wing
 export const maxPlaced = (wings: readonly Wing[]) => MAX_PLACED + 12 * wings.length;
 export const MAX_OWNED = 6; // of any one decor item
-export const MAX_GUESTS = 5;
+export const MAX_GUESTS = 10;
 export const INVITE_MS = 120_000;
 
 export const chunkKey = (cx: number, cy: number) => `${cx},${cy}`;

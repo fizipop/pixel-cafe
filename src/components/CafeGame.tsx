@@ -9,6 +9,7 @@ import {
 import { LofiPlayer } from "@/lib/lofi";
 import { ArcadeMusic } from "@/lib/arcadeMusic";
 import { RooftopMusic } from "@/lib/rooftopMusic";
+import { FloorMusic, floorTrack, itemTrack } from "@/lib/floorMusic";
 import { FLOOR_NAMES, type Floor } from "@/shared/floors";
 import type { ArcadeGame } from "@/game/arcadeLayout";
 import type { RooftopGame } from "@/game/rooftopLayout";
@@ -21,7 +22,7 @@ import VialShop from "./vials/VialShop";
 import { Hallucination, VialBadges, useVials } from "./vials/VialHud";
 import Hotbar from "./mart/Hotbar";
 import Scratch from "./mart/Scratch";
-import { EventsButton, FlashBanners } from "./mart/FlashHud";
+import { FlashBanners } from "./mart/FlashHud";
 import { createLocalLive, type LocalLive } from "@/net/localLive";
 import type { LiveStore } from "@/net/live";
 import type { Aisle, ScratchCard } from "@/shared/mart";
@@ -131,6 +132,7 @@ export default function CafeGame() {
   const announcerRef = useRef<Announcer | null>(null);
   const arcadeMusicRef = useRef<ArcadeMusic | null>(null);
   const rooftopMusicRef = useRef<RooftopMusic | null>(null);
+  const floorMusicRef = useRef<FloorMusic | null>(null);
   const initialRef = useRef<{ username: string; pixels: string[] } | null>(null);
   const closeModal = useCallback(() => setModal(null), []);
   const playSfx = useCallback((n: SfxName) => sfxRef.current?.play(n), []);
@@ -347,6 +349,8 @@ export default function CafeGame() {
     arcadeMusicRef.current?.setMuted(muted);
     rooftopMusicRef.current?.setVolume(volume);
     rooftopMusicRef.current?.setMuted(muted);
+    floorMusicRef.current?.setVolume(volume);
+    floorMusicRef.current?.setMuted(muted);
     if (!loaded) return;
     try { localStorage.setItem(AUDIO_KEY, JSON.stringify({ volume, muted, sfx: sfxOn, voice: voiceOn })); } catch { /* ignore */ }
   }, [volume, muted, sfxOn, voiceOn, loaded]);
@@ -369,8 +373,15 @@ export default function CafeGame() {
     rooftopMusicRef.current?.setActive(floor === 3);
   }, [floor, entered, arcade]);
 
+  // Floors 4, 5, 7 and My Room get their own ambient loop; a music item switched on in a room (DJ booth, record player, soundbar) takes over.
+  const homeVersion = useSyncExternalStore(net ? net.home.subscribe : noopSubscribe, () => (net && !net.closed ? net.home.version : 0), () => 0);
+  useEffect(() => {
+    const placed = net && !net.closed && floor === 6 ? net.home.room?.placed ?? [] : [];
+    floorMusicRef.current?.setTrack((floor === 6 ? itemTrack(placed) : null) ?? floorTrack(floor));
+  }, [floor, entered, net, homeVersion]);
+
   // Stop the audio if the player leaves the page.
-  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.dispose(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); }, []);
+  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.dispose(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); floorMusicRef.current?.stop(); }, []);
 
   const selected = chars.find((c) => c.id === selectedId);
 
@@ -410,6 +421,10 @@ export default function CafeGame() {
     roof.setVolume(volume);
     roof.setMuted(muted);
     roof.start();
+    const fm = (floorMusicRef.current ??= new FloorMusic());
+    fm.setVolume(volume);
+    fm.setMuted(muted);
+    fm.start();
     setActiveId(selected.id);
     setEntered(true);
     setTour(!tutorialSeen(name));
@@ -605,7 +620,6 @@ export default function CafeGame() {
           <FlashBanners live={live} floor={floor} />
           <VialBadges live={live} flash={flash} sfx={playSfx} />
           <Hotbar live={live} enabled={!anyModal && !chatting} sfx={playSfx} toast={flash} onScratch={setScratch} />
-          <EventsButton live={live} flash={flash} />
         </>
       )}
       {net && !net.closed && <HomeHud net={net} flash={flash} sfx={playSfx} />}

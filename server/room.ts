@@ -1021,7 +1021,7 @@ export class Room {
       case "bean:grab": return this.flash.grab(p.clientId, x.id);
       case "flash:trigger": return this.flash.trigger(x.kind, x.venue);
       case "vial:buy": return this.vials.buy(p.clientId, x.id);
-      case "vial:clear": return { ok: true, cleared: this.vials.clear(p.clientId) };
+      case "vial:clear": return { ok: false, reason: "Effects can't be cleared: they wear off by themselves." }; // no early outs: a consumable runs its full time
       default: return { ok: false, reason: "Unknown request." };
     }
   }

@@ -216,8 +216,9 @@ test("over the wire: buying needs the back room, shows only to you, counts down,
   const back = fake("a2");
   const j = s.room.join(back, { clientId: "dev-a", name: "A", pixels, beans: 1 }) as any;
   assert.deepEqual(j.init.live.vials.map((f: any) => f.k), ["pixel", "kaleido"]);
-  assert.equal(s.call("a", "vial:clear").ok, true);
-  assert.deepEqual(s.call("a", "vial:clear").cleared, []);
+  const cl = s.call("a", "vial:clear");
+  assert.equal(cl.ok, false, "running effects can't be cleared early");
+  assert.deepEqual(evs(a, "vial:fx").at(-1), { fx: [{ k: "pixel", ms: 45_000 }, { k: "kaleido", ms: 45_000 }] }, "and they keep running");
 });
 
 test("Billionaire Mirage never touches the real balance", () => {

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { LiveStore } from "@/net/live";
 import type { SfxName } from "@/lib/sfx";
 import { ITEMS_BY_AISLE, MART, STACK_MAX, type Aisle, type MartItem, type ScratchCard } from "@/shared/mart";
@@ -21,6 +21,14 @@ export default function MartWindow({ live, home, beans, aisle, onClose, sfx, onS
   const [tab, setTab] = useState<Tab>(aisle);
   const [msg, setMsg] = useState<{ text: string; good: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Scrolling the item list must never reach the map behind it (which zooms on wheel / pinch): stop wheel and touch moves at the window.
+  useEffect(() => {
+    const el = rootRef.current; if (!el) return;
+    const stop = (e: Event) => e.stopPropagation();
+    el.addEventListener("wheel", stop, { passive: true }); el.addEventListener("touchmove", stop, { passive: true });
+    return () => { el.removeEventListener("wheel", stop); el.removeEventListener("touchmove", stop); };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -42,7 +50,7 @@ export default function MartWindow({ live, home, beans, aisle, onClose, sfx, onS
 
   const items = tab === "home" ? [] : tab === "pack" ? (Object.keys(live.inv) as MartItem[]).filter((i) => (live.inv[i] ?? 0) > 0) : ITEMS_BY_AISLE(tab);
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Pixel Mart">
+    <div ref={rootRef} className="fixed inset-0 z-30 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Pixel Mart">
       <div className="px-panel flex max-h-[94vh] w-full max-w-3xl flex-col p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-pixel text-xs text-[#7fe0a9] sm:text-sm">YES FRILLS &amp; BEYOND <span className="text-latte">· open 24 hours</span></h2>
@@ -54,8 +62,8 @@ export default function MartWindow({ live, home, beans, aisle, onClose, sfx, onS
         <div className="mb-3 flex flex-wrap gap-1" role="tablist">
           {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={`px-btn !px-3 !py-1 ${tab === t.id ? "active" : "secondary"}`} onClick={() => { setTab(t.id); setMsg(null); }}>{t.label}</button>)}
         </div>
-        {tab === "home" ? (home ? <div className="overflow-y-auto pr-1"><Catalog home={home} beans={beans} sfx={sfx} /></div> : <p className="text-latte">The home catalogue needs the cafe server (npm run dev:all): your private room lives there.</p>) : (
-        <ul className="grid gap-2 overflow-y-auto pr-1 sm:grid-cols-2" aria-label="Items">
+        {tab === "home" ? (home ? <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1"><Catalog home={home} beans={beans} sfx={sfx} /></div> : <p className="text-latte">The home catalogue needs the cafe server (npm run dev:all): your private room lives there.</p>) : (
+        <ul className="grid min-h-0 flex-1 gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2" style={{ overflowY: "auto" }} aria-label="Items">
           {items.length === 0 && <li className="text-latte">Your backpack is empty. Buy something!</li>}
           {items.map((item) => {
             const def = MART[item], have = live.inv[item] ?? 0;

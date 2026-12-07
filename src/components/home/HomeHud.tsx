@@ -167,7 +167,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
           <button className={`px-btn w-full !py-1 ${dec.on ? "active" : ""}`} aria-pressed={dec.on} onClick={() => home.setDecorate({ on: !dec.on, hold: null, sel: null, blueprint: false, spot: null })}>{dec.on ? "✔ Decorate mode ON" : "Decorate mode"}</button>
           {dec.on ? (
             <>
-              <p className="text-sm text-latte">Pick an item, then click the room to place it (green = OK, red = blocked). Click an item to select it, drag to move. H flips it left-right, V top-bottom, Delete stores it.</p>
+              <p className="text-sm text-latte">Pick an item, then click the room to place it (green = OK, red = blocked). Click a placed item to select it, then Flip or Remove it (or drag to move). H flips it left-right, V top-bottom, Delete removes it to your storage.</p>
               <div className="flex gap-1" role="toolbar" aria-label="Flip">
                 <button className="px-btn secondary flex-1 !px-1 !py-0 text-sm" disabled={!dec.hold && !sel} title="Flip horizontal (H)" aria-label="Flip horizontal" onClick={() => flipBy(1)}>↔ Flip H <kbd>H</kbd></button>
                 <button className="px-btn secondary flex-1 !px-1 !py-0 text-sm" disabled={(!dec.hold && !sel) || selDef?.kind === "wall" || (!!dec.hold && DECOR_BY_ID.get(dec.hold)?.kind === "wall")} title="Flip vertical (V)" aria-label="Flip vertical" onClick={() => flipBy(2)}>↕ Flip V <kbd>V</kbd></button>
@@ -177,7 +177,8 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
                 <div className="bg-bark p-2">
                   <p className="text-cream">Selected: <b>{selDef.name}</b></p>
                   <div className="mt-1 flex gap-1">
-                    <button className="px-btn secondary !px-2 !py-0" onClick={() => { home.setDecorate({ sel: null }); void home.actions.stow(sel.uid).then((r) => say(r)); }}>Store</button>
+                    <button className="px-btn secondary !px-2 !py-0" onClick={() => flipBy(1)}>↔ Flip</button>
+                    <button className="px-btn danger !px-2 !py-0" onClick={() => { home.setDecorate({ sel: null }); void home.actions.stow(sel.uid).then((r) => say(r)); }}>🗑 Remove</button>
                   </div>
                 </div>
               )}
