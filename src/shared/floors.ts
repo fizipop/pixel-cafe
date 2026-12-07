@@ -5,8 +5,10 @@
 import { WORLD_H, WORLD_W } from "../game/constants.ts";
 
 /** Floors 1-5 and 7 are on the elevator. Floor 6 is not a place you ride to: it is where every player's private room is drawn (one room per owner, see src/shared/decor.ts). */
-export type Floor = 1 | 2 | 3 | 4 | 5 | 6 | 7;
-export const FLOORS: Floor[] = [1, 2, 3, 4, 5, 7];
+export type Floor = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export const FLOORS: Floor[] = [1, 2, 3, 4, 5, 7, 8];
+/** Floor 8 is the Fight Night Boxing Club: a real-time ring where two players box and everyone else watches ringside. */
+export const BOXING_FLOOR: Floor = 8;
 /** Floor 7 is Bean Street Exchange: the stock, ETF and crypto trading floor. */
 export const EXCHANGE_FLOOR_NO: Floor = 7;
 /** Floor 5 is the Yes Frills & Beyond superstore; Floor 6 holds the private rooms. */
@@ -30,16 +32,17 @@ export const FLOOR6_W = ROOM_ARENA.cols * 32;
 export const FLOOR6_H = ROOM_ARENA.rows * 32;
 /** Floor 7 sits to the right of the private-room arena (with a gap). */
 export const FLOOR7_X = FLOOR6_X + FLOOR6_W + 256;
+export const FLOOR8_X = FLOOR7_X + WORLD_W + 256;
 export const floorH = (f: Floor) => (f === 2 ? FLOOR2_H : f === 6 ? FLOOR6_H : WORLD_H);
 export const floorW = (f: Floor) => (f === 6 ? FLOOR6_W : WORLD_W);
 /** The tallest floor: the physics world has to fit it. */
 export const WORLD_TOTAL_H = Math.max(WORLD_H, FLOOR2_H, FLOOR6_H);
 
-/** The number players SEE. Internal ids never change (positions, seats and saves use them), but labels run 1-6 with no gap and the Rooftop Lounge on top. */
-export const FLOOR_LABEL: Record<Floor, number> = { 1: 1, 2: 2, 4: 3, 5: 4, 7: 5, 3: 6, 6: 0 };
+/** The number players SEE. Internal ids never change (positions, seats and saves use them), but labels run 1-7 with no gap and the Rooftop Lounge on top. */
+export const FLOOR_LABEL: Record<Floor, number> = { 1: 1, 2: 2, 4: 3, 5: 4, 7: 5, 8: 6, 3: 7, 6: 0 };
 /** Elevator order, bottom to top (Rooftop Lounge last). */
-export const FLOORS_BOTTOM_UP: Floor[] = [1, 2, 4, 5, 7, 3];
-/** The floor for a number typed in the elevator (1-6). */
+export const FLOORS_BOTTOM_UP: Floor[] = [1, 2, 4, 5, 7, 8, 3];
+/** The floor for a number typed in the elevator (1-7). */
 export const floorFromLabel = (n: number): Floor | null => FLOORS_BOTTOM_UP[n - 1] ?? null;
 
 export const FLOOR_NAMES: Record<Floor, string> = {
@@ -48,18 +51,19 @@ export const FLOOR_NAMES: Record<Floor, string> = {
   4: "Floor 3 · Party Games",
   5: "Floor 4 · Yes Frills & Beyond",
   7: "Floor 5 · Bean Street Exchange",
-  3: "Floor 6 · Rooftop Lounge",
+  8: "Floor 6 · Fight Night Boxing Club",
+  3: "Floor 7 · Rooftop Lounge",
   6: "My Room",
 };
 
 /** A floor you can ride the elevator to (never a private room). */
-export const isFloor = (v: unknown): v is Floor => v === 1 || v === 2 || v === 3 || v === 4 || v === 5 || v === 7;
+export const isFloor = (v: unknown): v is Floor => v === 1 || v === 2 || v === 3 || v === 4 || v === 5 || v === 7 || v === 8;
 
 /** Left edge of a floor in world pixels. */
-export const floorX0 = (f: Floor) => (f === 7 ? FLOOR7_X : f === 6 ? FLOOR6_X : f === 5 ? FLOOR5_X : f === 4 ? FLOOR4_X : f === 3 ? FLOOR3_X : f === 2 ? FLOOR2_X : 0);
+export const floorX0 = (f: Floor) => (f === 8 ? FLOOR8_X : f === 7 ? FLOOR7_X : f === 6 ? FLOOR6_X : f === 5 ? FLOOR5_X : f === 4 ? FLOOR4_X : f === 3 ? FLOOR3_X : f === 2 ? FLOOR2_X : 0);
 export const floorBounds = (f: Floor) => ({ x: floorX0(f), y: 0, w: floorW(f), h: floorH(f) });
 /** Total width of the shared world (all floors side by side). */
-export const WORLD_TOTAL_W = FLOOR7_X + WORLD_W;
+export const WORLD_TOTAL_W = FLOOR8_X + WORLD_W;
 
 /** The elevator: stand on `spot` and press E. `arrive` is where you land on that floor. */
 export const STAIRS_REACH = 80; // the server accepts you this close (the client prompt is tighter)
@@ -72,6 +76,7 @@ export const STAIRS: Record<Floor, StairsDef> = {
   5: stairsAt(FLOOR5_X),
   6: stairsAt(FLOOR6_X), // (never used: a private room has a door, not an elevator)
   7: stairsAt(FLOOR7_X),
+  8: stairsAt(FLOOR8_X),
 };
 
 function stairsAt(x0: number): StairsDef {
@@ -84,7 +89,7 @@ function stairsAt(x0: number): StairsDef {
 }
 
 /** Which floor a world x belongs to. */
-export const floorOfX = (x: number): Floor => (x >= FLOOR7_X - 128 ? 7 : x >= FLOOR6_X - 128 ? 6 : x >= FLOOR5_X - 128 ? 5 : x >= FLOOR4_X - 128 ? 4 : x >= FLOOR3_X - 128 ? 3 : x >= FLOOR2_X - 128 ? 2 : 1);
+export const floorOfX = (x: number): Floor => (x >= FLOOR8_X - 128 ? 8 : x >= FLOOR7_X - 128 ? 7 : x >= FLOOR6_X - 128 ? 6 : x >= FLOOR5_X - 128 ? 5 : x >= FLOOR4_X - 128 ? 4 : x >= FLOOR3_X - 128 ? 3 : x >= FLOOR2_X - 128 ? 2 : 1);
 
 /** Seat ids on Floor 2 start with "f2-" (e.g. "f2-bj0-3"), on Floor 3 with "f3-". Everything else is Floor 1. */
 export const ARCADE_SEAT_PREFIX = "f2-";

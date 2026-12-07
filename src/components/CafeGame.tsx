@@ -19,6 +19,7 @@ import PartyHost from "./party/PartyHost";
 import MartWindow from "./mart/MartWindow";
 import HomeHud, { HomeButtons } from "./home/HomeHud";
 import VialShop from "./vials/VialShop";
+import BoxingHud from "./boxing/BoxingHud";
 import { Hallucination, VialBadges, useVials } from "./vials/VialHud";
 import Hotbar from "./mart/Hotbar";
 import Scratch from "./mart/Scratch";
@@ -113,6 +114,7 @@ export default function CafeGame() {
   const [rooftop, setRooftop] = useState<RooftopGame | null>(null); // the Floor 3 window that is open (roast, telescope, photo stand, wall)
   const [mart, setMart] = useState<Aisle | null>(null); // the Pixel Mart window (which aisle you opened it at)
   const [vialShop, setVialShop] = useState(false); // Dr. Sketchy's vial shop (the secret back room)
+  const [boxSide, setBoxSide] = useState<0 | 1 | null>(null); // Floor 8: the ring corner you are standing in (you are a fighter), or null (you are watching)
   const [scratch, setScratch] = useState<ScratchCard | null>(null); // a scratch-off ticket being scratched
   const [local, setLocal] = useState<LocalLive | null>(null); // offline solo mode: the store and events run in the browser
   const [exchange, setExchange] = useState(false); // the Floor 7 Trading Terminal
@@ -157,7 +159,7 @@ export default function CafeGame() {
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = tour || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || trader !== null || tipster || gazette !== false;
+  const anyModal = tour || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -304,6 +306,7 @@ export default function CafeGame() {
           onOpenExchange: () => setExchange(true),
           onTalkTrader: (id, npc) => setTrader({ id, npc }),
           onOpenTipster: () => setTipster(true),
+          onBoxCorner: (side) => { const n = netRef.current; if (!n || n.closed) return; void n.boxCall<{ side: 0 | 1 }>("box:corner", { side }).then((r) => { if (r.ok) setBoxSide(r.side); else flash(r.reason); }); },
           onOpenGazette: () => setGazette(""),
           onChannel: () => {
             const next = sportsFeed.nextChannel();
@@ -372,6 +375,13 @@ export default function CafeGame() {
     arcadeMusicRef.current?.setActive(floor === 2 && arcade !== "beat"); // Beat Battle plays its own track
     rooftopMusicRef.current?.setActive(floor === 3);
   }, [floor, entered, arcade]);
+
+  // Floor 8: you are only "in the ring" while the server says your name is in your corner (the bout ended, you were timed out, or you left the floor).
+  useEffect(() => {
+    if (boxSide === null) return;
+    if (floor !== 8 || !net) { queueMicrotask(() => setBoxSide(null)); return; }
+    return net.onBox((v) => setBoxSide((s) => (s !== null && v.names[s] === username ? s : null)));
+  }, [boxSide, floor, net, username]);
 
   // Floors 4, 5, 7 and My Room get their own ambient loop; a music item switched on in a room (DJ booth, record player, soundbar) takes over.
   const homeVersion = useSyncExternalStore(net ? net.home.subscribe : noopSubscribe, () => (net && !net.closed ? net.home.version : 0), () => 0);
@@ -626,6 +636,7 @@ export default function CafeGame() {
       {mart && live && (
         <MartWindow live={live} home={net && !net.closed ? net.home : null} beans={netBeans >= 0 ? netBeans : beans} aisle={mart} onClose={() => setMart(null)} sfx={playSfx} onScratch={(c) => { setMart(null); setScratch(c); }} />
       )}
+      {floor === 8 && net && !net.closed && <BoxingHud net={net} side={boxSide} name={username} sfx={playSfx} onLeave={() => { void net.boxCall("box:leave"); setBoxSide(null); }} />}
       {vialShop && live && <VialShop live={live} beans={netBeans >= 0 ? netBeans : beans} onClose={() => setVialShop(false)} sfx={playSfx} />}
       {scratch && (
         <div className="fixed inset-0 z-30 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Scratch-off ticket">

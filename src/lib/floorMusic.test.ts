@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { TRACKS, floorTrack, itemTrack, trackStep } from "./floorMusic.ts";
 
 test("floors without music of their own get a loop; floors 1-3 keep theirs", () => {
-  for (const f of [4, 5, 6, 7]) assert.ok(floorTrack(f), `floor ${f}`);
+  for (const f of [4, 5, 6, 7, 8]) assert.ok(floorTrack(f), `floor ${f}`);
   for (const f of [1, 2, 3]) assert.equal(floorTrack(f), null);
 });
 test("a music item that is on wins over the room's ambient loop; off means none", () => {

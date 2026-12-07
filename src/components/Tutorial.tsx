@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 const STEPS: { title: string; body: string }[] = [
   { title: "Welcome to Pixel Cafe ☕", body: "A cozy multiplayer pixel-art cafe. Walk around with WASD, press E to interact, chat with people nearby, make drinks, and meet the regulars. Everything runs on fictional Cafe Beans: nothing here costs real money." },
-  { title: "Six floors, one elevator", body: "Find the elevator on the left wall and press E to open it. Floor 1 is the Main Cafe, then the Arcade, Party Games, the Yes Frills & Beyond store and the Bean Street Exchange. The Rooftop Lounge sits on top, under the stars. Press 1-6 in the elevator to jump to a floor." },
+  { title: "Seven floors, one elevator", body: "Find the elevator on the left wall and press E to open it. Floor 1 is the Main Cafe, then the Arcade, Party Games, the Yes Frills & Beyond store and the Bean Street Exchange and the Fight Night Boxing Club. The Rooftop Lounge sits on top, under the stars. Press 1-7 in the elevator to jump to a floor." },
   { title: "🏠 My Room", body: "Press the My Room button in the top-left panel to step into a private room that is all yours. Buy decor and pets at Yes Frills & Beyond (Floor 4), then open My Room's storage to place them. Press Leave room to come back to the cafe." },
   { title: "Settings & account", body: "The big ⚙ button in the bottom-left corner holds graphics settings and your account. Create an account there to keep your progress. You are ready: enjoy the cafe!" },
 ];

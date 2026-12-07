@@ -2,7 +2,7 @@
 // the loops that placed music items play (DJ booth, record player, soundbar). Procedural Web Audio like the other music classes:
 // no audio files, a 16-step bar sequencer, one chord per bar. Pure helpers (TRACKS, trackStep, itemTrack) are testable.
 
-export type TrackId = "party" | "store" | "exchange" | "room" | "dj" | "record" | "soundbar";
+export type TrackId = "party" | "store" | "exchange" | "boxing" | "room" | "dj" | "record" | "soundbar";
 type Wave = OscillatorType;
 export type Track = {
   bpm: number;
@@ -23,6 +23,8 @@ export const TRACKS: Record<TrackId, Track> = {
   store: { bpm: 84, chords: [[62, 66, 69, 73], [59, 62, 66, 69], [55, 59, 62, 66], [57, 61, 64, 68]], pad: "sine", arp: "triangle", arpPattern: [0, -1, -1, 1, -1, -1, 2, -1, 3, -1, -1, 2, -1, -1, 1, -1], kick: [], hat: [2, 6, 10, 14], snare: [], bass: true, gain: 0.85 },
   // Floor 7: a steady, slightly tense trading-floor pulse.
   exchange: { bpm: 100, chords: [[57, 60, 64, 67], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67]], pad: "sawtooth", arp: "sawtooth", arpPattern: [0, 0, 2, 0, 0, 2, 3, 0, 0, 0, 2, 0, 1, 2, 3, 2], kick: [0, 6, 10], hat: [2, 6, 10, 14], snare: [4, 12], bass: true, gain: 0.7 },
+  // Floor 8: a driving, gritty fight-night groove with a heavy kick and snare.
+  boxing: { bpm: 108, chords: [[57, 60, 64], [57, 60, 64], [55, 58, 62], [53, 57, 60]], pad: "sawtooth", arp: "square", arpPattern: [0, -1, 0, -1, 2, -1, 0, 0, 1, -1, 0, -1, 2, -1, 1, -1], kick: [0, 4, 8, 11], hat: [2, 6, 10, 14], snare: [4, 12], bass: true, gain: 0.75 },
   // My Room (when nothing is playing): slow, dreamy and quiet.
   room: { bpm: 70, chords: [[60, 64, 67, 71], [62, 65, 69, 72], [59, 62, 65, 69], [64, 67, 71, 74]], pad: "sine", arp: "sine", arpPattern: [0, -1, -1, -1, 2, -1, -1, -1, 1, -1, -1, 3, -1, -1, -1, -1], kick: [], hat: [], snare: [], bass: false, gain: 0.95 },
   // Music items. The DJ booth is four-on-the-floor house.
@@ -53,7 +55,7 @@ export function itemTrack(placed: readonly { id: string; st: number }[]): TrackI
   return null;
 }
 /** Which ambient track a floor gets when it has no music of its own (Floors 1-3 have theirs). */
-export const floorTrack = (floor: number): TrackId | null => (floor === 4 ? "party" : floor === 5 ? "store" : floor === 7 ? "exchange" : floor === 6 ? "room" : null);
+export const floorTrack = (floor: number): TrackId | null => (floor === 4 ? "party" : floor === 5 ? "store" : floor === 7 ? "exchange" : floor === 8 ? "boxing" : floor === 6 ? "room" : null);
 
 export class FloorMusic {
   private ctx: AudioContext | null = null;

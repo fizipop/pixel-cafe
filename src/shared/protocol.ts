@@ -7,6 +7,7 @@ import type { Entry } from "../lib/guestbook.ts";
 import type { Floor } from "./floors.ts";
 import type { BjResult, Card, PenguinLane, RouletteBet, SlotSymbol } from "./arcade.ts";
 import type { FightMatch } from "./fighter.ts";
+import type { BoxView } from "./boxing.ts";
 import type { HuffMachine, HuffResult, PlinkoGate } from "./casino.ts";
 import type { PoolGroup } from "./pool.ts";
 import type { PackedSprite, RoastGrade } from "./rooftop.ts";
@@ -466,6 +467,11 @@ export interface ClientToServer {
   "stars:wish": (p: { text: string }, ack: (r: Ack<StarsView>) => void) => void;
   "polaroid:take": (ack: (r: Ack<{ photo: PolaroidView }>) => void) => void;
   "polaroid:wall": (ack: (r: Ack<{ photos: PolaroidView[] }>) => void) => void;
+  // ---- Floor 8 boxing club (the corner and state calls answer with an Ack; input is fire-and-forget)
+  "box:state": (ack: (r: Ack<{ view: BoxView; you: 0 | 1 | null }>) => void) => void;
+  "box:corner": (p: { side: 0 | 1 }, ack: (r: Ack<{ side: 0 | 1; view: BoxView }>) => void) => void;
+  "box:leave": (ack: (r: Ack) => void) => void;
+  "box:input": (p: { bits: number }) => void;
 }
 
 /** The Poster Wall requests (the file bytes themselves go over HTTP, see server/app.ts). */
@@ -475,6 +481,10 @@ export type PosterEvent = (typeof POSTER_EVENTS)[number];
 /** The rooftop requests the server routes to the Rooftop class (see server/rooftop.ts). */
 export const ROOFTOP_EVENTS = ["roast:start", "roast:pull", "stars:join", "stars:leave", "stars:wish", "polaroid:take", "polaroid:wall"] as const;
 export type RooftopEvent = (typeof ROOFTOP_EVENTS)[number];
+
+/** The boxing club requests the server routes to the Boxing class (see server/boxing.ts). */
+export const BOX_EVENTS = ["box:state", "box:corner", "box:leave", "box:input"] as const;
+export type BoxEvent = (typeof BOX_EVENTS)[number];
 
 // ------------------------------------------------------------------ Yes Frills & Beyond homes and private rooms
 /** What you own, the paid wall / floor styles you unlocked, and your room's layout. (Your device id is never in here.) */
@@ -559,6 +569,7 @@ export interface ServerToClient {
   "pk:state": (p: PokerView | null) => void; // only while you sit at the poker table
   "pl:state": (p: PoolView | null) => void; // only while you sit at the pool table
   "fg:state": (p: FighterView | null) => void; // only while you play Pixel Fighter II
+  "box:state": (p: BoxView) => void; // Floor 8: the ring (who is in it, the bout, hits and knockdowns), for everyone on the floor
   "sb:state": (p: SbView) => void; // only while the Sportsbook window is open
   "sb:screen": (p: SbScreen) => void; // the sports lounge's big screen (everyone on Floor 2)
   "sb:settled": (p: SbTicketView) => void; // one of your tickets was just settled

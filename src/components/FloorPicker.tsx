@@ -10,8 +10,9 @@ const BLURB: Record<Floor, string> = {
   5: "Yes Frills & Beyond: groceries, energy drinks, scratchers, and home decor for your own room.",
   6: "Your private room.",
   7: "Bean Street Exchange: a trading pit, 24 tickers (stocks, ETFs, crypto) and options, all in pretend Cafe Beans.",
+  8: "Fight Night Boxing Club: step into the ring for a real-time bout (jab, haymaker, block, dodge) or cheer from ringside.",
 };
-const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙", 4: "🎉", 5: "🛒", 6: "🏠", 7: "📈" };
+const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙", 4: "🎉", 5: "🛒", 6: "🏠", 7: "📈", 8: "🥊" };
 
 /** The elevator's buttons: pick a floor (or press 1-5). Esc closes. */
 export default function FloorPicker({ current, onPick, onClose }: { current: Floor; onPick: (f: Floor) => void; onClose: () => void }) {
@@ -57,7 +58,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm text-latte">Press 1-6 to go straight to a floor.</p>
+        <p className="mt-3 text-sm text-latte">Press 1-7 to go straight to a floor.</p>
       </div>
     </div>
   );
