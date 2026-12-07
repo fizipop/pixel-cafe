@@ -207,7 +207,7 @@ test("winning arcade rounds with your pet beside you earns it XP (rate-limited, 
 
 test("over the wire: snacks are bought at the store, fed anywhere, and the answer carries the XP; the box costs more than the snacks and basics", () => {
   const s = setup(); const a = s.add("a"); s.fund("a", 50_000);
-  assert.match(s.home("a", "home:buySnack", { id: "kibble" }).reason, /Floor 5/, "only at the store");
+  assert.match(s.home("a", "home:buySnack", { id: "kibble" }).reason, /Floor 4/, "only at the store");
   s.floor("a", 5);
   s.home("a", "home:buyPet", { id: "tabby" });
   const before = s.beans("a"), r = s.home("a", "home:buySnack", { id: "tuna", count: 2 });

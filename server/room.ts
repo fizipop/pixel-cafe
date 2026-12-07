@@ -31,9 +31,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ARCADE_XP_COOLDOWN_MS, BIG_WIN_BEANS, HANGOUT_MS, XP_ARCADE_BIG_WIN, XP_ARCADE_WIN, XP_HANGOUT, stageOf } from "../src/shared/pets.ts";
-import type { ArcadeEvent, PartyEvent, RooftopEvent } from "../src/shared/protocol.ts";
+import type { ArcadeEvent, BoxEvent, PartyEvent, RooftopEvent } from "../src/shared/protocol.ts";
 import { Arcade } from "./arcade.ts";
 import { Rooftop } from "./rooftop.ts";
+import { Boxing } from "./boxing.ts";
 import { Party } from "./party.ts";
 import { BEANS_MAX, mulberry32 } from "../src/shared/arcade.ts";
 import { parseBeanAmount } from "../src/shared/betInput.ts";
@@ -110,6 +111,7 @@ export class Room {
   readonly repo: Repository;
   readonly arcade: Arcade;
   readonly rooftop: Rooftop;
+  readonly boxing: Boxing;
   readonly party: Party;
   readonly mart: Mart;
   readonly flash: Flash;
@@ -161,6 +163,15 @@ export class Room {
       who: (id) => this.roofWho(id),
       onRooftop: () => [...this.players.keys()].filter((id) => this.players.get(id)?.floor === 3).map((id) => this.roofWho(id)!),
       announce: (text) => this.floorAll(3, "system", { text }),
+      wallets: this.arcade.wallets,
+      pushWallet: (clientId) => this.arcade.pushWallet(clientId),
+    });
+    this.boxing = new Boxing({
+      now: () => this.now(),
+      emitTo: (id, event, payload) => this.players.get(id)?.conn.emit(event, payload),
+      who: (id) => this.roofWho(id),
+      onFloor: () => [...this.players.values()].filter((q) => q.floor === 8).map((q) => q.conn.id),
+      announce: (text) => this.floorAll(8, "system", { text }),
       wallets: this.arcade.wallets,
       pushWallet: (clientId) => this.arcade.pushWallet(clientId),
     });
@@ -351,6 +362,7 @@ export class Room {
     const hadSeat = this.releaseSeat(id);
     this.arcade.leftFloor(id);
     this.rooftop.leftFloor(id);
+    this.boxing.leftFloor(id);
     this.party.leftFloor(id);
     this.exchange.leave(id);
     this.players.delete(id);
@@ -384,6 +396,7 @@ export class Room {
   /** Called ~30 times a second: the real-time fights (Pixel Fighter II). */
   fastTick() {
     this.arcade.tickFast(this.now());
+    this.boxing.tick(this.now());
   }
 
   /** Called ~15 times a second: one batched, droppable packet with everybody who moved. */
@@ -725,6 +738,7 @@ export class Room {
     this.near(p, "player:left", { id }, id);
     this.arcade.leftFloor(id);
     this.rooftop.leftFloor(id);
+    this.boxing.leftFloor(id);
     this.party.leftFloor(id);
     if (p.state.afk) { p.state.afk = false; }
     p.floor = floor;
@@ -740,6 +754,7 @@ export class Room {
     if (wasOwner && !([...this.players.values()].some((q) => q.clientId === wasOwner && q.room === wasOwner))) this.ejectGuests(wasOwner, "The owner left, so the room closed.");
     if (floor === ROOM_FLOOR) this.pushRoom(room);
     if (floor === 2) p.conn.emit("bowl:lanes", this.arcade.bowling.view()); // the bowling lanes show who is bowling right now
+    if (floor === 8) p.conn.emit("box:state", this.boxing.view()); // the ring: who is in it and the live bout
   }
 
   /** Take the elevator to any floor (you must be standing at it, not seated). Everything on the other floors is scoped away. */
@@ -881,17 +896,17 @@ export class Room {
     switch (event) {
       case "home:state": return { ok: true, home: mine };
       case "home:buy": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buy(p.clientId, x.id, x.count);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buyStyle": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buyStyle(p.clientId, x.kind, x.id);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buyPet": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buyPet(p.clientId, x.id);
         return r.ok ? { ok: true, home: this.homes.view(p.clientId), unlocked: r.unlocked } : r;
       }
@@ -902,7 +917,7 @@ export class Room {
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buySnack": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buySnack(p.clientId, x.id, x.count);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
@@ -922,12 +937,12 @@ export class Room {
         return { ok: true, home: this.homes.view(p.clientId) };
       }
       case "home:box": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.openBox(p.clientId);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
       case "home:buyWing": {
-        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 5)." };
+        if (p.floor !== STORE_FLOOR) return { ok: false, reason: "Shop at Yes Frills & Beyond (Floor 4)." };
         const r = this.homes.buyWing(p.clientId);
         return r.ok ? { ...r, home: this.homes.view(p.clientId) } : r;
       }
@@ -1021,7 +1036,7 @@ export class Room {
       case "bean:grab": return this.flash.grab(p.clientId, x.id);
       case "flash:trigger": return this.flash.trigger(x.kind, x.venue);
       case "vial:buy": return this.vials.buy(p.clientId, x.id);
-      case "vial:clear": return { ok: true, cleared: this.vials.clear(p.clientId) };
+      case "vial:clear": return { ok: false, reason: "Effects can't be cleared: they wear off by themselves." }; // no early outs: a consumable runs its full time
       default: return { ok: false, reason: "Unknown request." };
     }
   }
@@ -1032,6 +1047,16 @@ export class Room {
   }
 
   /** Every Floor 3 request (roasting, star wishes, Polaroids) comes through here (see server/rooftop.ts). */
+  /** Every Floor 8 request (stepping into a corner, your buttons, leaving the ring) comes through here (see server/boxing.ts). */
+  boxEvent(id: string, event: BoxEvent, d: unknown): unknown {
+    switch (event) {
+      case "box:state": return this.boxing.state(id);
+      case "box:corner": return this.boxing.corner(id, ((d ?? {}) as Record<string, unknown>).side);
+      case "box:leave": this.boxing.leave(id); return { ok: true };
+      default: this.boxing.input(id, ((d ?? {}) as Record<string, unknown>).bits); return { ok: true };
+    }
+  }
+
   rooftopEvent(id: string, event: RooftopEvent, d: unknown): unknown {
     return this.rooftop.handle(id, event, d);
   }

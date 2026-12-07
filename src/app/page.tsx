@@ -69,7 +69,7 @@ const ROADMAP = [
   { name: "Neon Drift GP: a top-down three-lap circuit race with turbo pads, oil slicks and drifting, against three CPU racers. Podium finishes pay beans and your fastest lap is saved", status: "Open now" },
   { name: "Beat Battle: four falling arrows synced to a chiptune beat, Sick / Good / Miss timing, combos and a tug-of-war with a rival DJ. Ranks S to D pay beans and save your high score", status: "Open now" },
   { name: "Arcade Leaderboards: top Penguin Cross cash-outs, fastest Neon Drift laps, Beat Battle high scores, Pixel Fighter win streaks, biggest To the Moon multipliers and richest beans", status: "Open now" },
-  { name: "Floor 3 · Rooftop Lounge: pick any floor from the elevator, then step out under fairy lights and a twinkling night skyline, with its own cozy piano, breeze and rain soundtrack", status: "Open now" },
+  { name: "Floor 6 · Rooftop Lounge: pick any floor from the elevator, then step out under fairy lights and a twinkling night skyline, with its own cozy piano, breeze and rain soundtrack", status: "Open now" },
   { name: "Campfire & marshmallows: sit on a log by the fire and roast one golden-brown (don't burn it) for a few bonus Cafe Beans", status: "Open now" },
   { name: "Stargazing telescope: named constellations, shooting stars and anonymous wishes for other stargazers to read", status: "Open now" },
   { name: "Rooftop Polaroids: a group photo of everyone up there, pinned to a shared wall that is saved on the server", status: "Open now" },

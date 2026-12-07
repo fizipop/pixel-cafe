@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AUTH_LOST_EVENT, authApi, clearSession, loadSession, type Session } from "@/net/auth";
+import { setUsername as storeUsername } from "@/lib/characters";
 import SettingsPanel from "./SettingsPanel";
 
 // The front door of the multiplayer cafe: log in, create an account, or play as a guest. Your session (not anything the page says about
@@ -33,6 +34,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     window.addEventListener(AUTH_LOST_EVENT, lost);
     return () => window.removeEventListener(AUTH_LOST_EVENT, lost);
   }, []);
+
+  useEffect(() => { if (session?.username) storeUsername(session.username); }, [session]); // the display name follows the account on every join
 
   const entered = useCallback((s: Session) => { setSession(s); setOffline(false); setPhase("ready"); setEpoch((n) => n + 1); }, []);
   const playSolo = useCallback(() => { setSession(null); setOffline(true); setPhase("ready"); setEpoch((n) => n + 1); }, []);

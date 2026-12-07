@@ -196,7 +196,7 @@ test("buying and building wings: Cafe Beans only, any adjacent side, items stay 
   s.enterOwn("a");
   const free = s.home("a", "home:expand", { cx: 3, cy: 0 });
   assert.equal(free.ok, true); assert.equal(free.cost, 0); assert.equal(free.home.credits, 0);
-  assert.equal(s.home("a", "home:buyWing").reason, "Shop at Yes Frills & Beyond (Floor 5).");
+  assert.equal(s.home("a", "home:buyWing").reason, "Shop at Yes Frills & Beyond (Floor 4).");
 });
 
 test("the number of wings is capped, items per room grow with them, and buying never goes negative", () => {

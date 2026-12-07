@@ -17,10 +17,10 @@ import { FLOOR5_X, STAIRS, STORE_DOOR_1, STORE_DOOR_5, WORLD_TOTAL_W } from "../
 import { LiveStore } from "../net/live.ts";
 
 test("the catalogue: every promised item, sensible prices, nothing wearable", () => {
-  assert.equal(MART_ITEMS.length, 11);
+  assert.equal(MART_ITEMS.length, 12);
   for (const i of MART_ITEMS) { assert.ok(Number.isInteger(MART[i].price) && MART[i].price > 0, i); assert.ok(MART[i].blurb.length > 20, i); }
-  assert.deepEqual(MART_ITEMS.filter(isEffect).sort(), ["beast", "biscuit", "honeybun", "popstar", "slushie", "takis"]);
-  assert.equal(ITEMS_BY_AISLE("cooler").length, 2);
+  assert.deepEqual(MART_ITEMS.filter(isEffect).sort(), ["beast", "biscuit", "cookieshake", "honeybun", "popstar", "slushie", "takis"]);
+  assert.equal(ITEMS_BY_AISLE("cooler").length, 3);
   assert.ok(ITEMS_BY_AISLE("register").includes("scratch") && ITEMS_BY_AISLE("register").includes("bag"));
   assert.ok(MART.beast.blurb.includes("+40%") && MART.popstar.blurb.includes("+30%"));
   for (const k of MART_ITEMS.filter(isEffect)) assert.ok(EFFECTS[k].ms >= 20_000 && EFFECTS[k].ms <= 60_000);
@@ -208,4 +208,10 @@ test("live store: effects expire on the clock, the best speed wins, the crown an
   assert.equal(live.happy!.venue, "plinko"); assert.equal(live.happy!.until, t + 180_000);
   live.apply("flash:happy", null); assert.equal(live.happy, null);
   const v = live.getVersion(); live.apply("mart:inv", { beast: 2 }); assert.ok(live.getVersion() > v); assert.equal(live.inv.beast, 2);
+});
+
+test("Prime Cookies n Cream Shake: sold from the cooler as a short speed + sparkle drink", () => {
+  assert.equal(MART.cookieshake.name, "Prime Cookies n Cream Shake");
+  assert.equal(MART.cookieshake.aisle, "cooler");
+  assert.ok(isEffect("cookieshake"));
 });

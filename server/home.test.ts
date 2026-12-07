@@ -67,7 +67,7 @@ test("buying: only in the superstore, with the beans, beans taken once, stock ca
   s.add("a"); s.fund("a", 5000);
   const b0 = s.beans("a");
   s.room.players.get("a")!.floor = 1;
-  assert.match(s.home("a", "home:buy", { id: "beanbag" }).reason, /Floor 5/);
+  assert.match(s.home("a", "home:buy", { id: "beanbag" }).reason, /Floor 4/);
   const r = s.buy("a", "beanbag", 2);
   assert.equal(r.ok, true);
   assert.equal(r.cost, 600);
@@ -290,15 +290,15 @@ test("when the owner leaves (or disconnects) the guests go too: a room is only o
   assert.equal(s.room.roomEnter("b", { owner: "a" }).ok, false);
 });
 
-test("capacity: a room holds the owner and five guests", () => {
+test("capacity: a room holds the owner and ten guests", () => {
   const s = setup();
   s.add("a");
-  const names = ["g1", "g2", "g3", "g4", "g5", "g6"];
+  const names = Array.from({ length: MAX_GUESTS + 1 }, (_, i) => `g${i + 1}`);
   for (const n of names) s.add(n);
   s.enterOwn("a");
   for (const n of names) s.room.roomInvite("a", { to: n });
   for (const n of names.slice(0, MAX_GUESTS)) assert.equal(s.room.roomEnter(n, { owner: "a" }).ok, true, n);
-  assert.match((s.room.roomEnter("g6", { owner: "a" }) as any).reason, /full/);
+  assert.match((s.room.roomEnter(names[MAX_GUESTS], { owner: "a" }) as any).reason, /full/);
 });
 
 test("privacy: what happens in a room stays in it (chat, movement, emotes and seats)", () => {

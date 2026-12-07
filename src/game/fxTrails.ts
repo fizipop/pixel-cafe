@@ -5,7 +5,7 @@ import { EFFECTS, type EffectKind, type ToyKind, type Trail } from "@/shared/mar
 // nothing is ever added to a character's look. One FxLayer per scene; it throttles itself per player.
 
 const TRAIL_TINT: Record<Trail, number> = { spark: 0x7fff3a, star: 0xf2c36b, honey: 0xffd36b, fire: 0xff5a2a, frost: 0x7fd8ff, notes: 0xff9bd0 };
-const AURA_TINT: Partial<Record<EffectKind, number>> = { beast: 0x5aff3a, popstar: 0xf2c36b, biscuit: 0xffc84a, slushie: 0x58b8ff, takis: 0xff4a2a, honeybun: 0xff9bd0 };
+const AURA_TINT: Partial<Record<EffectKind, number>> = { beast: 0x5aff3a, popstar: 0xf2c36b, biscuit: 0xffc84a, slushie: 0x58b8ff, takis: 0xff4a2a, honeybun: 0xff9bd0, cookieshake: 0xf4ece0 };
 const GLYPH: Partial<Record<Trail, string[]>> = { star: ["★", "✦"], notes: ["♪", "♫"] };
 const GAP_MS = 85;
 

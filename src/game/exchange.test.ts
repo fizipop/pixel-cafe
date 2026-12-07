@@ -26,13 +26,14 @@ const solids = floor7Solids();
 
 test("Floor 7 is on the elevator, its own world slice, and nothing else moved", () => {
   assert.ok(FLOORS.includes(7) && isFloor(7));
-  assert.deepEqual(FLOORS, [1, 2, 3, 4, 5, 7]); // Floor 6 stays the private rooms
-  assert.equal(FLOOR_NAMES[7], "Floor 7 · Bean Street Exchange");
+  assert.deepEqual(FLOORS, [1, 2, 3, 4, 5, 7, 8]); // Floor 6 stays the private rooms
+  assert.equal(FLOOR_NAMES[7], "Floor 5 · Bean Street Exchange");
   assert.equal(floorBounds(7).x, FLOOR7_X);
   assert.equal(floorOfX(FLOOR7_X + 10), 7);
   assert.equal(floorOfX(FLOOR7_X - 500), 6);
   assert.equal(floorOfX(10), 1);
   assert.ok(WORLD_TOTAL_W >= FLOOR7_X + WORLD_W);
+  assert.equal(floorOfX(FLOOR7_X + WORLD_W + 10), 7, "the gap before Floor 8 still counts as Floor 7");
   assert.deepEqual(clampToFloor(7, 0, -50), { x: FLOOR7_X, y: 0 });
   assert.equal(STAIRS[7].spot.x, FLOOR7_X + 72);
   assert.ok(STAIRS[7].arrive.x > FLOOR7_X);

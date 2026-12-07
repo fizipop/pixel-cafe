@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { LiveStore } from "@/net/live";
-import { CLEARABLE, FX_LABEL, GOOFY, MIRAGE_BEANS, type VialFxKind } from "@/shared/vials";
+import { FX_LABEL, GOOFY, MIRAGE_BEANS, type VialFxKind } from "@/shared/vials";
 import type { SfxName } from "@/lib/sfx";
 
 const WORE_OFF: Record<VialFxKind, string> = {
@@ -17,7 +17,7 @@ export function useVials(live: LiveStore | null) {
   return { dizzy: has("dizzy"), mirage: has("mirage"), pixel: has("pixel"), double: has("double"), kaleido: has("kaleido"), tilt: has("tilt"), muffle: has("muffle"), invert: has("invert"), jitter: has("jitter"), slowmo: has("slowmo"), giant: has("giant"), tiny: has("tiny"), emotes: has("emotes") };
 }
 
-/** The countdown badges: one pill per running vial with the seconds left, plus Clear for the visual ones. Also the "wore off" toasts. */
+/** The countdown badges: one pill per running vial with the seconds left. Also the "wore off" toasts. */
 export function VialBadges({ live, flash, sfx }: { live: LiveStore; flash: (t: string, ms?: number) => void; sfx?: (n: SfxName) => void }) {
   useSyncExternalStore(live.subscribe, live.getVersion, () => 0);
   const [now, setNow] = useState(0);
@@ -39,7 +39,6 @@ export function VialBadges({ live, flash, sfx }: { live: LiveStore; flash: (t: s
         <div key={k} className="flex items-center gap-2 border-2 border-[#b060ff] bg-espresso/90 px-2 py-0.5 text-cream shadow-[0_0_14px_#b060ff88]">
           <span aria-hidden>{ICON[k]}</span><b>{FX_LABEL[k]}</b>
           <span className="font-pixel text-[0.6rem] text-amber" aria-label="seconds left">{Math.max(0, Math.ceil((until - now) / 1000))}s</span>
-          {CLEARABLE.includes(k) && <button className="px-btn secondary !px-2 !py-0 !text-base" onClick={() => void live.actions.vialClear()}>Clear</button>}
         </div>
       ))}
     </div>

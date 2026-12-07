@@ -115,7 +115,7 @@ test("pets: Cafe Beans only, bought once at the store, let out in your own room,
     const file = join(dir, "data.json");
     const s = setup(new JsonFileRepository(file));
     s.add("a"); s.fund("a", 100_000);
-    assert.match(s.home("a", "home:buyPet", { id: "corgi" }).reason, /Floor 5/, "only at the store");
+    assert.match(s.home("a", "home:buyPet", { id: "corgi" }).reason, /Floor 4/, "only at the store");
     s.room.players.get("a")!.floor = 5;
     const before = s.beans("a");
     const r = s.home("a", "home:buyPet", { id: "corgi" });

@@ -130,7 +130,7 @@ test("blackjack: shoe, totals and payouts", () => {
 test("floors: names, coordinates and elevators", () => {
   assert.equal(FLOOR_NAMES[1], "Floor 1 · Main Cafe");
   assert.equal(FLOOR_NAMES[2], "Floor 2 · Arcade");
-  assert.equal(FLOOR_NAMES[3], "Floor 3 · Rooftop Lounge");
+  assert.equal(FLOOR_NAMES[3], "Floor 7 · Rooftop Lounge");
   assert.equal(floorOfX(500), 1);
   assert.equal(floorOfX(FLOOR2_X + 10), 2);
   assert.equal(floorOfX(FLOOR3_X + 10), 3);

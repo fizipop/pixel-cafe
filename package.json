@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "node scripts/start-all.mjs",
     "lint": "eslint",
-    "test": "node --test \"src/lib/*.test.ts\" \"src/game/*.test.ts\" \"server/*.test.ts\"",
+    "test": "node --test \"src/lib/*.test.ts\" \"src/shared/*.test.ts\" \"src/game/*.test.ts\" \"server/*.test.ts\"",
     "dev:server": "tsx watch server/index.ts",
     "dev:all": "concurrently -k -n web,server -c cyan,magenta \"npm:dev\" \"npm:dev:server\"",
     "start:web": "next start",

@@ -73,7 +73,7 @@ test("elevator: only real floors, only from the elevator, never to the floor you
   const { room, add, place, sit, goTo } = setup();
   add("a");
   place("a", STAIRS[1].spot);
-  for (const bad of [0, 6, 8, -1, 2.5, "3", null, undefined, NaN, {}]) assert.equal(room.goFloor("a", { floor: bad as any }).ok, false, String(bad));
+  for (const bad of [0, 6, 9, -1, 2.5, "3", null, undefined, NaN, {}]) assert.equal(room.goFloor("a", { floor: bad as any }).ok, false, String(bad));
   assert.equal(room.goFloor("a", { floor: 1 }).ok, false, "already on Floor 1");
   place("a", { x: 400, y: 400 });
   assert.equal(room.goFloor("a", { floor: 3 }).ok, false, "too far from the elevator");

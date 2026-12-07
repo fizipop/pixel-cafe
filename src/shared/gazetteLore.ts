@@ -2,7 +2,7 @@
 // Fictional companies, fictional coins, pretend Cafe Beans.
 export const LORE: Record<string, { sector: string; profile: string }> = {
   BEAN: { sector: "Consumer · Cafes & Hospitality", profile: "Owns the Pixel Cafe itself: the espresso bar, six floors of arcade, lounge and rooftop, and the lottery that keeps the lights on. Revenue is lattes, parties and a worrying number of loaded dice." },
-  FRIL: { sector: "Consumer · Superstores", profile: "Yes Frills & Beyond runs the superstore on Floor 5 and a thousand clones. Sells groceries, electronics and impulse buys by the pallet; pays a dividend it calls 'a deal'." },
+  FRIL: { sector: "Consumer · Superstores", profile: "Yes Frills & Beyond runs the superstore on Floor 4 and a thousand clones. Sells groceries, electronics and impulse buys by the pallet; pays a dividend it calls 'a deal'." },
   NVDAX: { sector: "Technology · AI Chips", profile: "NvidiBean designs the chips behind every AI barista, pet translator and fortune teller in the cafe. Demand is infinite until it isn't." },
   AAPLB: { sector: "Technology · Devices", profile: "AppliBean makes shiny gadgets with one port, two colours and a three-year upgrade cycle. Margins are the envy of the street." },
   AMZNX: { sector: "Technology · Logistics & Cloud", profile: "Amabean moves your beans overnight, and rents out the servers while it does it. Mostly a warehouse company that happens to own a cloud." },

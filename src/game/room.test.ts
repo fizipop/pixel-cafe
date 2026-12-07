@@ -3,13 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CELL, DECOR, DOOR, FLOOR_TOP, FLOORS_STYLE, LANDING, ROOM, SCENERIES, WALLS, cellX, floorCellY, itemRect, roomX0, standPoint, wallCellY, type Placed } from "../shared/decor.ts";
-import { FLOOR6_H, FLOOR6_W, FLOOR6_X, FLOOR7_X, ROOM_ARENA, WORLD_TOTAL_W, clampToFloor, floorBounds, floorOfSeat, floorOfX, floorX0 } from "../shared/floors.ts";
+import { FLOOR6_H, FLOOR6_W, FLOOR6_X, FLOOR7_X, FLOOR8_X, ROOM_ARENA, WORLD_TOTAL_W, clampToFloor, floorBounds, floorOfSeat, floorOfX, floorX0 } from "../shared/floors.ts";
 import { WORLD_H, WORLD_W } from "./constants.ts";
 import { NavGrid } from "./pathing.ts";
 
 test("floor 6 holds the private rooms: past the store, outside the elevator, with a walkable floor you cannot leave", () => {
   assert.equal(floorX0(6), FLOOR6_X);
-  assert.equal(WORLD_TOTAL_W, FLOOR7_X + WORLD_W, "Floor 7 (the exchange) follows the private rooms");
+  assert.equal(WORLD_TOTAL_W, FLOOR8_X + WORLD_W, "Floor 8 (the boxing club) is the last room, past the exchange");
   assert.ok(FLOOR7_X > FLOOR6_X + FLOOR6_W, "with a gap, so the two never overlap");
   assert.equal(floorOfX(FLOOR6_X + 300), 6);
   assert.equal(floorOfSeat("f6|abc|u1|2"), 6);

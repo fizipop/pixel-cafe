@@ -41,7 +41,7 @@ test("Yes Frills & Beyond: you must be in the store (Floor 5) with the beans; th
   const { room, add, at, atMart, call, beans, repo } = setup();
   add("a", 100);
   at("a", 100, 400);
-  assert.match(call("a", "mart:buy", { item: "beast" }).reason, /Floor 5/, "you are on Floor 1: not in the store");
+  assert.match(call("a", "mart:buy", { item: "beast" }).reason, /Floor 4/, "you are on Floor 1: not in the store");
   atMart("a");
   const b0 = beans("a");
   const r = call("a", "mart:buy", { item: "beast", count: 2 });
@@ -61,7 +61,7 @@ test("Yes Frills & Beyond: you must be in the store (Floor 5) with the beans; th
   assert.match(broke.reason, /Not enough/);
   assert.ok(beans("a") >= 0);
   room.players.get("a")!.floor = 2;
-  assert.match(call("a", "mart:buy", { item: "slushie" }).reason, /Floor 5/);
+  assert.match(call("a", "mart:buy", { item: "slushie" }).reason, /Floor 4/);
 });
 
 test("snacks: using one consumes it, starts its effect for everyone to see, and the effect ends on time", () => {
@@ -91,7 +91,7 @@ test("snacks: using one consumes it, starts its effect for everyone to see, and 
 });
 
 test("every snack in the catalogue has an effect with a trail, nothing is a wearable, and prices are real", () => {
-  const foods: MartItem[] = ["beast", "popstar", "biscuit", "takis", "slushie", "honeybun"];
+  const foods: MartItem[] = ["beast", "popstar", "biscuit", "takis", "slushie", "honeybun", "cookieshake"];
   for (const k of foods) { assert.ok(EFFECTS[k as keyof typeof EFFECTS].trail); assert.ok(MART[k].price > 0 && Number.isInteger(MART[k].price)); }
   assert.equal(EFFECTS.beast.speed, 1.4); assert.equal(EFFECTS.popstar.speed, 1.3);
   assert.equal(EFFECTS.beast.ms, 60_000); assert.equal(EFFECTS.biscuit.popup, "SO GOOD");
@@ -173,7 +173,7 @@ test("the wallet can never go negative or duplicate, whatever a hostile client d
   const start = beans("a");
   let spent = 0, won = 0;
   const rng = mulberry32(5);
-  const items = ["beast", "popstar", "biscuit", "takis", "slushie", "honeybun", "scratch", "confetti", "airhorn", "snowball", "bag", "bogus", 7, null];
+  const items = ["beast", "popstar", "biscuit", "takis", "slushie", "honeybun", "cookieshake", "scratch", "confetti", "airhorn", "snowball", "bag", "bogus", 7, null];
   for (let i = 0; i < 600; i++) {
     now.t += 700;
     const item = items[Math.floor(rng() * items.length)];

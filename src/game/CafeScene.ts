@@ -46,13 +46,15 @@ import type { LiveStore } from "@/net/live";
 import { TOY_REACH, type Aisle } from "@/shared/mart";
 import { buildPartyTextures } from "./partyArt";
 import { buildPartyFloor } from "./partyFloor";
+import { buildBoxingFloor, setBoardText } from "./boxingFloor";
+import { BOXING_REACH, CORNERS } from "./boxingLayout";
 import { isLoungeSeat } from "./partyLayout";
 import { PARTY_INFO, partySeatInfo, type PartyKind } from "@/shared/party/common";
 import { PHOTO_STAND, POLAROID_WALL, TELESCOPE, isFireSeat, type RooftopGame } from "./rooftopLayout";
 import { SPORT_LABEL } from "@/shared/sports";
 import { sportsFeed } from "./sportsFeed";
 import { ARCADE_H, MACHINES, ROULETTE_WATCH, SCREEN_SPOT, TABLE_GAME, TABLE_NAME, arcadeSeatInfo, arcadeSolids, arcadeWalls, isRigSeat, type ArcadeGame, type Machine } from "./arcadeLayout";
-import { FLOOR2_X, FLOOR3_X, FLOOR4_X, FLOOR5_X, FLOOR6_X, FLOOR7_X, STAIRS, WORLD_TOTAL_H, WORLD_TOTAL_W, floorBounds, type Floor } from "@/shared/floors";
+import { FLOOR2_X, FLOOR3_X, FLOOR4_X, FLOOR5_X, FLOOR6_X, FLOOR7_X, FLOOR8_X, STAIRS, WORLD_TOTAL_H, WORLD_TOTAL_W, floorBounds, type Floor } from "@/shared/floors";
 import { buildCasinoTextures } from "./casinoArt";
 import { ARCADE_CROWD, CAFE_REGULARS, CREW, MART_CREW, PARTY_CROWD, STORE_CREW, ROOFTOP_CROWD, TALK_GROUPS } from "./crowd";
 import type { CrowdMood } from "./npcs";
@@ -88,6 +90,8 @@ export type CafeCallbacks = {
   onTalkTrader: (traderId: string, npcId: string) => void;
   /** E at the Leaked Tipster in the hallway outside the exchange office: open his (very sketchy) shop. */
   onOpenTipster: () => void;
+  /** E at a corner of the Floor 8 boxing ring (0 = red, 1 = blue): step in to fight. */
+  onBoxCorner: (side: 0 | 1) => void;
   /** E at the newsstand in the Floor 7 lobby: open The Bean Street Gazette, Ticker Ledger. */
   onOpenGazette: () => void;
   /** E at the Pixel Mart (the aisle you stand at picks the tab): open the store window. */
@@ -150,6 +154,7 @@ type Target =
   | { kind: "desk"; desk: Desk }
   | { kind: "gazette" }
   | { kind: "storeexit" }
+  | { kind: "corner"; side: 0 | 1 }
   | { kind: "roomdoor" }
   | { kind: "roomitem"; item: { uid: string; x: number; y: number; label: string } };
 
@@ -298,7 +303,7 @@ export class CafeScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, onResize));
     cam.setBounds(0, -CAM_TOP, WORLD_W, WORLD_H + CAM_TOP); // Floor 1; changeFloor() moves this to the floor you travel to
     // the ceiling band above each floor (what the camera shows behind the HUD's top bar)
-    for (const [x0, col] of [[0, 0x140d08], [FLOOR2_X, 0x0a0716], [FLOOR3_X, 0x0b1020], [FLOOR4_X, 0x120a22], [FLOOR5_X, 0x1a1a14], [FLOOR6_X, 0x0b0814], [FLOOR7_X, 0x06081a]] as const) this.add.rectangle(x0, -CAM_TOP, WORLD_W, CAM_TOP, col).setOrigin(0).setDepth(0);
+    for (const [x0, col] of [[0, 0x140d08], [FLOOR2_X, 0x0a0716], [FLOOR3_X, 0x0b1020], [FLOOR4_X, 0x120a22], [FLOOR5_X, 0x1a1a14], [FLOOR6_X, 0x0b0814], [FLOOR7_X, 0x06081a], [FLOOR8_X, 0x0c0612]] as const) this.add.rectangle(x0, -CAM_TOP, WORLD_W, CAM_TOP, col).setOrigin(0).setDepth(0);
     cam.startFollow(this.hitbox, true, 0.12, 0.12);
     cam.setFollowOffset(0, CAM_LOOK_UP); // frame a little above you: wall-mounted things (the lounge screen) clear the top bar
     cam.roundPixels = true;
@@ -485,6 +490,7 @@ export class CafeScene extends Phaser.Scene {
     buildArcadeFloor(floorBuilder, this.live);
     buildRooftopFloor(floorBuilder);
     buildPartyFloor(floorBuilder);
+    buildBoxingFloor(floorBuilder);
     this.buildMart();
     this.buildExchange();
     this.wireLive();
@@ -761,6 +767,17 @@ export class CafeScene extends Phaser.Scene {
   }
 
   /** Per frame: bean sprites bob, you grab the ones you touch, snack trails and auras follow everyone, crowns go on remote kings. */
+  /** The hanging scoreboard over the Floor 8 ring: who is fighting and the clock. */
+  private boardLine(): string {
+    const v = this.net?.box;
+    if (!v || v.mode === "empty") return "STEP INTO A CORNER (E)";
+    const [r, b] = v.names;
+    if (v.mode === "waiting") return `${r ?? "RED CORNER"}  vs  ${b ?? "who dares?"}`;
+    const clock = `${Math.floor(v.clock / 60000)}:${String(Math.floor(v.clock / 1000) % 60).padStart(2, "0")}`;
+    if (v.mode === "over") return v.winner === null ? "DRAW" : `WINNER: ${(v.names[v.winner] ?? "").toUpperCase()}`;
+    return `${(r ?? "").slice(0, 9)}  ${clock}  ${(b ?? "").slice(0, 9)}`;
+  }
+
   private liveStep(time: number) {
     const live = this.live;
     if (!live) return;
@@ -1003,6 +1020,12 @@ export class CafeScene extends Phaser.Scene {
       const gd = Math.hypot(px - GAZETTE.spot.x, py - GAZETTE.spot.y);
       if (gd <= GAZETTE.reach) offer(gd, { kind: "gazette" });
     }
+    if (this.floor === 8) {
+      for (const c of CORNERS) {
+        const cd = Math.hypot(px - c.spot.x, py - c.spot.y);
+        if (cd <= BOXING_REACH - 8) offer(cd, { kind: "corner", side: c.side });
+      }
+    }
     if (this.floor === 6 && this.roomWorld) {
       const rd = Math.hypot(px - DOOR.spot.x, py - DOOR.spot.y);
       if (rd <= DOOR.reach) offer(rd, { kind: "roomdoor" });
@@ -1073,6 +1096,7 @@ export class CafeScene extends Phaser.Scene {
       case "board": return "Press E to read the rumours";
       case "posters": return "Press E to see the Poster Wall";
       case "gazette": return "Press E to read The Bean Street Gazette (a page for every ticker)";
+      case "corner": return this.net ? `Press E to step into the ${t.side === 0 ? "red" : "blue"} corner and fight` : "The boxing ring needs the cafe server\n(npm run dev:all)";
       case "jukebox": return "Press E to use the jukebox";
       case "guestbook": return "Press E to open the guestbook";
       case "outfits": return "Press E to view the Outfit Board";
@@ -1105,6 +1129,7 @@ export class CafeScene extends Phaser.Scene {
       case "board": this.sfx("interact"); cb?.onOpenBoard(); break;
       case "posters": this.sfx("interact"); cb?.onOpenPosters(); break;
       case "gazette": this.sfx("interact"); cb?.onOpenGazette(); break;
+      case "corner": if (!this.net) { this.bubbles.say("player", this.playerHead, "The ring needs the cafe server.", 2600); break; } this.sfx("interact"); cb?.onBoxCorner(t.side); break;
       case "jukebox": this.sfx("jukebox"); cb?.onOpenJukebox(); break;
       case "guestbook": this.sfx("page"); cb?.onOpenGuestbook(); break;
       case "outfits": this.sfx("page"); cb?.onOpenOutfits(); break;
@@ -1375,6 +1400,7 @@ export class CafeScene extends Phaser.Scene {
     this.liveStep(time);
     this.roomWorld?.update(time);
     if (this.floor === 7) this.exchangeFloor?.update(time);
+    if (this.floor === 8) setBoardText(this.boardLine());
     this.updateCompanion(time);
 
     if (this.playerCup.visible && time > this.cupUntil) this.dropCup();

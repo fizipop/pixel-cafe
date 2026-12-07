@@ -45,7 +45,7 @@ export class Mart {
   private atStore(id: string): string | null {
     const p = this.host.pos(id);
     if (!p) return "You're not in the cafe.";
-    if (p.floor !== STORE_FLOOR) return "Yes Frills & Beyond is on Floor 5 (or through the glass doors on Floor 1).";
+    if (p.floor !== STORE_FLOOR) return "Yes Frills & Beyond is on Floor 4 (or through the glass doors on Floor 1).";
     return null;
   }
 

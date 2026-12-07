@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { FLOORS, FLOOR_NAMES, type Floor } from "@/shared/floors";
+import { FLOORS_BOTTOM_UP, FLOOR_LABEL, FLOOR_NAMES, floorFromLabel, type Floor } from "@/shared/floors";
 
 const BLURB: Record<Floor, string> = {
   1: "Coffee, the jukebox, tic-tac-toe, the cat and the Rumour Board.",
@@ -10,8 +10,9 @@ const BLURB: Record<Floor, string> = {
   5: "Yes Frills & Beyond: groceries, energy drinks, scratchers, and home decor for your own room.",
   6: "Your private room.",
   7: "Bean Street Exchange: a trading pit, 24 tickers (stocks, ETFs, crypto) and options, all in pretend Cafe Beans.",
+  8: "Fight Night Boxing Club: step into the ring for a real-time bout (jab, haymaker, block, dodge) or cheer from ringside.",
 };
-const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙", 4: "🎉", 5: "🛒", 6: "🏠", 7: "📈" };
+const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙", 4: "🎉", 5: "🛒", 6: "🏠", 7: "📈", 8: "🥊" };
 
 /** The elevator's buttons: pick a floor (or press 1-5). Esc closes. */
 export default function FloorPicker({ current, onPick, onClose }: { current: Floor; onPick: (f: Floor) => void; onClose: () => void }) {
@@ -19,8 +20,8 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.key === "Escape") { onClose(); return; }
-      const n = Number(e.key);
-      if (n === 1 || n === 2 || n === 3 || n === 4 || n === 5 || n === 7) { if (n !== current) onPick(n); }
+      const f = floorFromLabel(Number(e.key));
+      if (f && f !== current) onPick(f);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -39,7 +40,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
           onWheel={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
         >
-          {[...FLOORS].reverse().map((f) => (
+          {[...FLOORS_BOTTOM_UP].reverse().map((f) => (
             <li key={f}>
               <button
                 className={`px-btn flex w-full items-center gap-3 !text-left ${f === current ? "secondary" : ""}`}
@@ -48,7 +49,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
                 data-testid={`floor-${f}`}
                 aria-label={`${FLOOR_NAMES[f]}${f === current ? " (you are here)" : ""}`}
               >
-                <span className="font-pixel text-lg" aria-hidden>{f}</span>
+                <span className="font-pixel text-lg" aria-hidden>{FLOOR_LABEL[f]}</span>
                 <span className="flex-1">
                   <span className="block text-xl">{ICON[f]} {FLOOR_NAMES[f].replace(/^Floor \d · /, "")}</span>
                   <span className="block text-base opacity-80">{f === current ? "You are here" : BLURB[f]}</span>
@@ -57,7 +58,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm text-latte">Press 1-5 or 7 to go straight to a floor.</p>
+        <p className="mt-3 text-sm text-latte">Press 1-7 to go straight to a floor.</p>
       </div>
     </div>
   );

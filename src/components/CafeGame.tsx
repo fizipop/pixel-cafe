@@ -9,6 +9,7 @@ import {
 import { LofiPlayer } from "@/lib/lofi";
 import { ArcadeMusic } from "@/lib/arcadeMusic";
 import { RooftopMusic } from "@/lib/rooftopMusic";
+import { FloorMusic, floorTrack, itemTrack } from "@/lib/floorMusic";
 import { FLOOR_NAMES, type Floor } from "@/shared/floors";
 import type { ArcadeGame } from "@/game/arcadeLayout";
 import type { RooftopGame } from "@/game/rooftopLayout";
@@ -18,16 +19,18 @@ import PartyHost from "./party/PartyHost";
 import MartWindow from "./mart/MartWindow";
 import HomeHud, { HomeButtons } from "./home/HomeHud";
 import VialShop from "./vials/VialShop";
+import BoxingHud from "./boxing/BoxingHud";
 import { Hallucination, VialBadges, useVials } from "./vials/VialHud";
 import Hotbar from "./mart/Hotbar";
 import Scratch from "./mart/Scratch";
-import { EventsButton, FlashBanners } from "./mart/FlashHud";
+import { FlashBanners } from "./mart/FlashHud";
 import { createLocalLive, type LocalLive } from "@/net/localLive";
 import type { LiveStore } from "@/net/live";
 import type { Aisle, ScratchCard } from "@/shared/mart";
 import { VENUE_LABEL } from "@/shared/flash";
 import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
+import Tutorial, { tutorialSeen } from "./Tutorial";
 import Terminal from "./exchange/Terminal";
 import TraderCard from "./exchange/TraderCard";
 import TipsterShop from "./exchange/TipsterShop";
@@ -92,6 +95,7 @@ export default function CafeGame() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [username, setUsername] = useState("");
   const [entered, setEntered] = useState(false);
+  const [tour, setTour] = useState(false); // the welcome tutorial
   const [volume, setVolume] = useState(0.5);
   const [muted, setMuted] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
@@ -110,6 +114,7 @@ export default function CafeGame() {
   const [rooftop, setRooftop] = useState<RooftopGame | null>(null); // the Floor 3 window that is open (roast, telescope, photo stand, wall)
   const [mart, setMart] = useState<Aisle | null>(null); // the Pixel Mart window (which aisle you opened it at)
   const [vialShop, setVialShop] = useState(false); // Dr. Sketchy's vial shop (the secret back room)
+  const [boxSide, setBoxSide] = useState<0 | 1 | null>(null); // Floor 8: the ring corner you are standing in (you are a fighter), or null (you are watching)
   const [scratch, setScratch] = useState<ScratchCard | null>(null); // a scratch-off ticket being scratched
   const [local, setLocal] = useState<LocalLive | null>(null); // offline solo mode: the store and events run in the browser
   const [exchange, setExchange] = useState(false); // the Floor 7 Trading Terminal
@@ -129,6 +134,7 @@ export default function CafeGame() {
   const announcerRef = useRef<Announcer | null>(null);
   const arcadeMusicRef = useRef<ArcadeMusic | null>(null);
   const rooftopMusicRef = useRef<RooftopMusic | null>(null);
+  const floorMusicRef = useRef<FloorMusic | null>(null);
   const initialRef = useRef<{ username: string; pixels: string[] } | null>(null);
   const closeModal = useCallback(() => setModal(null), []);
   const playSfx = useCallback((n: SfxName) => sfxRef.current?.play(n), []);
@@ -153,7 +159,7 @@ export default function CafeGame() {
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || exchange || trader !== null || tipster || gazette !== false;
+  const anyModal = tour || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -300,6 +306,7 @@ export default function CafeGame() {
           onOpenExchange: () => setExchange(true),
           onTalkTrader: (id, npc) => setTrader({ id, npc }),
           onOpenTipster: () => setTipster(true),
+          onBoxCorner: (side) => { const n = netRef.current; if (!n || n.closed) return; void n.boxCall<{ side: 0 | 1 }>("box:corner", { side }).then((r) => { if (r.ok) setBoxSide(r.side); else flash(r.reason); }); },
           onOpenGazette: () => setGazette(""),
           onChannel: () => {
             const next = sportsFeed.nextChannel();
@@ -345,6 +352,8 @@ export default function CafeGame() {
     arcadeMusicRef.current?.setMuted(muted);
     rooftopMusicRef.current?.setVolume(volume);
     rooftopMusicRef.current?.setMuted(muted);
+    floorMusicRef.current?.setVolume(volume);
+    floorMusicRef.current?.setMuted(muted);
     if (!loaded) return;
     try { localStorage.setItem(AUDIO_KEY, JSON.stringify({ volume, muted, sfx: sfxOn, voice: voiceOn })); } catch { /* ignore */ }
   }, [volume, muted, sfxOn, voiceOn, loaded]);
@@ -367,8 +376,22 @@ export default function CafeGame() {
     rooftopMusicRef.current?.setActive(floor === 3);
   }, [floor, entered, arcade]);
 
+  // Floor 8: you are only "in the ring" while the server says your name is in your corner (the bout ended, you were timed out, or you left the floor).
+  useEffect(() => {
+    if (boxSide === null) return;
+    if (floor !== 8 || !net) { queueMicrotask(() => setBoxSide(null)); return; }
+    return net.onBox((v) => setBoxSide((s) => (s !== null && v.names[s] === username ? s : null)));
+  }, [boxSide, floor, net, username]);
+
+  // Floors 4, 5, 7 and My Room get their own ambient loop; a music item switched on in a room (DJ booth, record player, soundbar) takes over.
+  const homeVersion = useSyncExternalStore(net ? net.home.subscribe : noopSubscribe, () => (net && !net.closed ? net.home.version : 0), () => 0);
+  useEffect(() => {
+    const placed = net && !net.closed && floor === 6 ? net.home.room?.placed ?? [] : [];
+    floorMusicRef.current?.setTrack((floor === 6 ? itemTrack(placed) : null) ?? floorTrack(floor));
+  }, [floor, entered, net, homeVersion]);
+
   // Stop the audio if the player leaves the page.
-  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.dispose(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); }, []);
+  useEffect(() => () => { musicRef.current?.stop(); sfxRef.current?.stop(); announcerRef.current?.dispose(); arcadeMusicRef.current?.stop(); rooftopMusicRef.current?.stop(); floorMusicRef.current?.stop(); }, []);
 
   const selected = chars.find((c) => c.id === selectedId);
 
@@ -378,7 +401,9 @@ export default function CafeGame() {
 
   const enter = () => {
     if (!selected) return;
-    initialRef.current = { username, pixels: selected.pixels };
+    const name = getUsername(); // re-read on every join so a changed/new account name is never stale
+    setUsername(name);
+    initialRef.current = { username: name, pixels: selected.pixels };
     // Browsers only allow audio after a click, so we start it here.
     const music = (musicRef.current ??= new LofiPlayer());
     music.setVolume(volume);
@@ -406,8 +431,13 @@ export default function CafeGame() {
     roof.setVolume(volume);
     roof.setMuted(muted);
     roof.start();
+    const fm = (floorMusicRef.current ??= new FloorMusic());
+    fm.setVolume(volume);
+    fm.setMuted(muted);
+    fm.start();
     setActiveId(selected.id);
     setEntered(true);
+    setTour(!tutorialSeen(name));
   };
 
   const switchCharacter = (id: string) => {
@@ -565,6 +595,7 @@ export default function CafeGame() {
         />
       )}
       {modal === "jukebox" && <JukeboxMenu world={world} onClose={closeModal} sfx={playSfx} />}
+      {tour && <Tutorial name={username} onDone={() => setTour(false)} />}
       {modal === "floors" && (
         <FloorPicker
           current={floor}
@@ -599,13 +630,13 @@ export default function CafeGame() {
           <FlashBanners live={live} floor={floor} />
           <VialBadges live={live} flash={flash} sfx={playSfx} />
           <Hotbar live={live} enabled={!anyModal && !chatting} sfx={playSfx} toast={flash} onScratch={setScratch} />
-          <EventsButton live={live} flash={flash} />
         </>
       )}
       {net && !net.closed && <HomeHud net={net} flash={flash} sfx={playSfx} />}
       {mart && live && (
         <MartWindow live={live} home={net && !net.closed ? net.home : null} beans={netBeans >= 0 ? netBeans : beans} aisle={mart} onClose={() => setMart(null)} sfx={playSfx} onScratch={(c) => { setMart(null); setScratch(c); }} />
       )}
+      {floor === 8 && net && !net.closed && <BoxingHud net={net} side={boxSide} name={username} sfx={playSfx} onLeave={() => { void net.boxCall("box:leave"); setBoxSide(null); }} />}
       {vialShop && live && <VialShop live={live} beans={netBeans >= 0 ? netBeans : beans} onClose={() => setVialShop(false)} sfx={playSfx} />}
       {scratch && (
         <div className="fixed inset-0 z-30 grid place-items-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-label="Scratch-off ticket">

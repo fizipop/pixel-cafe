@@ -3,13 +3,13 @@
 // fictional play currency, never bought with real money, cashed out or traded. Nothing here is a wearable or a cosmetic:
 // snack effects are short-lived particle trails and a little speed.
 
-export type MartItem = "beast" | "popstar" | "biscuit" | "takis" | "slushie" | "honeybun" | "scratch" | "confetti" | "airhorn" | "snowball" | "bag";
-export const MART_ITEMS: MartItem[] = ["beast", "popstar", "biscuit", "takis", "slushie", "honeybun", "scratch", "confetti", "airhorn", "snowball", "bag"];
+export type MartItem = "beast" | "popstar" | "biscuit" | "takis" | "slushie" | "honeybun" | "cookieshake" | "scratch" | "confetti" | "airhorn" | "snowball" | "bag";
+export const MART_ITEMS: MartItem[] = ["beast", "popstar", "biscuit", "takis", "slushie", "honeybun", "cookieshake", "scratch", "confetti", "airhorn", "snowball", "bag"];
 export const isMartItem = (v: unknown): v is MartItem => MART_ITEMS.includes(v as MartItem);
 
 /** Where it is sold: the glass coolers, the snack rack, the slushie machine, or the register counter. */
 export type Aisle = "cooler" | "rack" | "slushie" | "register" | "home";
-export type EffectKind = "beast" | "popstar" | "biscuit" | "takis" | "slushie" | "honeybun";
+export type EffectKind = "beast" | "popstar" | "biscuit" | "takis" | "slushie" | "honeybun" | "cookieshake";
 export type Trail = "spark" | "star" | "honey" | "fire" | "frost" | "notes";
 
 export type ItemDef = {
@@ -22,6 +22,7 @@ export const MART: Record<MartItem, ItemDef> = {
   biscuit: { name: "Slopeyes Honey Biscuit Sandwich", price: 20, aisle: "rack", use: "effect", blurb: "Warm, flaky and golden. A honey sparkle aura and a cozy \"SO GOOD\" for 60 seconds." },
   takis: { name: "Turbo Takis", price: 15, aisle: "rack", use: "effect", blurb: "Flame-rolled chips in a purple and red bag. A spicy fire-puff trail and steam out of your ears." },
   slushie: { name: "Brainfreeze Blue Raz Slushie", price: 12, aisle: "slushie", use: "effect", blurb: "Straight from the slushie machine. A neon blue frost trail and an icy aura for 60 seconds." },
+  cookieshake: { name: "Prime Cookies n Cream Shake", price: 18, aisle: "cooler", use: "effect", blurb: "Thick, ice-cold and loaded with cookie crumbles. A creamy sparkle trail and a smooth +20% walk speed for 60 seconds." },
   honeybun: { name: "Choco-Munch Glazed Honey Bun", price: 10, aisle: "rack", use: "effect", blurb: "The classic gas-station pastry. A sugar-rush speed burst and happy music notes." },
   scratch: { name: "Lucky Bean Scratch-Off", price: 20, aisle: "register", use: "scratch", blurb: "Scratch six squares. Match three Cafe Bean prizes to win." },
   confetti: { name: "Confetti Cannon", price: 15, aisle: "register", use: "toy", blurb: "A burst of confetti for the whole room to see." },
@@ -38,6 +39,7 @@ export const EFFECTS: Record<EffectKind, EffectDef> = {
   biscuit: { ms: 60_000, speed: 1, trail: "honey", popup: "SO GOOD" },
   takis: { ms: 30_000, speed: 1, trail: "fire", emote: "steam" },
   slushie: { ms: 60_000, speed: 1, trail: "frost" },
+  cookieshake: { ms: 60_000, speed: 1.2, trail: "star", popup: "SO CREAMY" },
   honeybun: { ms: 20_000, speed: 1.5, trail: "notes" },
 };
 export const isEffect = (i: MartItem): i is EffectKind => MART[i].use === "effect";

@@ -167,7 +167,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
           <button className={`px-btn w-full !py-1 ${dec.on ? "active" : ""}`} aria-pressed={dec.on} onClick={() => home.setDecorate({ on: !dec.on, hold: null, sel: null, blueprint: false, spot: null })}>{dec.on ? "✔ Decorate mode ON" : "Decorate mode"}</button>
           {dec.on ? (
             <>
-              <p className="text-sm text-latte">Pick an item, then click the room to place it (green = OK, red = blocked). Click an item to select it, drag to move. H flips it left-right, V top-bottom, Delete stores it.</p>
+              <p className="text-sm text-latte">Pick an item, then click the room to place it (green = OK, red = blocked). Click a placed item to select it, then Flip or Remove it (or drag to move). H flips it left-right, V top-bottom, Delete removes it to your storage.</p>
               <div className="flex gap-1" role="toolbar" aria-label="Flip">
                 <button className="px-btn secondary flex-1 !px-1 !py-0 text-sm" disabled={!dec.hold && !sel} title="Flip horizontal (H)" aria-label="Flip horizontal" onClick={() => flipBy(1)}>↔ Flip H <kbd>H</kbd></button>
                 <button className="px-btn secondary flex-1 !px-1 !py-0 text-sm" disabled={(!dec.hold && !sel) || selDef?.kind === "wall" || (!!dec.hold && DECOR_BY_ID.get(dec.hold)?.kind === "wall")} title="Flip vertical (V)" aria-label="Flip vertical" onClick={() => flipBy(2)}>↕ Flip V <kbd>V</kbd></button>
@@ -177,7 +177,8 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
                 <div className="bg-bark p-2">
                   <p className="text-cream">Selected: <b>{selDef.name}</b></p>
                   <div className="mt-1 flex gap-1">
-                    <button className="px-btn secondary !px-2 !py-0" onClick={() => { home.setDecorate({ sel: null }); void home.actions.stow(sel.uid).then((r) => say(r)); }}>Store</button>
+                    <button className="px-btn secondary !px-2 !py-0" onClick={() => flipBy(1)}>↔ Flip</button>
+                    <button className="px-btn danger !px-2 !py-0" onClick={() => { home.setDecorate({ sel: null }); void home.actions.stow(sel.uid).then((r) => say(r)); }}>🗑 Remove</button>
                   </div>
                 </div>
               )}
@@ -194,7 +195,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
                     <input className="px-input w-full !py-0.5" type="search" placeholder="Search items…" aria-label="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
                     {dtab === "surfaces" && <p className="text-xs text-latte">Desks, tables and stands hold the small things: drop a console, lamp or trophy near one and it snaps flat onto the top, then moves and turns with it.</p>}
                     <ul className="max-h-48 space-y-1 overflow-y-auto" aria-label={dtab === "surfaces" ? "Surfaces and tabletop items" : "Inventory"}>
-                      {list.length === 0 && <li className="text-latte">{inv.length === 0 ? "Nothing in storage. Buy decor at Yes Frills & Beyond (Floor 5)." : "Nothing matches."}</li>}
+                      {list.length === 0 && <li className="text-latte">{inv.length === 0 ? "Nothing in storage. Buy decor at Yes Frills & Beyond (Floor 4)." : "Nothing matches."}</li>}
                       {list.map((d) => {
                         const tier = tierOf(d.price);
                         return (
@@ -211,7 +212,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
                 <div className="space-y-1">
                   <p className="text-xs text-latte">Let your pets out into the room ({room.pets.length}/{MAX_PETS_OUT}). Click one to pat it.</p>
                   <ul className="max-h-64 space-y-1 overflow-y-auto overflow-x-hidden" aria-label="Your pets">
-                    {(h?.pets ?? []).length === 0 && <li className="text-latte">No pets yet. Adopt one at Yes Frills &amp; Beyond (Floor 5).</li>}
+                    {(h?.pets ?? []).length === 0 && <li className="text-latte">No pets yet. Adopt one at Yes Frills &amp; Beyond (Floor 4).</li>}
                     {PETS.concat([SECRET_PET]).filter((p) => h?.pets?.includes(p.id)).map((p) => {
                       const out = room.pets.includes(p.id);
                       return (

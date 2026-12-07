@@ -13,7 +13,8 @@ import { shownBalance } from "@/shared/vials";
 import { HomeStore } from "./home";
 import type { PosterLatest, PosterTicket, PosterView } from "@/shared/posters";
 import type { BoxAck, FeedAck, HomeAck, HomeEvent, HomeView, PosterEvent, RoomEvent, UseAck } from "@/shared/protocol";
-import type { MartEvent } from "@/shared/protocol";
+import type { BoxEvent, MartEvent } from "@/shared/protocol";
+import type { BoxView } from "@/shared/boxing";
 import type { MartItem } from "@/shared/mart";
 import type { Venue } from "@/shared/flash";
 import type { WorldAction, WorldState } from "@/game/worldState";
@@ -75,6 +76,10 @@ export class NetClient {
   poker: PokerView | null = null;
   pool: PoolView | null = null;
   fighter: FighterView | null = null;
+  /** Floor 8: the boxing ring as the server last described it (who is in it, the live bout). Replaced, never mutated. */
+  box: BoxView | null = null;
+  /** Listeners for the hits, knockdowns and bell in each ring snapshot (sounds and callouts). */
+  private boxListeners = new Set<(v: BoxView) => void>();
   /** The Floor 4 party table you are sitting at (lobby, game, result); null when you are not at one. */
   party: PartyView | null = null;
   /** The Pixel Mart backpack, snack effects, crown, Happy Hour and bean rain (see ./live.ts). */
@@ -184,6 +189,7 @@ export class NetClient {
     socket.on("pk:state", (p: PokerView | null) => { this.poker = p; this.emit(); });
     socket.on("pl:state", (p: PoolView | null) => { this.pool = p; this.emit(); });
     socket.on("fg:state", (p: FighterView | null) => { this.fighter = p; this.emit(); });
+    socket.on("box:state", (p: BoxView) => { this.box = p; this.boxListeners.forEach((fn) => fn(p)); this.emit(); });
     socket.on("pty:state", (p: PartyView | null) => { this.party = p; this.emit(); });
     socket.on("disconnect", () => {
       this.closed = true;
@@ -307,6 +313,13 @@ export class NetClient {
   ex<T = object>(event: ExchangeEvent, payload?: unknown): Promise<Ack<T>> {
     return this.request<T>(event, payload, "The exchange didn't answer. Try again.");
   }
+  /** Floor 8: step into a corner, ask for the ring, leave it. Resolves with the server's answer (never throws). */
+  boxCall<T = object>(event: BoxEvent, payload?: unknown): Promise<Ack<T>> {
+    return this.request<T>(event, payload, "The ring didn't answer. Try again.");
+  }
+  /** Your held buttons in the ring (fire-and-forget; only sent when they change). */
+  sendBoxInput(bits: number) { if (!this.closed) this.socket.emit("box:input", { bits }); }
+  onBox(fn: (v: BoxView) => void) { this.boxListeners.add(fn); return () => { this.boxListeners.delete(fn); }; }
   /** A Floor 3 request (roasting, star wishes, Polaroids). Resolves with the server's answer (never throws). */
   roof<T = object>(event: RooftopEvent, payload?: unknown): Promise<Ack<T>> {
     return this.request<T>(event, payload, "The rooftop didn't answer. Try again.");

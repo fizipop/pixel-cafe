@@ -296,7 +296,7 @@ test("you can only trade from Floor 7", () => {
   r.add("a");
   const o = r.ex("a", "ex:order", { sym: "BEAN", side: "buy", qty: 1 });
   assert.equal(o.ok, false);
-  assert.match(o.reason, /Floor 7/);
+  assert.match(o.reason, /Floor 5/);
   assert.equal(r.beans("a"), 2000);
   assert.equal(r.ex("a", "ex:join").ok, true); // looking is fine
 });

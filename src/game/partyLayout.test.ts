@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { NavGrid } from "./pathing.ts";
 import { WORLD_H, WORLD_W } from "./constants.ts";
-import { FLOORS, FLOOR4_X, FLOOR7_X, FLOOR_NAMES, STAIRS, WORLD_TOTAL_W, clampToFloor, floorBounds, floorOfSeat, floorOfX, floorX0 } from "../shared/floors.ts";
+import { FLOORS, FLOOR4_X, FLOOR8_X, FLOOR_NAMES, STAIRS, WORLD_TOTAL_W, clampToFloor, floorBounds, floorOfSeat, floorOfX, floorX0 } from "../shared/floors.ts";
 import { DJ_BOOTH, PARTY_TABLES, loungeSeats, partySeats, partySolids, partyTable, partyWalls } from "./partyLayout.ts";
 import { BOT_NAMES, PARTY_INFO, PARTY_KINDS, partySeatInfo } from "../shared/party/common.ts";
 import { PARTY_CROWD } from "./crowd.ts";
@@ -14,10 +14,10 @@ import { buildSeats } from "./layout.ts";
 const nav = () => new NavGrid(WORLD_TOTAL_W, WORLD_H, [...partySolids(STAIRS[4].solid), ...partyWalls()]);
 
 test("floor 4 is a real floor: named, in the shared world, clamped, with its own elevator", () => {
-  assert.deepEqual(FLOORS, [1, 2, 3, 4, 5, 7]); // (Floor 6 is the private rooms: not on the elevator; Floor 7 is Bean Street Exchange)
+  assert.deepEqual(FLOORS, [1, 2, 3, 4, 5, 7, 8]); // (Floor 6 is the private rooms: not on the elevator; Floor 7 is Bean Street Exchange)
   assert.match(FLOOR_NAMES[4], /Party Games/);
   assert.equal(floorX0(4), FLOOR4_X);
-  assert.equal(WORLD_TOTAL_W, FLOOR7_X + WORLD_W, "Floor 7 (Bean Street Exchange) is the last room in the shared world, past the private rooms");
+  assert.equal(WORLD_TOTAL_W, FLOOR8_X + WORLD_W, "Floor 8 (the boxing club) is the last room in the shared world");
   assert.equal(floorOfX(FLOOR4_X + 300), 4);
   assert.equal(floorOfX(FLOOR4_X - 200), 3);
   assert.deepEqual(floorBounds(4), { x: FLOOR4_X, y: 0, w: WORLD_W, h: WORLD_H });

@@ -46,6 +46,11 @@ function write(key: string, value: unknown): boolean {
   }
 }
 
+/** Remember the account name so the cafe always greets (and joins) you under your current name. */
+export function setUsername(name: string): void {
+  try { if (name) localStorage.setItem(USERNAME_KEY, name); } catch { /* storage blocked */ }
+}
+
 export function getUsername(): string {
   try {
     const existing = localStorage.getItem(USERNAME_KEY);
