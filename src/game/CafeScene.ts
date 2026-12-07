@@ -298,7 +298,7 @@ export class CafeScene extends Phaser.Scene {
     const offPerf = perfStore.subscribe(() => this.applyPerf());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, offPerf);
     // browser zoom-out / window resize makes the canvas bigger: keep the view inside the player's own floor
-    const onResize = () => this.fitCameraZoom();
+    const onResize = () => { if (!this.viewLocked) this.fitCameraZoom(); };
     this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, onResize));
     cam.setBounds(0, -CAM_TOP, WORLD_W, WORLD_H + CAM_TOP); // Floor 1; changeFloor() moves this to the floor you travel to
@@ -904,6 +904,18 @@ export class CafeScene extends Phaser.Scene {
 
   // --------------------------------------------------------- public hooks
 
+  /** True while a full-screen game (bowling) is up: the camera stays exactly where it was, whatever resizes or resets happen behind it. */
+  private viewLocked = false;
+  lockView(locked: boolean) {
+    if (locked === this.viewLocked) return;
+    this.viewLocked = locked;
+    const cam = this.cameras.main;
+    if (locked) { cam.stopFollow(); return; }
+    this.fitCameraZoom();
+    cam.startFollow(this.hitbox, true, 0.12, 0.12);
+    cam.setFollowOffset(0, CAM_LOOK_UP);
+  }
+
   /** Called by React when a modal opens/closes so typing doesn't walk the character. */
   setInputEnabled(enabled: boolean) {
     this.inputEnabled = enabled;
@@ -1191,6 +1203,7 @@ export class CafeScene extends Phaser.Scene {
       this.avatar.setCrop();
     }
     this.floor = floor;
+    this.lockView(false); // travelling always releases a held view
     for (const r of this.remotes.values()) { this.bubbles.clear(r.id); r.destroy(); }
     this.remotes.clear();
     if (seats) mergeRemoteSeats(this.seats, seats, this.selfOcc, (id) => this.evictNpc(id));
@@ -1348,6 +1361,7 @@ export class CafeScene extends Phaser.Scene {
    * one in the world. Only the active floor's rectangle is ever in view.
    */
   private fitCameraZoom() {
+    if (this.viewLocked) return;
     const cam = this.cameras.main;
     const b = floorBounds(this.floor);
     const base = 2 * perfStore.profile.renderScale;

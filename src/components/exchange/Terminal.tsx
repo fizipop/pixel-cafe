@@ -1,4 +1,5 @@
 "use client";
+import { guides } from "@/lib/guides";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NetClient } from "@/net/client";
 import type { SfxName } from "@/lib/sfx";
@@ -100,6 +101,7 @@ function Book({ spec, price, sess, gm, floatM }: { spec: (typeof TICKERS)[number
 }
 
 export default function Terminal({ net, onClose, sfx, onGazette }: { net: NetClient; onClose: () => void; sfx: (n: SfxName) => void; onGazette?: (sym: string) => void }) {
+  useEffect(() => { guides.request("exchange"); }, []);
   const f = useExchange();
   const [, tick] = useState(0);
   useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 1000); return () => window.clearInterval(t); }, []);
@@ -212,7 +214,7 @@ export default function Terminal({ net, onClose, sfx, onGazette }: { net: NetCli
                 <button key={g.id} role="tab" aria-selected={group === g.id} className={`px-btn !px-2 !py-1 !text-[0.5rem] ${group === g.id ? "" : "secondary"}`} onClick={() => setGroup(g.id)}>{g.label}</button>
               ))}
             </div>
-            <ul className="min-h-0 flex-1 overflow-y-auto" data-testid="ex-list">
+            <ul className="min-h-0 flex-1 overflow-y-auto" data-testid="ex-list" data-guide="ex-list">
               {list.map((t) => {
                 const ti = TICKER_INDEX[t.sym], d = f.day[ti] ?? 0, h = (f.halts[ti] ?? 0) > gm, closed = !quoteFor(t, 1, sessionOf(t, gm)).tradable;
                 const held = acct.pos.some((p) => p.sym === t.sym) || acct.opts.some((o) => o.sym === t.sym);

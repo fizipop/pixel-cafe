@@ -14,6 +14,8 @@ export type CafeHandle = {
   setCharacter: (pixels: string[]) => void;
   /** Pause/resume keyboard control (used while a React modal is open). */
   setInputEnabled: (enabled: boolean) => void;
+  /** Freeze the world camera (position, zoom, bounds) while a full-screen game such as bowling is up; unfreezing refits it. */
+  lockView: (locked: boolean) => void;
   serveDrink: (kind: DrinkKind, rating: Rating) => void;
   talkToBarista: () => void;
   /** Show a speech bubble over an NPC (the trader card's reply). */
@@ -86,6 +88,7 @@ export function createCafeGame(
   return {
     setCharacter: (pixels) => game.registry.set("pixels", pixels),
     setInputEnabled: (enabled) => scene()?.setInputEnabled(enabled),
+    lockView: (locked) => scene()?.lockView(locked),
     serveDrink: (kind, rating) => scene()?.serveDrink(kind, rating),
     talkToBarista: () => scene()?.talkToBarista(),
     npcSay: (id, text) => scene()?.npcSay(id, text),
