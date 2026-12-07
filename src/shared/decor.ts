@@ -251,7 +251,9 @@ export type Flip = 0 | 1 | 2 | 3;
 /** Floor items: x, y are floor cells (they can be negative in a wing). Wall items: x is the column, y is the floor row the wall stands on and `wr` the wall row (0 top .. 2 bottom). */
 export type Placed = { uid: string; id: string; x: number; y: number; st: number; wr?: number; /** mirrored left-right / top-bottom (saved only when true) */ fx?: boolean; fy?: boolean };
 /** What the server saves for each player: what they own, what is placed where, the paint, floor and scenery, the wings, and the paid styles they unlocked. */
-export type HomeRecord = { owned: Record<string, number>; placed: Placed[]; wall: string; floor: string; scenery: string; styles: string[]; wings: Wing[]; credits: number; seq: number; /** pets you own, and which of them are out in the room */ pets: string[]; petsOut: string[]; /** the pet that walks around the cafe with you (null = none) */ companion: string | null; /** each pet's XP (its level and evolution stage follow from it) */ petXp: Record<string, number>; /** pet snacks you are carrying */ snacks: Record<string, number> };
+export type HomeRecord = { owned: Record<string, number>; placed: Placed[]; wall: string; floor: string; scenery: string; styles: string[]; wings: Wing[]; credits: number; seq: number; /** pets you own, and which of them are out in the room */ pets: string[]; petsOut: string[]; /** the pet that walks around the cafe with you (null = none) */ companion: string | null; /** each pet's XP (its level and evolution stage follow from it) */ petXp: Record<string, number>; /** pet snacks you are carrying */ snacks: Record<string, number>; /** true once the free starter pack has been handed out (so stowing it never makes it come back) */ starter?: true };
+/** What a brand-new room starts with, free: somewhere to sit, light, a rug and a poster, so the room is never bare on first open. */
+export const STARTER_PACK = ["beanbag", "lamp", "rug_checker", "poster"] as const;
 export const emptyHome = (): HomeRecord => ({ owned: {}, placed: [], wall: "cream", floor: "hardwood", scenery: "suburban", styles: [], wings: [], credits: 0, seq: 0, pets: [], petsOut: [], companion: null, petXp: {}, snacks: {} });
 
 export const isFlip = (v: unknown): v is Flip => v === 0 || v === 1 || v === 2 || v === 3;
@@ -414,6 +416,7 @@ export function cleanHome(raw: unknown): HomeRecord {
   const out = emptyHome();
   if (!raw || typeof raw !== "object") return out;
   const r = raw as Record<string, unknown>;
+  if (r.starter === true) out.starter = true;
   if (r.owned && typeof r.owned === "object") for (const [id, n] of Object.entries(r.owned)) if (DECOR_BY_ID.has(id) && typeof n === "number" && Number.isInteger(n) && n > 0) out.owned[id] = Math.min(MAX_OWNED, n);
   const paid = (s: string) => (wallStyle(s)?.price ?? floorStyle(s)?.price ?? sceneryStyle(s)?.price ?? 0) > 0;
   if (Array.isArray(r.styles)) out.styles = [...new Set(r.styles.filter((s): s is string => typeof s === "string" && paid(s)))].slice(0, 60);

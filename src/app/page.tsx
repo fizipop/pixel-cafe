@@ -42,7 +42,7 @@ const CUP = [
 const FEATURES = [
   { title: "Draw yourself", text: "No presets. Paint your own pixel character in a real pixel editor, and keep as many outfits as you like." },
   { title: "Stay anonymous", text: "You get a random name like MistyMuffin472. No real name, no photo, no profile to curate." },
-  { title: "Hang out", text: "Walk around with other real people, chat with whoever is nearby, make a drink, change the music and weather together, play Tic-Tac-Toe, sign the guestbook, claim a private table with friends, vote for the best outfit of the day, or ride the elevator up to the Arcade and the Rooftop Lounge." },
+  { title: "Hang out", text: "Walk around with other real people, chat with whoever is nearby, make a drink, change the music and weather together, play Tic-Tac-Toe, sign the guestbook, claim a private table with friends, vote for the best outfit of the day, decorate your own room, or ride the elevator up to the Arcade, the Exchange, the Boxing Club and the Rooftop Lounge." },
 ];
 
 const ROADMAP = [
@@ -69,7 +69,13 @@ const ROADMAP = [
   { name: "Neon Drift GP: a top-down three-lap circuit race with turbo pads, oil slicks and drifting, against three CPU racers. Podium finishes pay beans and your fastest lap is saved", status: "Open now" },
   { name: "Beat Battle: four falling arrows synced to a chiptune beat, Sick / Good / Miss timing, combos and a tug-of-war with a rival DJ. Ranks S to D pay beans and save your high score", status: "Open now" },
   { name: "Arcade Leaderboards: top Penguin Cross cash-outs, fastest Neon Drift laps, Beat Battle high scores, Pixel Fighter win streaks, biggest To the Moon multipliers and richest beans", status: "Open now" },
-  { name: "Floor 6 · Rooftop Lounge: pick any floor from the elevator, then step out under fairy lights and a twinkling night skyline, with its own cozy piano, breeze and rain soundtrack", status: "Open now" },
+  { name: "Floor 3 · Party Games: Spelling Bee, UNO, Sketch, Trivia and Pass the Bomb, with NPCs who join if you are solo", status: "Open now" },
+  { name: "Floor 4 · Yes Frills & Beyond: groceries, energy drinks, scratchers and home decor, plus Dr. Sketchy's temporary vials", status: "Open now" },
+  { name: "My Room: your own private room to decorate, with a starter set, a drawer of decor and up to 10 guests", status: "Open now" },
+  { name: "Floor 5 · Bean Street Exchange: a live trading floor with 24 tickers and twelve trader NPCs, all in pretend Cafe Beans", status: "Open now" },
+  { name: "Floor 6 · Fight Night Boxing Club: a real-time ring (jab, heavy, block, dodge) with practice bots if nobody is around", status: "Open now" },
+  { name: "Bowling Alley: a full ten-frame game with aim, power and spin, next to the Arcade", status: "Open now" },
+  { name: "Floor 7 · Rooftop Lounge: pick it from the elevator, then step out under fairy lights and a twinkling night skyline, with its own cozy piano, breeze and rain soundtrack", status: "Open now" },
   { name: "Campfire & marshmallows: sit on a log by the fire and roast one golden-brown (don't burn it) for a few bonus Cafe Beans", status: "Open now" },
   { name: "Stargazing telescope: named constellations, shooting stars and anonymous wishes for other stargazers to read", status: "Open now" },
   { name: "Rooftop Polaroids: a group photo of everyone up there, pinned to a shared wall that is saved on the server", status: "Open now" },

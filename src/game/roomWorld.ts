@@ -43,6 +43,8 @@ export class RoomWorld {
   private nextScene = 0;
   private chunks = new Map<string, { tex: Phaser.Textures.CanvasTexture; img: Phaser.GameObjects.Image }>();
   private shellKey = "";
+  /** The window openings (world px): the outdoor picture is only visible through these, never past the room's walls. */
+  private holes: { x: number; y: number; w: number; h: number }[] = [];
   private doorImg: Phaser.GameObjects.Image;
   private spotTxt: Phaser.GameObjects.Text;
   private views = new Map<string, View>();
@@ -136,6 +138,7 @@ export class RoomWorld {
   private sync(r: RoomView) {
     const placed = r.placed;
     const holes = placed.map((p) => apertureOf(p)).filter((a): a is NonNullable<typeof a> => !!a);
+    this.holes = holes;
     const key = JSON.stringify([r.wings, r.wall, r.floor, holes]);
     if (key !== this.shellKey) { this.shellKey = key; this.buildShell(r.wings, r.wall, r.floor, holes); }
     this.sceneId = r.scenery;
@@ -186,7 +189,18 @@ export class RoomWorld {
     this.nextScene = time + 130;
     const cam = this.scene.cameras.main, wv = cam.worldView, K = SCENERY_SCALE;
     const view = { x: Math.floor((wv.x - FLOOR6_X) / K) - 6, y: Math.floor(wv.y / K) - 6, w: Math.ceil(wv.width / K) + 12, h: Math.ceil(wv.height / K) + 12 };
-    paintScenery(this.sceneTex.getContext(), scenery, this.sceneTex.width, this.sceneTex.height, time / 1000, view);
+    const ctx = this.sceneTex.getContext();
+    paintScenery(ctx, scenery, this.sceneTex.width, this.sceneTex.height, time / 1000, view);
+    // keep the picture only behind the windows: everywhere else (past the walls, around the house) is plain dark floor, so no
+    // lawn, roof or neighbouring-floor colour bleeds past the room's boundary
+    ctx.save();
+    if (!this.holes.length) ctx.clearRect(0, 0, this.sceneTex.width, this.sceneTex.height); // no windows: no picture at all
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    for (const h of this.holes) ctx.rect(Math.floor((h.x - FLOOR6_X) / K), Math.floor(h.y / K), Math.ceil(h.w / K) + 1, Math.ceil(h.h / K) + 1);
+    ctx.fill();
+    ctx.restore();
     this.sceneTex.refresh();
   }
 

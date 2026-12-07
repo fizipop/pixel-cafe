@@ -74,7 +74,7 @@ export default function SpyGuide() {
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="text-sm text-latte">{cur.step + 1}/{cur.def.steps.length}</span>
           <span className="flex gap-1">
-            <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.skipAll()} data-testid="spy-skip">Skip All</button>
+            <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.finish()} data-testid="spy-skip" title="Skip this tip. Other floors and games still get theirs.">Skip</button>
             {cur.step > 0 && <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.back()}>Back</button>}
             <button className="px-btn !px-2 !py-0.5 text-sm" onClick={() => guides.next()} data-testid="spy-next">{last ? "Got It" : "Next"}</button>
           </span>

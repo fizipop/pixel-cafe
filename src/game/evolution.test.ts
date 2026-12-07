@@ -82,7 +82,7 @@ test("long names fit: the Grandmaster Bean Wyvern and every other label are cut 
   assert.match(row, /min-w-0 space-y-1/, "the row itself can shrink");
   assert.match(hud, /min-w-0 flex-1 truncate/, "the pet menu button");
   assert.match(hud, /overflow-x-hidden/); assert.match(hud, /break-words/);
-  assert.match(game, /min-w-0 truncate text-amber/, "even a very long username"); assert.match(game, /min-w-0 truncate text-mint/);
+  assert.match(game, /min-w-0 truncate text-amber/, "even a very long username"); assert.match(game, /min-w-0 break-words leading-tight text-mint/, "the floor name wraps instead of being cut: 'Floor 5 · Bean Street Exchange' shows in full");
   assert.match(game, /whitespace-nowrap text-latte/, "the Beans line never wraps away");
   assert.match(game, /px-input w-full min-w-0/);
 });

@@ -176,13 +176,13 @@ export default function BoxingHud({ net, side, name, sfx, onLeave }: { net: NetC
   const me = side !== null ? f?.[side] : null;
   const clock = `${Math.floor(view.clock / 60000)}:${String(Math.floor(view.clock / 1000) % 60).padStart(2, "0")}`;
   const downed = f?.find((x) => x.act === "down");
-  const ring = view.mode === "waiting" ? `${view.names[0] ?? "Red corner"} is waiting for a challenger. Step into the ${view.names[0] ? "blue" : "red"} corner (E)!` : "";
+  const ring = view.mode === "waiting" ? (side !== null ? `${view.names[side] ?? "You"} (you) in the ${side === 0 ? "red" : "blue"} corner: waiting for a challenger…` : `${view.names[0] ?? "Red corner"} is waiting for a challenger. Step into the ${view.names[0] ? "blue" : "red"} corner (E)!`) : "";
   const touch = (bit: number, label: string, cls = "") => (
     <button key={label} className={`px-btn !px-3 !py-2 select-none touch-none ${cls}`} onPointerDown={(e) => { e.preventDefault(); setBit(bit, true); }} onPointerUp={() => setBit(bit, false)} onPointerLeave={() => setBit(bit, false)} onPointerCancel={() => setBit(bit, false)}>{label}</button>
   );
 
   return (
-    <div className="pointer-events-none absolute left-1/2 top-12 z-20 w-[min(94vw,660px)] -translate-x-1/2" role="region" aria-label="Boxing ring" data-testid="boxing-hud" data-guide="boxing-hud">
+    <div className="pointer-events-none absolute left-1/2 top-[6.25rem] z-20 w-[min(94vw,660px)] -translate-x-1/2" role="region" aria-label="Boxing ring" data-testid="boxing-hud" data-guide="boxing-hud">
       <div className="border-2 border-[#5a3a52] bg-[#0a0716]/90 p-1 shadow-[0_0_24px_#d9304a55]">
         {f ? (
           <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2 px-1 pb-1">
@@ -219,7 +219,7 @@ export default function BoxingHud({ net, side, name, sfx, onLeave }: { net: NetC
         <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
           <p className="text-sm text-latte">
             {fighting ? <><b className="text-cream">A / D</b> walk · <b className="text-cream">J</b> jab · <b className="text-cream">K</b> heavy · <b className="text-cream">L</b>/<b className="text-cream">Shift</b> block · <b className="text-cream">Space</b> dodge</>
-              : side !== null && me ? "Waiting for the bell…" : "🎟️ Ringside: you are watching live. Step into an open corner (E) to fight."}
+              : side !== null ? (view.mode === "waiting" ? `You are in the ${side === 0 ? "red" : "blue"} corner. Wait for a challenger, or spar a practice bot.` : me ? "Waiting for the bell…" : "Get ready…") : "🎟️ Ringside: you are watching live. Step into an open corner (E) to fight."}
           </p>
           {side !== null && <button className="px-btn secondary !py-0.5" onClick={onLeave}>{view.mode === "fight" || view.mode === "countdown" ? "Forfeit" : "Leave ring"}</button>}
         </div>

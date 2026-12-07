@@ -116,12 +116,19 @@ const OUTFIT_RANGE = 46;
 const CAT_RANGE = 40;
 const MACHINE_RANGE = 40;
 const STAIRS_RANGE = 46;
+/** Score bonus (lower wins) so the elevator and the doors always beat an NPC who happens to stand next to them. */
+const EXIT_BONUS = 40;
 const MART_RANGE = 40;
 const ROOF_RANGE = 44; // telescope / photo stand / Polaroid Wall prompts
 const CUP_MS = 60_000;
 /** The camera may scroll this far above a floor's back wall, so the HUD's top bar sits over a dark "ceiling" band
  *  instead of covering what hangs on the wall (the sports lounge's big screen and its sign, the cabinet marquees). */
 export const CAM_TOP = 64;
+/** CSS pixels the HUD keeps over the left edge (profile column) and the bottom edge (chat + hint bars): the camera may scroll this far past a floor so nothing at its edge hides behind them. */
+export const HUD_LEFT_PX = 256;
+export const HUD_BOTTOM_PX = 150;
+/** Inside My Room the room-controls panel sits on the right: the camera may scroll that far past the arena so the room isn't choked by it. */
+export const HUD_RIGHT_ROOM_PX = 300;
 /** How far above the player the camera centres (world px). */
 export const CAM_LOOK_UP = 64;
 
@@ -301,7 +308,7 @@ export class CafeScene extends Phaser.Scene {
     const onResize = () => { if (!this.viewLocked) this.fitCameraZoom(); };
     this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, onResize));
-    cam.setBounds(0, -CAM_TOP, WORLD_W, WORLD_H + CAM_TOP); // Floor 1; changeFloor() moves this to the floor you travel to
+    this.fitCameraZoom(); // also sets the camera bounds (Floor 1 here; changeFloor() moves them to the floor you travel to)
     // the ceiling band above each floor (what the camera shows behind the HUD's top bar)
     for (const [x0, col] of [[0, 0x140d08], [FLOOR2_X, 0x0a0716], [FLOOR3_X, 0x0b1020], [FLOOR4_X, 0x120a22], [FLOOR5_X, 0x1a1a14], [FLOOR6_X, 0x0b0814], [FLOOR7_X, 0x06081a], [FLOOR8_X, 0x0c0612]] as const) this.add.rectangle(x0, -CAM_TOP, WORLD_W, CAM_TOP, col).setOrigin(0).setDepth(0);
     cam.startFollow(this.hitbox, true, 0.12, 0.12);
@@ -1064,10 +1071,10 @@ export class CafeScene extends Phaser.Scene {
     if (cd <= CAT_RANGE) offer(cd - 6, { kind: "cat" }); // the cat is small and cute: it wins ties
     const sp = STAIRS[this.floor].spot;
     const sd = Math.hypot(px - sp.x, py - sp.y);
-    if (sd <= STAIRS_RANGE) offer(sd, { kind: "elevator" });
+    if (sd <= STAIRS_RANGE) offer(sd - EXIT_BONUS, { kind: "elevator" }); // exits beat an NPC standing by them
     if (this.floor === 1) {
       const dd = Math.hypot(px - STORE_FRONT.spot.x, py - STORE_FRONT.spot.y);
-      if (dd <= MART_RANGE + 10) offer(dd, { kind: "storedoor" });
+      if (dd <= MART_RANGE + 10) offer(dd - EXIT_BONUS, { kind: "storedoor" });
     }
     if (this.floor === 5) {
       for (const f of MART_FIXTURES) {
@@ -1077,7 +1084,7 @@ export class CafeScene extends Phaser.Scene {
       const vd = Math.hypot(px - VENDOR_SPOT.x, py - VENDOR_SPOT.y);
       if (vd <= MART_RANGE + 6) offer(vd - 4, { kind: "vendor" });
       const ed = Math.hypot(px - STORE_EXIT.spot.x, py - STORE_EXIT.spot.y);
-      if (ed <= MART_RANGE + 10) offer(ed, { kind: "storeexit" });
+      if (ed <= MART_RANGE + 10) offer(ed - EXIT_BONUS, { kind: "storeexit" });
     }
     if (this.floor === 7) {
       for (const dk of DESKS) {
@@ -1095,7 +1102,7 @@ export class CafeScene extends Phaser.Scene {
     }
     if (this.floor === 6 && this.roomWorld) {
       const rd = Math.hypot(px - DOOR.spot.x, py - DOOR.spot.y);
-      if (rd <= DOOR.reach) offer(rd, { kind: "roomdoor" });
+      if (rd <= DOOR.reach) offer(rd - EXIT_BONUS, { kind: "roomdoor" });
       for (const it of this.roomWorld.targets()) { const d = Math.hypot(px - it.x, py - it.y); if (d <= 44) offer(d - 2, { kind: "roomitem", item: it }); }
       for (const seat of this.roomWorld.seats()) { if (!this.seats.isFree(seat.id)) continue; const d = Math.hypot(px - seat.exit.x, py - seat.exit.y); if (d <= SEAT_RANGE) offer(d, { kind: "seat", seat }); }
     }
@@ -1170,7 +1177,7 @@ export class CafeScene extends Phaser.Scene {
       case "cat": return "Press E to pet Biscuit";
       case "elevator":
         if (!this.net) return "The elevator needs the cafe server\n(npm run dev:all)";
-        return "Press E to use the elevator\n(Floors 1 · 2 · 3 · 4 · 5)";
+        return "Press E to use the elevator\n(pick a floor, or press 1-7)";
       case "mart": return `Press E to ${t.fixture.label}`;
       case "vendor": return "Press E to deal with Dr. Sketchy\n(psst: keep your voice down)";
       case "storedoor": return this.net ? "Press E to walk into Yes Frills & Beyond" : "The superstore needs the cafe server\n(npm run dev:all)";
@@ -1269,8 +1276,7 @@ export class CafeScene extends Phaser.Scene {
     body.reset(x, y);
     const b = floorBounds(floor);
     const cam = this.cameras.main;
-    cam.setBounds(b.x, b.y - CAM_TOP, b.w, b.h + CAM_TOP);
-    this.fitCameraZoom();
+    this.fitCameraZoom(); // sets the bounds for this floor
     cam.centerOn(x, y);
     cam.fadeIn(350, 12, 8, 24);
     this.lastSent = { x: -1, y: -1, flip: false, moving: false, t: 0 };
@@ -1421,7 +1427,15 @@ export class CafeScene extends Phaser.Scene {
     const b = floorBounds(this.floor);
     const base = 2 * perfStore.profile.renderScale;
     const need = Math.max(cam.width / b.w, cam.height / (b.h + CAM_TOP));
-    cam.setZoom(Math.max(base, need));
+    const zoom = Math.max(base, need);
+    cam.setZoom(zoom);
+    // the camera may scroll a HUD-width past the left wall and a chat-bar-height past the bottom wall, so the elevator, the
+    // player and the E prompt at a floor edge are never hidden under the profile column or the chat bars
+    const k = cam.width / Math.max(1, this.scale.displaySize.width || cam.width);
+    const padL = Math.round((Math.min(HUD_LEFT_PX, cam.width * 0.46 + 12) * k) / zoom);
+    const padB = Math.round((HUD_BOTTOM_PX * k) / zoom);
+    const padR = this.floor === 6 ? Math.round((HUD_RIGHT_ROOM_PX * k) / zoom) : 0;
+    cam.setBounds(b.x - padL, b.y - CAM_TOP, b.w + padL + padR, b.h + CAM_TOP + padB);
   }
 
   /** The live traders: send them to the Cafe / Arcade / home on the server's schedule, and keep each one's mood badge current. */

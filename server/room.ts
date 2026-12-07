@@ -891,6 +891,7 @@ export class Room {
     const p = this.get(id);
     if (!p) return { ok: false, reason: "Not in the cafe." };
     const x = (d ?? {}) as Record<string, unknown>;
+    if (event === "home:state" && this.inOwnRoom(p) && this.homes.grantStarter(p.clientId)) { this.homes.furnishStarter(p.clientId); this.pushRoom(p.clientId); } // a brand-new room opens with a free starter pack, already set out
     const mine = this.homes.view(p.clientId);
     const ownerOnly = () => (this.inOwnRoom(p) ? null : { ok: false as const, reason: "Do that inside your own room." });
     switch (event) {
