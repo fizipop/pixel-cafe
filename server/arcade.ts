@@ -218,7 +218,7 @@ export class Arcade {
       case "sb:channel": return this.sportsbook.setChannel(w, x.sport);
       case "bowl:state": return this.bowling.state(w);
       case "bowl:start": return this.bowling.start(w, x.lane);
-      case "bowl:roll": return this.bowling.roll(w, x.aim, x.power);
+      case "bowl:roll": return this.bowling.roll(w, x.aim, x.power, x.spin);
       case "bowl:leave": this.bowling.leave(sockId); return { ok: true };
       default: return fail("Unknown request.");
     }

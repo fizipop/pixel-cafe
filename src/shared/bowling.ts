@@ -20,6 +20,8 @@ export const standing = (mask: number) => PINS.filter((p) => mask & (1 << p.id))
 export const BEST_POWER = 0.8;
 /** The pocket (between the head pin and the 3 pin) is the best place to aim: a right-hander's strike line. */
 export const POCKET = 0.13;
+/** How far (in lane widths) full spin pulls the ball sideways by the time it reaches the pins. */
+export const SPIN_HOOK = 0.3;
 
 function gauss(rng: () => number) {
   const u = Math.max(1e-9, rng()), v = rng();
@@ -33,13 +35,16 @@ export type RollResult = {
   /** Pins knocked down by this roll, in the order they fall, with the millisecond each one starts to fall (for the animation). */
   knocked: number[]; delays: number[];
   count: number;
+  /** The spin the ball was thrown with, -1 (curls left) .. 1 (curls right). */
+  spin?: number;
 };
 
 /** One roll of the ball at the pins still standing in `mask`. `aim` -1..1 is the line you aimed at, `power` 0..1 how hard you threw. */
-export function rollBall(mask: number, aim: number, power: number, rng: () => number): RollResult {
-  const sigma = 0.2 + 0.5 * Math.abs(power - BEST_POWER) + (power < 0.25 ? 0.2 : 0);
-  const x = aim + gauss(rng) * sigma;
-  if (Math.abs(x) > 0.95) return { x, gutter: true, knocked: [], delays: [], count: 0 };
+export function rollBall(mask: number, aim: number, power: number, rng: () => number, spin = 0): RollResult {
+  spin = clamp(Number.isFinite(spin) ? spin : 0, -1, 1);
+  const sigma = 0.2 + 0.5 * Math.abs(power - BEST_POWER) + (power < 0.25 ? 0.2 : 0) + 0.06 * Math.abs(spin); // a hooked ball is a little harder to control
+  const x = aim + spin * SPIN_HOOK + gauss(rng) * sigma; // spin curves the ball: it ends up SPIN_HOOK lane-widths over to that side
+  if (Math.abs(x) > 0.95) return { x, gutter: true, knocked: [], delays: [], count: 0, spin };
   const knocked: number[] = [], delays: number[] = [];
   const down = (id: number, at: number) => { knocked.push(id); delays.push(Math.round(at)); mask &= ~(1 << id); };
   let energy = 0.45 + Math.min(power, BEST_POWER + 0.05) * 0.75; // a feeble throw runs out of steam; throwing harder than the sweet spot adds only wobble, never punch
@@ -67,7 +72,7 @@ export function rollBall(mask: number, aim: number, power: number, rng: () => nu
       if (rng() < clamp(impulse * base * dir, 0, 0.97)) { down(q.id, at + 70 + rng() * 80); queue.push({ id: q.id, impulse: impulse * 0.82, at: at + 90 }); }
     }
   }
-  return { x, gutter: false, knocked, delays, count: knocked.length };
+  return { x, gutter: false, knocked, delays, count: knocked.length, spin };
 }
 
 // ------------------------------------------------------------------------------------------------ scoring
@@ -121,7 +126,7 @@ export function nextBall(rolls: number[]): { frame: number; ball: number; fresh:
 export type LaneView = { lane: number; bowler: string | null; frame: number; ball: number; standing: number; total: number; done: boolean; seq: number; roll: { x: number; gutter: boolean; knocked: number[]; delays: number[] } | null };
 export type NextBall = { frame: number; ball: number; fresh: boolean; done: boolean };
 export type BowlResultMsg = {
-  lane: number; roll: RollResult; aim: number; power: number; text: string; strike: boolean; spare: boolean;
+  lane: number; roll: RollResult; aim: number; power: number; spin: number; text: string; strike: boolean; spare: boolean; split: boolean;
   /** Beans paid for this ball (a strike or a spare), and the finished-game bonus if it was the last one. */
   reward: number; bonus: number;
   standing: number; frames: Frame[]; total: number; next: NextBall; beans: number;
@@ -137,11 +142,22 @@ export const GAME_BONUS: [score: number, beans: number][] = [[300, 1_500], [250,
 export const gameBonus = (score: number) => GAME_BONUS.find(([s]) => score >= s)?.[1] ?? 0;
 
 /** The callout for a roll. */
-export function callout(opts: { strike: boolean; spare: boolean; gutter: boolean; count: number; firstBall: boolean; leftStanding: number }) {
+export function callout(opts: { strike: boolean; spare: boolean; gutter: boolean; count: number; firstBall: boolean; leftStanding: number; split?: boolean }) {
   if (opts.strike) return "STRIKE!";
   if (opts.spare) return "SPARE!";
   if (opts.gutter) return "Gutter ball...";
   if (opts.count === 0) return "Miss!";
-  if (opts.firstBall && opts.leftStanding === 2 && false) return "Split!";
+  if (opts.firstBall && opts.split) return `Split! ${opts.count} down`;
   return `${opts.count} down`;
+}
+
+/** A split: the head pin is down and the pins left standing are cut into two or more groups that don't touch (a bad spare leave). */
+export function isSplit(mask: number): boolean {
+  if (mask & 1 || popcount(mask) < 2) return false; // the head pin (pin 0) must be down
+  const left = standing(mask), seen = new Set<number>([left[0]]), todo = [left[0]];
+  while (todo.length) {
+    const a = PINS[todo.pop()!];
+    for (const id of left) { const q = PINS[id]; if (!seen.has(id) && Math.hypot(q.x - a.x, q.y - a.y) < PIN_SPACING * 1.05) { seen.add(id); todo.push(id); } }
+  }
+  return seen.size < left.length;
 }

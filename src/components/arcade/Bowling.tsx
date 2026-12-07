@@ -1,13 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BEST_POWER, GAME_BONUS, LANES, PINS, REWARD, STAKE, type BowlCallout, type BowlResultMsg, type BowlStateMsg, type Frame, type NextBall } from "@/shared/bowling";
+import { BEST_POWER, GAME_BONUS, LANES, REWARD, STAKE, type BowlCallout, type BowlResultMsg, type BowlStateMsg, type Frame, type NextBall } from "@/shared/bowling";
 import { ArcadeFrame, useBeans, type ArcadeProps } from "./ui";
-
-const CW = 240, CH = 400, MID = CW / 2, HALF = 80, FOUL = 372, HEAD_Y = 118, PIN_DY = 38; // the lane canvas: the head pin is up near the top, rows behind it
-const pinXY = (p: { x: number; y: number }) => ({ x: MID + p.x * HALF, y: HEAD_Y - p.y * PIN_DY * 1.05 });
-const ROLL_MS = 1100, FALL_MS = 460;
-type Anim = { t0: number; res: BowlResultMsg; before: number };
-const ease = (p: number) => p * p;
+import { CH, CW, HALF, MID, ROLL_MS, drawLane, kindOf, timeline, type Anim, type Kind } from "@/game/bowlingLaneArt";
 
 /** One cell of the scoreboard: the rolls in the frame (X for a strike, / for a spare) and the running total. */
 function Cell({ f, n, active }: { f: Frame; n: number; active: boolean }) {
@@ -31,6 +26,7 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
   const lanes = net.live.lanes;
   const [st, setSt] = useState<BowlStateMsg | null>(null);
   const [aim, setAim] = useState(0.13);
+  const [spin, setSpin] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; kind: "good" | "bad" | "info" } | null>(null);
   const [feed, setFeed] = useState<string[]>([]);
@@ -41,8 +37,12 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
   const anim = useRef<Anim | null>(null);
   const maskRef = useRef(0b1111111111);
   const aimRef = useRef(aim);
+  const spinRef = useRef(0);
+  const callRef = useRef<{ kind: Kind; t0: number } | null>(null);
+  const dragging = useRef(false);
   const alive = useRef(true);
   useEffect(() => { aimRef.current = aim; }, [aim]);
+  useEffect(() => { spinRef.current = spin; }, [spin]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; net.release(); }; }, [net]);
 
   const load = useCallback(async () => { const r = await net.call<BowlStateMsg>("bowl:state"); if (r.ok && alive.current) { setSt(r); if (r.mine) maskRef.current = r.mine.standing; } }, [net]);
@@ -57,9 +57,9 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
       const p = (Math.sin(now / 380) + 1) / 2;
       if (!anim.current) { powerRef.current = p; setPowerShown(Math.round(p * 100)); }
       const c = canvas.current?.getContext("2d"); if (!c) return;
-      draw(c, now, anim.current, maskRef.current, aimRef.current);
+      drawLane(c, now, anim.current, maskRef.current, aimRef.current, spinRef.current, true, callRef.current);
       const a = anim.current;
-      if (a && now - a.t0 > ROLL_MS + Math.max(0, ...a.res.roll.delays) + FALL_MS + 200) { anim.current = null; maskRef.current = a.res.standing; }
+      if (a && now - a.t0 > timeline(a).end) { anim.current = null; maskRef.current = a.reset ? 0b1111111111 : a.res.standing; }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
@@ -75,12 +75,16 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
     if (busy || anim.current || !st?.mine || st.mine.next.done) return;
     setBusy(true);
     const power = powerRef.current, before = net.beans;
-    const r = await net.call<BowlResultMsg>("bowl:roll", { aim, power });
+    const r = await net.call<BowlResultMsg>("bowl:roll", { aim, power, spin });
     if (!r.ok) { setBusy(false); sfx("lose"); setMsg({ text: r.reason, kind: "info" }); return; }
     net.hold(before); // the balance only changes once the pins have fallen
-    anim.current = { t0: performance.now(), res: r, before: maskRef.current };
+    const reset = !r.next.done && r.next.fresh, t0 = performance.now();
+    anim.current = { t0, res: r, before: maskRef.current, reset };
+    const tl = timeline({ res: r, reset }), kind = kindOf(r);
+    callRef.current = { kind, t0: t0 + tl.fallEnd - 150 };
+    window.setTimeout(() => { if (alive.current) sfx(r.roll.gutter ? "splash" : r.roll.count >= 7 ? "boom" : r.roll.count > 0 ? "click" : "page"); }, ROLL_MS - 50);
     sfx("whoosh");
-    const wait = ROLL_MS + Math.max(0, ...r.roll.delays) + 500;
+    const wait = tl.end + 80;
     window.setTimeout(() => {
       if (!alive.current) return;
       net.release(); setBusy(false);
@@ -89,21 +93,29 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
       if (r.strike) announce("INCREDIBLE!"); else if (r.bonus >= 100) announce("JACKPOT!");
       setMsg({ text: `${r.text}${pay > 0 ? `  +${pay} 🫘` : ""}${r.next.done ? `  Game over: ${r.total}${r.bonus ? ` (bonus +${r.bonus})` : ""}` : ""}`, kind: r.strike || r.spare ? "good" : r.roll.gutter ? "bad" : "info" });
       setSt((s) => (s ? { ...s, mine: { lane: r.lane, standing: r.standing, frames: r.frames, total: r.total, next: r.next } } : s));
-      if (!r.next.done && r.next.fresh) maskRef.current = 0b1111111111; // a fresh rack
+      maskRef.current = reset ? 0b1111111111 : r.standing;
     }, wait);
-  }, [aim, announce, busy, net, sfx, st]);
+  }, [aim, spin, announce, busy, net, sfx, st]);
 
   // keys: arrows aim, space / enter throws
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") setAim((a) => Math.max(-1, +(a - 0.03).toFixed(2)));
       else if (e.key === "ArrowRight") setAim((a) => Math.min(1, +(a + 0.03).toFixed(2)));
+      else if (e.key === "q" || e.key === "Q") setSpin((s) => Math.max(-1, +(s - 0.1).toFixed(2)));
+      else if (e.key === "e" || e.key === "E") setSpin((s) => Math.min(1, +(s + 0.1).toFixed(2)));
       else if (e.key === " " || e.key === "Enter") { e.preventDefault(); void throwBall(); }
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [throwBall]);
 
+  // drag on the lane to move the aim arrow
+  const aimFromPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (anim.current) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setAim(Math.max(-1, Math.min(1, +((((e.clientX - r.left) / r.width) * CW - MID) / HALF).toFixed(2))));
+  };
   const mine = st?.mine ?? null;
   const frames = mine?.frames ?? Array.from({ length: 10 }, () => ({ rolls: [], cum: null, mark: "" as const }));
   const next: NextBall | null = mine?.next ?? null;
@@ -111,20 +123,26 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
 
   return (
     <ArcadeFrame title="🎳 Bowling Alley" net={net} onClose={onClose} width="max-w-4xl" accent="text-[#58e1ff]">
-      <div className="grid gap-4 md:grid-cols-[240px_1fr]">
+      <div className="grid gap-4 md:grid-cols-[300px_1fr]">
         <div>
-          <canvas ref={canvas} width={CW} height={CH} className="w-full border-2 border-bark bg-[#120d26]" aria-label="Your lane" role="img" />
+          <canvas ref={canvas} width={CW} height={CH} className="w-full touch-none cursor-crosshair border-2 border-bark bg-[#120d26]" aria-label="Your lane: drag to aim" role="img"
+            onPointerDown={(e) => { dragging.current = true; (e.target as HTMLElement).setPointerCapture(e.pointerId); aimFromPointer(e); }}
+            onPointerMove={(e) => { if (dragging.current) aimFromPointer(e); }}
+            onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }} />
           {mine && (
             <div className="mt-2 space-y-2">
               <label className="block text-sm text-latte">Aim <b className="text-cream">{aim < -0.02 ? "left" : aim > 0.02 ? "right" : "centre"}</b>
                 <input type="range" min={-1} max={1} step={0.01} value={aim} onChange={(e) => setAim(Number(e.target.value))} className="w-full" aria-label="Aim" />
+              </label>
+              <label className="block text-sm text-latte">Spin <b className="text-cream">{spin < -0.05 ? `curls left ${Math.round(-spin * 100)}%` : spin > 0.05 ? `curls right ${Math.round(spin * 100)}%` : "straight"}</b>
+                <input type="range" min={-1} max={1} step={0.05} value={spin} onChange={(e) => setSpin(Number(e.target.value))} className="w-full" aria-label="Spin" />
               </label>
               <div>
                 <div className="relative h-5 w-full border-2 border-bark bg-espresso" aria-label="Power meter">
                   <div className="absolute inset-y-0 bg-[#2f9e5b]/60" style={{ left: `${(BEST_POWER - 0.07) * 100}%`, width: "14%" }} />
                   <div className="absolute inset-y-0 w-1.5 bg-amber" style={{ left: `calc(${powerShown}% - 3px)` }} />
                 </div>
-                <p className="text-xs text-latte">Throw (Space) when the marker is in the green. Arrow keys aim.</p>
+                <p className="text-xs text-latte">Throw (Space) with the marker in the green. Drag the lane or use ← → to aim, Q / E for spin.</p>
               </div>
               <button className="px-btn w-full" disabled={busy || !!next?.done} onClick={() => void throwBall()}>{next?.done ? "Game over" : "THROW!"}</button>
             </div>
@@ -153,7 +171,7 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
           ) : (
             <>
               <div className="flex items-baseline justify-between"><h3 className="text-xl text-cream">Lane {mine.lane + 1}</h3><span className="font-pixel text-xs text-amber">Score {mine.total}</span></div>
-              <div className="grid grid-cols-5 gap-1 sm:grid-cols-10" aria-label="Scoreboard">
+              <div className="grid grid-cols-5 gap-1 border-2 border-[#58e1ff]/40 bg-[#0a0716] p-1 shadow-[0_0_14px_#58e1ff33] sm:grid-cols-10" aria-label="Scoreboard">
                 {frames.map((f, i) => <Cell key={i} f={f} n={i + 1} active={!!next && !next.done && next.frame === i + 1} />)}
               </div>
               {next && !next.done && <p className="text-latte">Frame {next.frame}, ball {next.ball}{next.fresh ? "" : " (pins still standing)"}</p>}
@@ -180,37 +198,3 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
   );
 }
 
-function draw(c: CanvasRenderingContext2D, now: number, a: Anim | null, mask: number, aim: number) {
-  c.clearRect(0, 0, CW, CH);
-  const g = c.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, "#1a1236"); g.addColorStop(1, "#120d26"); c.fillStyle = g; c.fillRect(0, 0, CW, CH);
-  // the lane: gutters, planks, arrows and the foul line
-  c.fillStyle = "#2a2a3a"; c.fillRect(MID - HALF - 14, 0, 14, CH); c.fillRect(MID + HALF, 0, 14, CH);
-  for (let x = 0; x < HALF * 2; x += 8) { c.fillStyle = ["#e6b46a", "#dcab60", "#d2a158", "#e0b066"][(x / 8) % 4]; c.fillRect(MID - HALF + x, 0, 8, CH); }
-  c.fillStyle = "#ffffff18"; c.fillRect(MID - HALF, 0, 4, CH);
-  c.fillStyle = "#d9304a"; c.fillRect(MID - HALF, FOUL + 6, HALF * 2, 4);
-  c.fillStyle = "#7a4a22"; for (let k = 0; k < 7; k++) { const ax = MID - 48 + k * 16, ay = 290 - Math.abs(k - 3) * 9; c.fillRect(ax - 1, ay, 3, 2); c.fillRect(ax, ay + 2, 1, 5); }
-  const t = a ? now - a.t0 : 0;
-  // the aim line (only while you can still throw)
-  if (!a) { c.strokeStyle = "#58e1ff"; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); c.moveTo(MID + aim * HALF * 0.5, FOUL); c.lineTo(MID + aim * HALF, HEAD_Y + 14); c.stroke(); c.setLineDash([]); c.fillStyle = "#58e1ff"; c.fillRect(MID + aim * HALF * 0.5 - 7, FOUL - 3, 14, 6); }
-  // the pins
-  for (const p of PINS) {
-    const standing = mask & (1 << p.id), { x, y } = pinXY(p);
-    let ox = 0, oy = 0, ang = 0, alpha = 1;
-    if (a) {
-      const k = a.res.roll.knocked.indexOf(p.id);
-      if (k >= 0 && a.before & (1 << p.id)) { const q = Math.max(0, Math.min(1, (t - ROLL_MS - a.res.roll.delays[k]) / FALL_MS)); const dir = p.id % 2 ? 1 : -1; ox = dir * q * (18 + (p.id % 3) * 8); oy = -q * (24 + (p.id % 4) * 6); ang = dir * q * 2.4; alpha = 1 - q; }
-      else if (!(a.before & (1 << p.id))) alpha = 0;
-    } else if (!standing) continue;
-    c.save(); c.globalAlpha = alpha; c.translate(x + ox, y + oy); c.rotate(ang);
-    c.fillStyle = "#0a0716"; c.beginPath(); c.arc(0, 0, 8, 0, 7); c.fill(); c.fillStyle = "#f6f6fa"; c.beginPath(); c.arc(0, 0, 6.5, 0, 7); c.fill(); c.fillStyle = "#d9304a"; c.fillRect(-6, -1, 12, 2); c.fillStyle = "#ffffffaa"; c.fillRect(-3, -4, 2, 2);
-    c.restore();
-  }
-  // the ball rolling down the lane
-  if (a && t < ROLL_MS + 400) {
-    const q = Math.min(1, t / ROLL_MS), e = 1 - (1 - q) * (1 - q) * 0.6;
-    const x0 = MID + 0, endX = MID + Math.max(-1.1, Math.min(1.1, a.res.roll.x)) * HALF;
-    const bx = x0 + (endX - x0) * ease(q) + (endX - x0) * 0.1 * (1 - q), by = FOUL - (FOUL - (a.res.roll.gutter ? 24 : HEAD_Y + 6)) * e, s = 1 - 0.35 * q;
-    c.fillStyle = "#00000050"; c.beginPath(); c.ellipse(bx + 3, by + 4, 9 * s, 4 * s, 0, 0, 7); c.fill();
-    c.fillStyle = "#0a0716"; c.beginPath(); c.arc(bx, by, 11 * s, 0, 7); c.fill(); c.fillStyle = "#2f6fd9"; c.beginPath(); c.arc(bx, by, 9.5 * s, 0, 7); c.fill(); c.fillStyle = "#8ac0ff"; c.beginPath(); c.arc(bx - 3 * s, by - 3 * s, 3.5 * s, 0, 7); c.fill();
-  }
-}

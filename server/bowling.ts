@@ -1,7 +1,7 @@
 // The Bowling Alley on the server: six lanes, one bowler per lane. Renting a lane costs Cafe Beans (a fictional play currency); the server
 // rolls every ball (the aim and power the player chose, plus the dice), scores the frames, pays out strikes, spares and the finished game,
 // and tells everyone on Floor 2 how each lane stands. Nothing here is ever bought with real money, cashed out or traded.
-import { ALL_PINS, LANES, REWARD, STAKE, callout, gameBonus, nextBall, popcount, rollBall, scoreGame, type BowlCallout, type BowlResultMsg, type BowlStateMsg, type LaneView } from "../src/shared/bowling.ts";
+import { ALL_PINS, LANES, REWARD, STAKE, callout, gameBonus, isSplit, nextBall, popcount, rollBall, scoreGame, type BowlCallout, type BowlResultMsg, type BowlStateMsg, type LaneView } from "../src/shared/bowling.ts";
 import { BEANS_MAX } from "../src/shared/arcade.ts";
 import { fail, type EngineCtx, type Fail, type Who } from "./arcadeTypes.ts";
 
@@ -52,7 +52,7 @@ export class Bowling {
     return this.state(w);
   }
 
-  roll(w: Who, aim: unknown, power: unknown): BowlResult | Fail {
+  roll(w: Who, aim: unknown, power: unknown, spin: unknown = 0): BowlResult | Fail {
     const g = this.find(w.clientId);
     if (!g) return fail("Rent a lane first.");
     if (typeof aim !== "number" || typeof power !== "number" || !Number.isFinite(aim) || !Number.isFinite(power)) return fail("Aim and throw again.");
@@ -60,13 +60,15 @@ export class Bowling {
     const st = nextBall(g.rolls);
     if (st.done) return fail("That game is over: rent the lane for another.");
     if (st.fresh) g.mask = ALL_PINS; // a fresh rack
-    const roll = this.roller(g.mask, a, p, this.ctx.rng);
+    const sp = typeof spin === "number" && Number.isFinite(spin) ? Math.max(-1, Math.min(1, spin)) : 0;
+    const roll = this.roller(g.mask, a, p, this.ctx.rng, sp);
     for (const id of roll.knocked) g.mask &= ~(1 << id);
     g.rolls.push(roll.count);
     g.seq++; g.last = this.ctx.now();
     g.lastRoll = { x: roll.x, gutter: roll.gutter, knocked: roll.knocked, delays: roll.delays };
     const strike = st.fresh && g.mask === 0, spare = !st.fresh && g.mask === 0;
-    const text = callout({ strike, spare, gutter: roll.gutter, count: roll.count, firstBall: st.fresh, leftStanding: popcount(g.mask) });
+    const split = st.fresh && g.mask !== 0 && !roll.gutter && isSplit(g.mask);
+    const text = callout({ strike, spare, gutter: roll.gutter, count: roll.count, firstBall: st.fresh, leftStanding: popcount(g.mask), split });
     let reward: number = strike ? REWARD.strike : spare ? REWARD.spare : 0;
     const after = nextBall(g.rolls), score = scoreGame(g.rolls);
     let bonus = 0;
@@ -80,8 +82,8 @@ export class Bowling {
     if (reward + bonus > 0) this.ctx.wallets.credit(w.clientId, reward + bonus);
     this.ctx.touch(w.clientId);
     this.push();
-    if (strike || spare || after.done) this.host.callout({ lane: g.lane, name: w.name, text: after.done && score.total >= 200 ? `${text} Final score ${score.total}!` : text, strike, spare });
-    return { ok: true, lane: g.lane, roll, aim: a, power: p, text, strike, spare, reward, bonus, standing: g.mask, frames: score.frames, total: score.total, next: after, beans: this.ctx.wallets.balance(w.clientId) };
+    if (strike || spare || split || after.done) this.host.callout({ lane: g.lane, name: w.name, text: after.done && score.total >= 200 ? `${text} Final score ${score.total}!` : text, strike, spare });
+    return { ok: true, lane: g.lane, roll, aim: a, power: p, spin: sp, text, strike, spare, split, reward, bonus, standing: g.mask, frames: score.frames, total: score.total, next: after, beans: this.ctx.wallets.balance(w.clientId) };
   }
 
   /** Give up your lane (the stake is not refunded). */

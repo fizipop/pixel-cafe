@@ -366,7 +366,7 @@ export interface ClientToServer {
   "poster:delete": (p: { id: string }, ack: (r: Result) => void) => void;
   "bowl:state": (ack: (r: Ack<BowlStateMsg>) => void) => void;
   "bowl:start": (p: { lane: number }, ack: (r: Ack<BowlStateMsg>) => void) => void;
-  "bowl:roll": (p: { aim: number; power: number }, ack: (r: Ack<BowlResultMsg>) => void) => void;
+  "bowl:roll": (p: { aim: number; power: number; spin?: number }, ack: (r: Ack<BowlResultMsg>) => void) => void;
   "bowl:leave": (ack: (r: Ack) => void) => void;
   "huff:spin": (p: { machine: HuffMachine; bet: number }, ack: (r: Ack<HuffResultMsg>) => void) => void;
   "lottery:enter": (p: { pick: number }, ack: (r: Ack<LotteryResult>) => void) => void;
