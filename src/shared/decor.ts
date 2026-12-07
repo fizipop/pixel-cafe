@@ -335,6 +335,8 @@ export function placementError(placed: readonly Placed[], d: DecorDef, x: number
 }
 
 /** How high (px) the top face of each desk, table or shelf is above the bottom of its footprint: tabletop pieces rest on that plane. */
+/** Rows of transparent shadow under a tabletop sprite: it is drawn this many pixels lower so its base sits flush on the surface with no gap. */
+export const TOP_SINK = 3;
 export const SURFACE_PLANE: Record<string, number> = { desk: 36, tvstand: 35, coffeetable: 26, bookshelf: 68 }; // measured from each sprite's top face (see roomShell.ts / roomArt.ts)
 /** Where a tabletop piece sits on its surface: the world y of its base (flush on the top face; the back row of a deep desk sits a little higher). */
 export function topAnchor(p: Placed, base: Placed): { x: number; bottom: number } {

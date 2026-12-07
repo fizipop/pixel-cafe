@@ -170,7 +170,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
               <p className="text-sm text-latte">Pick an item, then click the room to place it (green = OK, red = blocked). Click a placed item to select it, then Flip or Remove it (or drag to move). H flips it left-right, V top-bottom, Delete removes it to your storage.</p>
               <div className="flex gap-1" role="toolbar" aria-label="Flip">
                 <button className="px-btn secondary flex-1 !px-1 !py-0 text-sm" disabled={!dec.hold && !sel} title="Flip horizontal (H)" aria-label="Flip horizontal" onClick={() => flipBy(1)}>↔ Flip H <kbd>H</kbd></button>
-                <button className="px-btn secondary flex-1 !px-1 !py-0 text-sm" disabled={(!dec.hold && !sel) || selDef?.kind === "wall" || (!!dec.hold && DECOR_BY_ID.get(dec.hold)?.kind === "wall")} title="Flip vertical (V)" aria-label="Flip vertical" onClick={() => flipBy(2)}>↕ Flip V <kbd>V</kbd></button>
+                <button className="px-btn secondary flex-1 !px-1 !py-0 text-sm" disabled={(!dec.hold && !sel) || selDef?.kind === "wall" || selDef?.kind === "top" || (!!dec.hold && (DECOR_BY_ID.get(dec.hold)?.kind === "wall" || DECOR_BY_ID.get(dec.hold)?.kind === "top"))} title="Flip vertical (V)" aria-label="Flip vertical" onClick={() => flipBy(2)}>↕ Flip V <kbd>V</kbd></button>
               </div>
               {dec.hold && <p className="text-cream">Placing <b>{DECOR_BY_ID.get(dec.hold)?.name}</b> <button className="px-btn secondary !px-2 !py-0" onClick={() => home.setDecorate({ hold: null })}>Cancel</button></p>}
               {sel && selDef && (

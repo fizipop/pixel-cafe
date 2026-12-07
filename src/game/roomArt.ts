@@ -215,10 +215,12 @@ Object.assign(drawers, {
     rect(c, OUT, 4, 42, 54, 12); rect(c, "#6a4a2e", 5, 43, 52, 10);
     rect(c, OUT, 8, 54, 22, 12); rect(c, "#7a4fd0", 9, 55, 20, 10); rect(c, "#d9d9ff", 12, 58, 6, 2); rect(c, OUT, 36, 58, 22, 8); rect(c, "#d9304a", 37, 59, 6, 6); rect(c, "#2f9e5b", 49, 60, 5, 5);
   },
-  soundbar(c: Ctx, W: number, H: number) {
-    ellipse(c, "#00000055", W / 2, H - 3, 44, 3);
-    rect(c, OUT, 4, 0, W - 8, 12); rect(c, "#14161c", 5, 1, W - 10, 10); for (let i = 0; i < 12; i++) rect(c, "#3a3e4a", 8 + i * 6, 3, 3, 6);
-    rect(c, OUT, W - 28, 12, 22, 20); rect(c, "#1a1c22", W - 27, 13, 20, 18); ellipse(c, OUT, W - 17, 24, 7, 7); ellipse(c, "#3a3e4a", W - 17, 24, 6, 6); // the subwoofer
+  soundbar(c: Ctx, W: number, H: number) { // upright: a long bar lying on the shelf, with the little subwoofer standing beside it
+    ellipse(c, "#00000055", W / 2, H - 2, 44, 2);
+    rect(c, OUT, 2, H - 26, 22, 24); rect(c, "#1a1c22", 3, H - 25, 20, 22); rect(c, "#2a2e38", 3, H - 25, 20, 3); // the subwoofer cabinet
+    ellipse(c, OUT, 13, H - 11, 7, 7); ellipse(c, "#3a3e4a", 13, H - 11, 6, 6); ellipse(c, "#14161c", 13, H - 11, 3, 3);
+    rect(c, OUT, 27, H - 16, W - 29, 14); rect(c, "#14161c", 28, H - 15, W - 31, 12); rect(c, "#2a2e38", 28, H - 15, W - 31, 2); // the bar
+    for (let k = 0; k < 6; k++) rect(c, "#3a3e4a", 31 + k * 5, H - 11, 3, 6); // its speaker grille (the equaliser lights up over it)
   },
   hologram(c: Ctx, W: number, H: number) {
     ellipse(c, "#00000055", W / 2, H - 3, 12, 3);
@@ -289,13 +291,16 @@ RUGS.puttinggreen = (c, W, H) => {
 
 Object.assign(drawers, shellDrawers);
 
+/** Transparent rows under each tabletop sprite's solid base (its drop shadow and padding): the scene draws the sprite this much lower so it sits flush on the surface. */
+export const DECOR_FOOT: Record<string, number> = {};
+
 export function buildDecorTextures(scene: Phaser.Scene) {
   for (const d of DECOR) {
     const up = DECOR_UP[d.id] ?? 0;
     const W = d.w * CELL, H = d.h * CELL + up;
     const rug = RUGS[d.id];
     if (rug) make(scene, `decor_${d.id}`, W, d.h * CELL, (c) => rug(c, W, d.h * CELL));
-    else if (drawers[d.id]) make(scene, `decor_${d.id}`, W, H, (c) => drawers[d.id](c, W, H));
+    else if (drawers[d.id]) { make(scene, `decor_${d.id}`, W, H, (c) => drawers[d.id](c, W, H)); if (d.kind === "top") DECOR_FOOT[d.id] = footGap(scene, `decor_${d.id}`, W, H); }
   }
   // the bits that animate are separate textures, filled in by the scene each frame
   for (const [key, w, h] of [["room_view_a", 120, 56], ["room_view_b", 184, 88]] as const) make(scene, key, w, h, (c) => rect(c, "#000", 0, 0, w, h));
@@ -305,3 +310,14 @@ export function buildDecorTextures(scene: Phaser.Scene) {
 }
 
 export type { DecorDef };
+
+/** How many pixel rows at the bottom of a sprite are (nearly) transparent: the soft shadow counts as air, only solid pixels are the base. */
+function footGap(scene: Phaser.Scene, key: string, W: number, H: number): number {
+  try {
+    const img = scene.textures.get(key).getSourceImage() as HTMLCanvasElement;
+    const data = img.getContext("2d")?.getImageData(0, 0, W, H).data;
+    if (!data) return 3;
+    for (let y = H - 1; y >= 0; y--) for (let x = 0; x < W; x++) if (data[(y * W + x) * 4 + 3] > 160) return H - 1 - y;
+  } catch { /* no pixel access: use the usual shadow height */ }
+  return 3;
+}

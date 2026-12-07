@@ -101,3 +101,25 @@ test("riding the elevator away mid-bout is a forfeit too, and input from spectat
   assert.equal(s.call("w", "box:state").view.how, "forfeit");
   assert.equal(s.call("w", "box:state").view.winner, 0);
 });
+
+test("practice bots: a lone fighter calls one in, it fights back, and it pays no beans", () => {
+  const s = setup(); s.add("a"); s.toRing("a"); s.at("a", 0);
+  assert.equal(s.call("a", "box:corner", { side: 0, bot: "ultra" }).ok, false, "unknown difficulty");
+  assert.equal(s.call("a", "box:corner", { side: 0 }).ok, true);
+  assert.equal(s.call("a", "box:state").view.mode, "waiting");
+  assert.equal(s.call("a", "box:corner", { side: 0, bot: "pro" }).ok, true, "call in the bot from your corner");
+  const v = s.call("a", "box:state").view;
+  assert.equal(v.mode, "countdown");
+  assert.equal(v.names[1], "Pro Sparring Bot");
+  const before = s.bal("a");
+  s.run(COUNTDOWN_MS + 500);
+  s.run(20_000); // stand still: the bot walks over and hits back
+  const f = s.call("a", "box:state").view.fighters;
+  assert.ok(f[0].hp < 100, "the bot landed punches on a passive fighter");
+  s.call("a", "box:input", { bits: BTN.JAB });
+  s.call("a", "box:leave");
+  assert.equal(s.call("a", "box:state").view.mode, "over");
+  assert.equal(s.bal("a"), before, "no beans against a bot");
+  s.run(OVER_MS + 500);
+  assert.equal(s.call("a", "box:state").view.mode, "empty", "the ring is free again");
+});

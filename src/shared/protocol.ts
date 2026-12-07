@@ -469,7 +469,7 @@ export interface ClientToServer {
   "polaroid:wall": (ack: (r: Ack<{ photos: PolaroidView[] }>) => void) => void;
   // ---- Floor 8 boxing club (the corner and state calls answer with an Ack; input is fire-and-forget)
   "box:state": (ack: (r: Ack<{ view: BoxView; you: 0 | 1 | null }>) => void) => void;
-  "box:corner": (p: { side: 0 | 1 }, ack: (r: Ack<{ side: 0 | 1; view: BoxView }>) => void) => void;
+  "box:corner": (p: { side: 0 | 1; bot?: "rookie" | "pro" | "champ" }, ack: (r: Ack<{ side: 0 | 1; view: BoxView }>) => void) => void;
   "box:leave": (ack: (r: Ack) => void) => void;
   "box:input": (p: { bits: number }) => void;
 }

@@ -5,6 +5,7 @@
 import { BOXING_REACH, CORNERS } from "../src/game/boxingLayout.ts";
 import { BEANS_MAX } from "../src/shared/arcade.ts";
 import { OVER_MS, STEP_MS, cleanBits, emptyView, forfeit, newBout, resultText, snapshot, stepBout, type Bout, type BoxView } from "../src/shared/boxing.ts";
+import { BOT_NAMES, botBits, isBotLevel, newBrain, type Brain } from "../src/shared/boxingBot.ts";
 import type { Floor } from "../src/shared/floors.ts";
 import { fail, type Fail } from "./arcadeTypes.ts";
 import type { Wallets } from "./wallet.ts";
@@ -28,7 +29,7 @@ export type BoxingHost = {
   pushWallet: (clientId: string) => void;
 };
 const isOver = (b: Bout) => b.phase === "over"; // (a function, so type narrowing can't hide that a step just ended the bout)
-type Slot = { w: BoxWho; since: number; bits: number };
+type Slot = { w: BoxWho; since: number; bits: number; brain?: Brain };
 
 export class Boxing {
   private host: BoxingHost;
@@ -42,6 +43,7 @@ export class Boxing {
   private steps = 0;
   private overAt = 0;
   private fightMs = 0;
+  private botSeed = 1;
 
   constructor(host: BoxingHost) { this.host = host; this.last = host.now(); }
 
@@ -62,12 +64,19 @@ export class Boxing {
   state(sockId: string) { const w = this.host.who(sockId); if (!w || w.floor !== 8) return fail("Take the elevator to the Boxing Club first."); return { ok: true as const, view: this.view(), you: this.sideOf(sockId) }; }
 
   /** Step into a corner (0 = red, 1 = blue). The second fighter in starts the bout. */
-  corner(sockId: string, side: unknown): { ok: true; side: 0 | 1; view: BoxView } | Fail {
+  corner(sockId: string, side: unknown, bot?: unknown): { ok: true; side: 0 | 1; view: BoxView } | Fail {
     const w = this.host.who(sockId);
     if (!w) return fail("Not in the cafe.");
     if (w.floor !== 8) return fail("Take the elevator to the Boxing Club first.");
     if (side !== 0 && side !== 1) return fail("Pick the red or the blue corner.");
-    if (this.sideOf(sockId) !== null) return fail("You are already in the ring.");
+    const mine = this.sideOf(sockId);
+    if (mine !== null) { // already in a corner: you may now call in a practice bot to spar with
+      if (!isBotLevel(bot)) return fail("You are already in the ring.");
+      if (this.bout || this.slots[mine === 0 ? 1 : 0]) return fail("Someone is already across the ring.");
+      this.addBot(mine === 0 ? 1 : 0, bot);
+      this.begin(); this.send();
+      return { ok: true, side: mine, view: this.view() };
+    }
     if (this.bout && this.bout.phase !== "over") return fail("A bout is on: cheer from ringside!");
     if (this.bout) this.clear(); // the last bout's banner is up: the ring is free
     if (Math.hypot(w.x - CORNERS[side].spot.x, w.y - CORNERS[side].spot.y) > BOXING_REACH) return fail("Walk up to the corner first.");
@@ -75,10 +84,16 @@ export class Boxing {
     const other = this.slots[side === 0 ? 1 : 0];
     if (other && other.w.clientId === w.clientId) return fail("You can't fight yourself.");
     this.slots[side] = { w, since: this.host.now(), bits: 0 };
+    if (bot !== undefined && bot !== null && !isBotLevel(bot)) { this.slots[side] = null; return fail("Pick Rookie, Pro or Champ."); }
+    if (isBotLevel(bot) && !other) this.addBot(side === 0 ? 1 : 0, bot); // a practice bot steps into the opposite corner
     if (this.slots[0] && this.slots[1]) this.begin();
     else this.host.announce(`🥊 ${w.name} is in the ${side === 0 ? "red" : "blue"} corner. Who will step up?`);
     this.send();
     return { ok: true, side, view: this.view() };
+  }
+
+  private addBot(bs: 0 | 1, level: "rookie" | "pro" | "champ") {
+    this.slots[bs] = { w: { sockId: `bot:${bs}`, clientId: `bot:${level}`, name: BOT_NAMES[level], x: CORNERS[bs].spot.x, y: CORNERS[bs].spot.y, floor: 8 }, since: this.host.now(), bits: 0, brain: newBrain(level, this.botSeed++ * 7919 + this.host.now()) };
   }
 
   /** Climb out of the ring. Leaving a live bout loses it by forfeit. */
@@ -116,7 +131,7 @@ export class Boxing {
     const b = this.bout!;
     this.overAt = this.host.now();
     this.host.announce(`🥊 ${resultText(this.names, b.winner, b.how)}`);
-    if (!reward || b.winner === null || b.how === "forfeit" || b.how === "draw") return;
+    if (!reward || this.slots.some((x) => x?.brain) || b.winner === null || b.how === "forfeit" || b.how === "draw") return;
     const win = this.slots[b.winner], lose = this.slots[b.winner === 0 ? 1 : 0];
     for (const [s, beans] of [[win, BOX_WIN_BEANS], [lose, BOX_LOSE_BEANS]] as const) {
       if (!s) continue;
@@ -144,6 +159,7 @@ export class Boxing {
     let did = false;
     while (this.acc >= STEP_MS && !isOver(b)) {
       this.acc -= STEP_MS;
+      for (const i of [0, 1] as const) { const s = this.slots[i]; if (s?.brain) s.bits = botBits(b, i, s.brain, STEP_MS); }
       stepBout(b, [this.slots[0]?.bits ?? 0, this.slots[1]?.bits ?? 0], STEP_MS);
       if (b.phase === "fight") this.fightMs += STEP_MS;
       this.steps++; did = true;

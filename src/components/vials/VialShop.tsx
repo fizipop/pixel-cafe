@@ -29,7 +29,7 @@ export default function VialShop({ live, beans, onClose, sfx }: { live: LiveStor
   };
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Dr. Sketchy">
+    <div className="fixed inset-0 z-30 grid place-items-center bg-black/80 p-3" role="dialog" aria-modal="true" aria-label="Dr. Sketchy" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
       <div className="w-full max-w-2xl border-4 border-[#5a2a8a] bg-[#150b22] p-4 shadow-[0_0_40px_#b060ff66]">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-pixel text-xs text-[#d8b0ff] sm:text-sm">🧪 DR. SKETCHY <span className="text-latte">· the back room</span></h2>
@@ -39,6 +39,12 @@ export default function VialShop({ live, beans, onClose, sfx }: { live: LiveStor
           </div>
         </div>
         <p className="mb-3 text-lg text-latte">&ldquo;Psst. Thirteen bottles, no labels worth reading. Pretend play-money only. No refunds. See what happens.&rdquo;</p>
+        <div
+          className="pr-1"
+          style={{ maxHeight: "55vh", overflowY: "auto", overscrollBehavior: "contain", touchAction: "pan-y" }}
+          onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()}
+          data-testid="vial-list"
+        >
         <ul className="grid gap-2 sm:grid-cols-2" aria-label="Mystery bottles">
           {VIAL_IDS.map((id) => {
             const v = VIALS[id];
@@ -54,6 +60,7 @@ export default function VialShop({ live, beans, onClose, sfx }: { live: LiveStor
             );
           })}
         </ul>
+        </div>
         <p className={`mt-3 min-h-8 text-2xl ${msg?.kind === "bad" ? "animate-pulse font-bold text-ember" : msg?.kind === "good" ? "text-mint" : "text-latte"}`} role="alert">{msg?.text}</p>
         <p className="text-sm text-latte">Whatever happens wears off by itself. Cafe Beans are a fictional play currency: they can&apos;t be bought, cashed out or traded.</p>
       </div>
