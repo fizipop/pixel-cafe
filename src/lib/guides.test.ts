@@ -15,7 +15,7 @@ test("guides: steps advance, finishing marks it seen, and it never shows twice",
   assert.equal(g.current?.step, 0);
   g.next(); g.next(); assert.equal(g.current?.step, 2);
   g.back(); assert.equal(g.current?.step, 1);
-  g.next(); g.next(); // past the last step: done
+  while (g.current) g.next(); // past the last step: done
   assert.equal(g.current, null);
   assert.equal(g.request("bowling"), false, "already seen");
   assert.equal(new Guides(st).request("bowling"), false, "and remembered across visits");
@@ -43,4 +43,47 @@ test("guides: subscribers hear every change", () => {
   const g = new Guides(mem()); let n = 0; const off = g.subscribe(() => n++);
   g.request("exchange"); g.finish(); off(); g.request("vials");
   assert.equal(n, 2);
+});
+
+test("guides: Skip All ends this guide and every other one until Replay Tutorials", () => {
+  const st = mem(), g = new Guides(st);
+  g.request("floor2"); g.request("bowling", "bowling", { queue: true });
+  g.skipAll();
+  assert.equal(g.current, null);
+  assert.equal(g.request("mines"), false); assert.equal(g.request("floor8"), false);
+  assert.equal(new Guides(st).request("exchange"), false, "remembered");
+  const before = g.resets; g.reset();
+  assert.equal(g.resets, before + 1);
+  assert.equal(g.request("mines"), true, "Replay Tutorials brings them back");
+});
+
+test("guides: a queued floor guide waits its turn and is dropped if it no longer applies", () => {
+  const g = new Guides(mem()); let floor = 2;
+  g.request("intro");
+  assert.equal(g.request("floor2", "floor2", { queue: true, valid: () => floor === 2 }), false, "waits");
+  assert.equal(g.request("floor8", "floor8", { queue: true, valid: () => floor === 8 }), false, "waits");
+  floor = 8; // the player rode on to the ring before the intro finished
+  g.finish();
+  assert.equal(g.current?.id, "floor8", "the stale Floor 2 guide is skipped, Floor 8 plays");
+  g.finish(); assert.equal(g.current, null);
+  assert.equal(g.request("floor2"), true, "Floor 2's guide was never marked seen");
+});
+
+test("guides: every floor and every arcade machine has its own spy walkthrough", async () => {
+  const { MACHINES } = await import("../game/arcadeLayout.ts");
+  for (const f of [1, 2, 3, 4, 5, 7, 8]) assert.ok(`floor${f}` in GUIDES, `floor ${f}`);
+  for (const id of ["intro", "elevator", "myroom", "exchange", "vials", "mines", "moon", "penguin", "fighter", "board", "sportsbook", "bowling", "boxing"]) assert.ok(id in GUIDES, id);
+  const games = new Set(MACHINES.map((m) => m.game));
+  for (const id of ["mines", "moon", "penguin", "fighter", "board", "sportsbook", "bowling"]) assert.ok(games.has(id as never), `${id} is a real machine`);
+  const worldIds = GUIDES.floor2.steps.map((s) => /^w:machine:(.+)$/.exec(s.target ?? "")?.[1]).filter(Boolean);
+  for (const id of worldIds) assert.ok(MACHINES.some((m) => m.id === id), `cabinet ${id} exists`);
+});
+
+test("guides: locate finds world objects through the game, and nothing for unknown targets", () => {
+  const g = new Guides(mem());
+  g.setWorld((n) => (n === "tv" ? { left: 10, top: 20, right: 110, bottom: 60 } : null));
+  assert.deepEqual(g.locate("w:tv", null), { left: 10, top: 20, right: 110, bottom: 60 });
+  assert.equal(g.locate("w:nothing", null), null);
+  assert.equal(g.locate(null, null), null);
+  assert.equal(g.locate("settings", null), null, "no document, no element");
 });

@@ -32,7 +32,7 @@ import { FLOOR7_WAYPOINTS, openSpots, traderCrew, traderFloor } from "./traderCr
 import { exchangeFeed } from "@/net/exchangeFeed";
 import { MOOD_COLOR, MOOD_ICON, TRADER_BY_NPC, TRADERS, assess } from "@/shared/traderNpcs";
 import { DESKS, DESK_RANGE, GAZETTE, floor7Solids, type Desk } from "./exchangeLayout";
-import { ALLEY_CURTAIN, ALLEY_WALLS, VENDOR_SPOT, VENDOR_TABLE, MART_FIXTURES, STORE_EXIT, STORE_FRONT, STORE_PLANTS, STORE_PROPS, STORE_SIGN, STORE_SIGNS, STORE_TVS, floor5Solids, plantBox, type MartFixture } from "./martLayout";
+import { CLERK_HOME, ALLEY_CURTAIN, ALLEY_WALLS, VENDOR_SPOT, VENDOR_TABLE, MART_FIXTURES, STORE_EXIT, STORE_FRONT, STORE_PLANTS, STORE_PROPS, STORE_SIGN, STORE_SIGNS, STORE_TVS, floor5Solids, plantBox, type MartFixture } from "./martLayout";
 import { RoomWorld } from "./roomWorld";
 import { buildDecorTextures, drawScreen } from "./roomArt";
 import type { HomeStore } from "@/net/home";
@@ -47,13 +47,13 @@ import { TOY_REACH, type Aisle } from "@/shared/mart";
 import { buildPartyTextures } from "./partyArt";
 import { buildPartyFloor } from "./partyFloor";
 import { buildBoxingFloor, setBoardText } from "./boxingFloor";
-import { BOXING_REACH, CORNERS } from "./boxingLayout";
-import { isLoungeSeat } from "./partyLayout";
+import { BOXING_REACH, CORNERS, RING as BOXING_RING } from "./boxingLayout";
+import { DJ_BOOTH, PARTY_TABLES, isLoungeSeat } from "./partyLayout";
 import { PARTY_INFO, partySeatInfo, type PartyKind } from "@/shared/party/common";
-import { PHOTO_STAND, POLAROID_WALL, TELESCOPE, isFireSeat, type RooftopGame } from "./rooftopLayout";
+import { FIREPIT, PHOTO_STAND, POLAROID_WALL, TELESCOPE, isFireSeat, type RooftopGame } from "./rooftopLayout";
 import { SPORT_LABEL } from "@/shared/sports";
 import { sportsFeed } from "./sportsFeed";
-import { ARCADE_H, MACHINES, ROULETTE_WATCH, SCREEN_SPOT, TABLE_GAME, TABLE_NAME, arcadeSeatInfo, arcadeSolids, arcadeWalls, isRigSeat, type ArcadeGame, type Machine } from "./arcadeLayout";
+import { ARCADE_H, BIG_SCREEN, MACHINES, ROULETTE_WATCH, SCREEN_SPOT, TABLE_GAME, TABLE_NAME, arcadeSeatInfo, arcadeSolids, arcadeWalls, isRigSeat, type ArcadeGame, type Machine } from "./arcadeLayout";
 import { FLOOR2_X, FLOOR3_X, FLOOR4_X, FLOOR5_X, FLOOR6_X, FLOOR7_X, FLOOR8_X, STAIRS, WORLD_TOTAL_H, WORLD_TOTAL_W, floorBounds, type Floor } from "@/shared/floors";
 import { buildCasinoTextures } from "./casinoArt";
 import { ARCADE_CROWD, CAFE_REGULARS, CREW, MART_CREW, PARTY_CROWD, STORE_CREW, ROOFTOP_CROWD, TALK_GROUPS } from "./crowd";
@@ -903,6 +903,61 @@ export class CafeScene extends Phaser.Scene {
   private playerHead = () => ({ x: this.avatar.x, y: this.label.y - this.label.height - 2 });
 
   // --------------------------------------------------------- public hooks
+
+  /**
+   * Where a named thing in the world is on the player's screen (client pixels), for the spy guide to walk up to; null if it is not on this floor or not in view.
+   * Names: elevator, tv, corkboard, jukebox, ring, telescope, photo, polaroid, firepit, dj, party, vendor, clerk, machine:<id>, npc:<id>.
+   */
+  guideTarget(name: string): { left: number; top: number; right: number; bottom: number } | null {
+    const w = this.guideBox(name);
+    if (!w) return null;
+    const cam = this.cameras.main, wv = cam.worldView, rect = this.game.canvas.getBoundingClientRect();
+    const sx = rect.width / wv.width, sy = rect.height / wv.height;
+    const out = { left: rect.left + (w.x - wv.x) * sx, top: rect.top + (w.y - wv.y) * sy, right: rect.left + (w.x + w.w - wv.x) * sx, bottom: rect.top + (w.y + w.h - wv.y) * sy };
+    if (out.right < rect.left || out.left > rect.right || out.bottom < rect.top || out.top > rect.bottom) return null; // off screen
+    return out;
+  }
+
+  private guideFocused = false;
+  /** Slide the camera over to a named world object so the spy can stand beside it (null = hand the camera back to the player). */
+  guideFocus(name: string | null) {
+    const cam = this.cameras.main;
+    const w = name ? this.guideBox(name) : null;
+    if (!w) {
+      if (this.guideFocused && !this.viewLocked) { this.guideFocused = false; cam.startFollow(this.hitbox, true, 0.12, 0.12); cam.setFollowOffset(0, CAM_LOOK_UP); }
+      return;
+    }
+    if (this.viewLocked) return;
+    this.guideFocused = true;
+    cam.stopFollow();
+    cam.pan(w.x + w.w / 2, w.y + w.h / 2 + 24, 650, "Sine.easeInOut", true);
+  }
+
+  /** The world rectangle of a named thing (null if it is not on this floor). */
+  private guideBox(name: string): { x: number; y: number; w: number; h: number } | null {
+    const box = (b: { x: number; y: number; w: number; h: number }) => b;
+    const [kind, arg] = name.split(":");
+    let w: { x: number; y: number; w: number; h: number } | null = null;
+    switch (kind) {
+      case "elevator": { const s = STAIRS[this.floor]; w = box(s); break; }
+      case "tv": w = this.floor === 2 ? box(BIG_SCREEN) : null; break;
+      case "corkboard": w = this.floor === 1 ? box(BOARD) : null; break;
+      case "jukebox": w = this.floor === 1 ? { x: JUKEBOX_SPOT.x, y: JUKEBOX_SPOT.y, w: 32, h: 44 } : null; break;
+      case "ring": w = this.floor === 8 ? box(BOXING_RING) : null; break;
+      case "telescope": w = this.floor === 3 ? box(TELESCOPE) : null; break;
+      case "photo": w = this.floor === 3 ? box(PHOTO_STAND) : null; break;
+      case "polaroid": w = this.floor === 3 ? box(POLAROID_WALL) : null; break;
+      case "firepit": w = this.floor === 3 ? box(FIREPIT) : null; break;
+      case "dj": w = this.floor === 4 ? box(DJ_BOOTH) : null; break;
+      case "party": { const t = PARTY_TABLES.find((q) => q.kind === (arg ?? "spell")); w = this.floor === 4 && t ? { x: t.x, y: t.y, w: t.w, h: 50 } : null; break; }
+      case "vendor": w = this.floor === 5 ? { x: VENDOR_TABLE.solid.x - 20, y: VENDOR_TABLE.y, w: 90, h: 64 } : null; break;
+      case "clerk": w = this.floor === 5 ? { x: CLERK_HOME.x - 20, y: CLERK_HOME.y - 56, w: 40, h: 60 } : null; break;
+      case "machine": { const m = MACHINES.find((q) => q.id === arg); w = this.floor === 2 && m ? box(m) : null; break; }
+      case "npc": { const n = this.npcs.find((q) => q.spec.id === arg); w = n ? { x: n.x - 16, y: n.y - 52, w: 32, h: 56 } : null; break; }
+      default: return null;
+    }
+    return w;
+  }
 
   /** True while a full-screen game (bowling) is up: the camera stays exactly where it was, whatever resizes or resets happen behind it. */
   private viewLocked = false;

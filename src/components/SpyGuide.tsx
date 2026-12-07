@@ -34,28 +34,26 @@ export default function SpyGuide() {
   const [frame, setFrame] = useState<0 | 1>(0);
   const [moving, setMoving] = useState(false);
 
-  useEffect(() => { // keep the target's box current (it can appear late, move, or be resized)
+  useEffect(() => { // a target out in the world: slide the camera over to it; when the guide ends the camera comes back to you
+    if (!cur) { guides.focus(null); return; }
+    guides.focus(target);
+  }, [cur, target]);
+  useEffect(() => { // keep the target's box current: it can appear late, move (the camera scrolls, a panel opens), or the window can resize
     if (!cur) return;
-    let raf = 0, last = "";
+    let timer = 0, last = "";
     const tick = () => {
-      const el = target ? document.querySelector<HTMLElement>(`[data-guide="${target}"]`) : null;
-      const r = el?.getBoundingClientRect();
-      const box = r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+      const box = guides.locate(target);
       const sig = `${box ? [box.left, box.top, box.right, box.bottom].map(Math.round).join(",") : "-"}|${window.innerWidth}x${window.innerHeight}`;
       if (sig !== last) { last = sig; setRect(box); setVp({ w: window.innerWidth, h: window.innerHeight }); setMoving(true); }
-      raf = window.setTimeout(tick, 200) as unknown as number;
+      timer = window.setTimeout(tick, target?.startsWith("w:") ? 90 : 180);
     };
+    const now = () => { window.clearTimeout(timer); tick(); };
     tick();
-    return () => window.clearTimeout(raf);
+    window.addEventListener("resize", now); window.addEventListener("scroll", now, true);
+    return () => { window.clearTimeout(timer); window.removeEventListener("resize", now); window.removeEventListener("scroll", now, true); };
   }, [cur, target]);
   useEffect(() => { if (!moving) return; const t = window.setTimeout(() => setMoving(false), 760); return () => window.clearTimeout(t); }, [moving, rect]);
   useEffect(() => { const t = window.setInterval(() => setFrame((f) => (f ? 0 : 1)), moving ? 130 : 520); return () => window.clearInterval(t); }, [moving]);
-  useEffect(() => {
-    if (!cur) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") guides.finish(); };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [cur]);
 
   if (!cur) return null;
   const step = cur.def.steps[cur.step], last = cur.step === cur.def.steps.length - 1;
@@ -76,9 +74,9 @@ export default function SpyGuide() {
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="text-sm text-latte">{cur.step + 1}/{cur.def.steps.length}</span>
           <span className="flex gap-1">
-            <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.finish()} data-testid="spy-skip">{last ? "Close" : "Skip"}</button>
+            <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.skipAll()} data-testid="spy-skip">Skip All</button>
             {cur.step > 0 && <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.back()}>Back</button>}
-            <button className="px-btn !px-2 !py-0.5 text-sm" onClick={() => guides.next()} data-testid="spy-next">{last ? "Got it" : "Next"}</button>
+            <button className="px-btn !px-2 !py-0.5 text-sm" onClick={() => guides.next()} data-testid="spy-next">{last ? "Got It" : "Next"}</button>
           </span>
         </div>
       </div>

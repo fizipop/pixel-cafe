@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { GUIDES, guides, type GuideId } from "@/lib/guides";
 import type { ArcadeGame } from "@/game/arcadeLayout";
 import type { SfxName } from "@/lib/sfx";
 import ArcadeBoard from "./ArcadeBoard";
@@ -47,6 +48,7 @@ function useAnnouncingSfx(game: ArcadeGame, sfx: (n: SfxName) => void, announce:
 /** Picks the right Floor 2 game window. Each one reads the shared state from the NetClient. */
 export default function ArcadeHost({ game, arg, ...props }: { game: ArcadeGame; arg?: string | null } & ArcadeProps) {
   const sfx = useAnnouncingSfx(game, props.sfx, props.announce);
+  useEffect(() => { if (game in GUIDES && game !== "bowling") guides.request(game as GuideId); }, [game]); // the spy explains each machine the first time you play it
   const p = { ...props, sfx };
   switch (game) {
     case "slots": return <Slots {...p} />;

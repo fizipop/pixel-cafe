@@ -31,7 +31,7 @@ import { VENUE_LABEL } from "@/shared/flash";
 import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
 import SpyGuide from "./SpyGuide";
-import { guides } from "@/lib/guides";
+import { GUIDES, guides, type GuideId } from "@/lib/guides";
 import Terminal from "./exchange/Terminal";
 import TraderCard from "./exchange/TraderCard";
 import TipsterShop from "./exchange/TipsterShop";
@@ -337,6 +337,20 @@ export default function CafeGame() {
     };
   }, [entered, world, flash, onTicketSettled]);
 
+  // The spy can walk up to things in the world: tell the guide how to find them on screen.
+  useEffect(() => { guides.setWorld((name) => handleRef.current?.guideTarget(name) ?? null, (name) => handleRef.current?.guideFocus(name)); return () => guides.setWorld(null); }, [net]);
+  // The first time you arrive on each floor its guide plays (one flag per floor); Replay Tutorials brings the intro and this floor's guide back.
+  const guideResets = useSyncExternalStore((fn) => guides.subscribe(fn), () => guides.resets, () => 0);
+  useEffect(() => {
+    if (!entered || !net || net.closed) return;
+    const t = window.setTimeout(() => {
+      if (guideResets > 0) guides.request("intro", `intro.${username}`);
+      const id = (`floor${floor}` as const);
+      if (id in GUIDES) guides.request(id as GuideId, id, { queue: true, valid: () => floorRef.current === floor });
+    }, 1800);
+    return () => window.clearTimeout(t);
+  }, [entered, floor, net, guideResets, username]);
+
   // Bowling holds the world camera still behind the lane so nothing drifts or flashes while a frame is being played.
   useEffect(() => {
     handleRef.current?.lockView(arcade === "bowling");
@@ -553,7 +567,7 @@ export default function CafeGame() {
             onClick={(e) => { setTvMuted((m) => !m); e.currentTarget.blur(); }}
             aria-pressed={!tvMuted}
             title="Mute or unmute the Arcade TV commentary"
-            data-testid="tv-mute"
+            data-testid="tv-mute" data-guide="tv-mute"
           >
             {tvMuted ? "📺 TV sound off" : "📺 TV sound on"}
           </button>
