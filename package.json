@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "concurrently -k -n web,server -c cyan,magenta \"npm:start:web\" \"npm:start:server\"",
+    "start": "node scripts/start-all.mjs",
     "lint": "eslint",
     "test": "node --test \"src/lib/*.test.ts\" \"src/shared/*.test.ts\" \"src/game/*.test.ts\" \"server/*.test.ts\"",
     "dev:server": "tsx watch server/index.ts",
