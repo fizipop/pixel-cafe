@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { guides } from "@/lib/guides";
 import { BEST_POWER, GAME_BONUS, LANES, REWARD, STAKE, type BowlCallout, type BowlResultMsg, type BowlStateMsg, type Frame, type NextBall } from "@/shared/bowling";
 import { ArcadeFrame, useBeans, type ArcadeProps } from "./ui";
 import { CH, CW, aimFromX, ROLL_MS, drawLane, kindOf, timeline, type Anim, type Kind } from "@/game/bowlingLaneArt";
@@ -119,13 +120,15 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
   const mine = st?.mine ?? null;
   const frames = mine?.frames ?? Array.from({ length: 10 }, () => ({ rolls: [], cum: null, mark: "" as const }));
   const next: NextBall | null = mine?.next ?? null;
+  const playing = !!next && !next.done;
+  useEffect(() => { if (playing) guides.request("bowling"); }, [playing]); // the spy explains aim, spin and throw the first time you bowl
   const giveUp = async () => { await net.call("bowl:leave"); setSt((s) => (s ? { ...s, mine: null } : s)); setMsg(null); void load(); };
 
   return (
     <ArcadeFrame title="🎳 Bowling Alley" net={net} onClose={onClose} width="max-w-4xl" accent="text-[#58e1ff]">
       <div className="grid gap-4 md:grid-cols-[300px_1fr]">
         <div>
-          <canvas ref={canvas} width={CW} height={CH} className="w-full touch-none cursor-crosshair border-2 border-bark bg-[#120d26]" aria-label="Your lane: drag to aim" role="img"
+          <canvas data-guide="bowl-lane" ref={canvas} width={CW} height={CH} className="w-full touch-none cursor-crosshair border-2 border-bark bg-[#120d26]" aria-label="Your lane: drag to aim" role="img"
             onPointerDown={(e) => { dragging.current = true; (e.target as HTMLElement).setPointerCapture(e.pointerId); aimFromPointer(e); }}
             onPointerMove={(e) => { if (dragging.current) aimFromPointer(e); }}
             onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }} />
@@ -135,7 +138,7 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
                 <input type="range" min={-1} max={1} step={0.01} value={aim} onChange={(e) => setAim(Number(e.target.value))} className="w-full" aria-label="Aim" />
               </label>
               <label className="block text-sm text-latte">Spin <b className="text-cream">{spin < -0.05 ? `curls left ${Math.round(-spin * 100)}%` : spin > 0.05 ? `curls right ${Math.round(spin * 100)}%` : "straight"}</b>
-                <input type="range" min={-1} max={1} step={0.05} value={spin} onChange={(e) => setSpin(Number(e.target.value))} className="w-full" aria-label="Spin" />
+                <input data-guide="bowl-spin" type="range" min={-1} max={1} step={0.05} value={spin} onChange={(e) => setSpin(Number(e.target.value))} className="w-full" aria-label="Spin" />
               </label>
               <div>
                 <div className="relative h-5 w-full border-2 border-bark bg-espresso" aria-label="Power meter">
@@ -144,7 +147,7 @@ export default function Bowling({ net, onClose, sfx, announce, arg }: ArcadeProp
                 </div>
                 <p className="text-xs text-latte">Throw (Space) with the marker in the green. Drag the lane or use ← → to aim, Q / E for spin.</p>
               </div>
-              <button className="px-btn w-full" disabled={busy || !!next?.done} onClick={() => void throwBall()}>{next?.done ? "Game over" : "THROW!"}</button>
+              <button data-guide="bowl-throw" className="px-btn w-full" disabled={busy || !!next?.done} onClick={() => void throwBall()}>{next?.done ? "Game over" : "THROW!"}</button>
             </div>
           )}
         </div>

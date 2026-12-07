@@ -148,14 +148,15 @@ function pixelText(c: CanvasRenderingContext2D, text: string, cx: number, cy: nu
 
 // ------------------------------------------------------------------------------------------------ camera
 type Cam = { s: number; fx: number; fy: number; shake: number };
-function camera(t: number, a: Anim | null, bx: number): Cam {
+function camera(t: number, a: Anim | null): Cam {
   if (!a) return { s: 1, fx: MID, fy: CH / 2, shake: 0 };
   const tl = timeline(a), big = a.res.strike ? 1.7 : 1.55, headY = project(0, 1).y;
-  if (t < ROLL_MS) { const q = smooth(t / ROLL_MS); return { s: 1 + (big - 1) * q * 0.9, fx: MID + (bx - MID) * 0.35 * q, fy: 300 - (300 - headY) * q, shake: 0 }; }
+  const endFx = MID + (project(clamp(a.res.roll.x, -1.2, 1.2), 1).x - MID) * 0.35; // where the camera settles: a fixed point, so no phase ever jumps
+  if (t < ROLL_MS) { const q = smooth(t / ROLL_MS); return { s: 1 + (big - 1) * q * 0.9, fx: MID + (endFx - MID) * q, fy: 300 - (300 - headY) * q, shake: 0 }; }
   const impact = clamp(1 - (t - ROLL_MS) / 500, 0, 1);
-  if (t < tl.fallEnd + 200) return { s: 1 + (big - 1) * 0.9, fx: MID, fy: headY, shake: (a.res.strike ? 7 : 3.5) * impact };
+  if (t < tl.fallEnd + 200) return { s: 1 + (big - 1) * 0.9, fx: endFx, fy: headY, shake: (a.res.strike ? 7 : 3.5) * impact };
   const back = smooth((t - tl.fallEnd - 200) / (SWEEP_MS * 0.8));
-  return { s: 1 + (big - 1) * 0.9 * (1 - back), fx: MID, fy: headY + (CH / 2 - headY) * back, shake: 0 };
+  return { s: 1 + (big - 1) * 0.9 * (1 - back), fx: endFx + (MID - endFx) * back, fy: headY + (CH / 2 - headY) * back, shake: 0 };
 }
 
 // ------------------------------------------------------------------------------------------------ the scene
@@ -236,8 +237,8 @@ export function drawLane(c: CanvasRenderingContext2D, now: number, a: Anim | nul
   const shown = a ? (t < tl!.fallEnd ? a.before : a.res.standing) : mask;
   const ball = a && t < ROLL_MS + 900 ? ballScreen(a, t) : null;
   const bp = ball ? project(ball.lx, ball.d) : null;
-  const cam = camera(t, a, bp ? bp.x : MID);
-  const jx = cam.shake ? (Math.random() - 0.5) * cam.shake : 0, jy = cam.shake ? (Math.random() - 0.5) * cam.shake : 0;
+  const cam = camera(t, a);
+  const jx = cam.shake ? Math.sin(now / 17) * cam.shake * 0.5 : 0, jy = cam.shake ? Math.cos(now / 23) * cam.shake * 0.5 : 0; // (a smooth tremble, not random jumps)
   const hw = CW / 2 / cam.s, hh = CH / 2 / cam.s, fx = clamp(cam.fx, hw, CW - hw), fy = clamp(cam.fy, hh, CH - hh);
   c.save();
   c.translate(CW / 2 + jx, CH / 2 + jy); c.scale(cam.s, cam.s); c.translate(-fx, -fy);

@@ -30,7 +30,8 @@ import type { Aisle, ScratchCard } from "@/shared/mart";
 import { VENUE_LABEL } from "@/shared/flash";
 import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
-import Tutorial, { tutorialSeen } from "./Tutorial";
+import SpyGuide from "./SpyGuide";
+import { guides } from "@/lib/guides";
 import Terminal from "./exchange/Terminal";
 import TraderCard from "./exchange/TraderCard";
 import TipsterShop from "./exchange/TipsterShop";
@@ -95,7 +96,6 @@ export default function CafeGame() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [username, setUsername] = useState("");
   const [entered, setEntered] = useState(false);
-  const [tour, setTour] = useState(false); // the welcome tutorial
   const [volume, setVolume] = useState(0.5);
   const [muted, setMuted] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
@@ -159,7 +159,7 @@ export default function CafeGame() {
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = tour || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
+  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -176,8 +176,12 @@ export default function CafeGame() {
   const floorRef = useRef<Floor>(1);
   const arcadeRef = useRef<ArcadeGame | null>(null);
   useEffect(() => { floorRef.current = floor; arcadeRef.current = arcade; }, [floor, arcade]);
+  // The Arcade TV's own sound switch: it silences the broadcast announcer only (music, effects and the rest of the voice stay as they are).
+  const [tvMuted, setTvMuted] = useState(() => { try { return localStorage.getItem("pixelcafe.tvMuted") === "1"; } catch { return false; } });
+  const tvMutedRef = useRef(tvMuted);
+  useEffect(() => { tvMutedRef.current = tvMuted; try { localStorage.setItem("pixelcafe.tvMuted", tvMuted ? "1" : "0"); } catch { /* ignore */ } if (tvMuted) announcerRef.current?.stop(); }, [tvMuted]);
   useEffect(() => sportsFeed.onCall((line) => {
-    if (floorRef.current === 2 && (sportsFeed.visible || arcadeRef.current === "sportsbook")) announcerRef.current?.say(line);
+    if (!tvMutedRef.current && floorRef.current === 2 && (sportsFeed.visible || arcadeRef.current === "sportsbook")) announcerRef.current?.say(line);
   }), []);
 
   // Floor 2 windows only make sense on Floor 2 (and while connected)
@@ -333,6 +337,12 @@ export default function CafeGame() {
     };
   }, [entered, world, flash, onTicketSettled]);
 
+  // Bowling holds the world camera still behind the lane so nothing drifts or flashes while a frame is being played.
+  useEffect(() => {
+    handleRef.current?.lockView(arcade === "bowling");
+    return () => handleRef.current?.lockView(false);
+  }, [arcade, net]);
+
   // Pause the game keyboard while a modal is open so typing never walks the character.
   useEffect(() => {
     handleRef.current?.setInputEnabled(!anyModal && !chatting);
@@ -437,7 +447,7 @@ export default function CafeGame() {
     fm.start();
     setActiveId(selected.id);
     setEntered(true);
-    setTour(!tutorialSeen(name));
+    guides.request("intro", `intro.${name}`); // the spy walks a new player through the basics (once per name)
   };
 
   const switchCharacter = (id: string) => {
@@ -513,7 +523,7 @@ export default function CafeGame() {
       <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-1.5rem)] w-60 max-w-[46vw] flex-col gap-2 overflow-y-auto overflow-x-hidden" data-testid="left-hud">
       <div className="px-panel flex min-w-0 flex-col gap-2 p-3 text-lg">
         <span className="min-w-0 truncate text-amber" title={username}>{username}</span>
-        <span className="min-w-0 truncate text-mint" data-testid="floor-name" title={FLOOR_NAMES[floor]}>{FLOOR_NAMES[floor]}</span>
+        <span className="min-w-0 truncate text-mint" data-guide="floors" data-testid="floor-name" title={FLOOR_NAMES[floor]}>{FLOOR_NAMES[floor]}</span>
         {net && !net.closed && <MarketClock />}
         <span className="whitespace-nowrap text-latte" title="Fictional Cafe Beans: earn them making drinks, play with them on Floor 2">Beans: <b className="text-cream" data-testid="hud-beans">{netBeans >= 0 ? netBeans : beans}</b></span>
         <select
@@ -537,6 +547,17 @@ export default function CafeGame() {
       </div>
 
       <div className="px-panel absolute right-3 top-3 z-10 flex items-center gap-3 p-3 text-lg">
+        {floor === 2 && (
+          <button
+            className={`px-btn secondary ${tvMuted ? "" : "active"}`}
+            onClick={(e) => { setTvMuted((m) => !m); e.currentTarget.blur(); }}
+            aria-pressed={!tvMuted}
+            title="Mute or unmute the Arcade TV commentary"
+            data-testid="tv-mute"
+          >
+            {tvMuted ? "📺 TV sound off" : "📺 TV sound on"}
+          </button>
+        )}
         <button
           className={`px-btn secondary ${muted ? "" : "active"}`}
           onClick={(e) => { setMuted((m) => !m); e.currentTarget.blur(); }}
@@ -595,7 +616,7 @@ export default function CafeGame() {
         />
       )}
       {modal === "jukebox" && <JukeboxMenu world={world} onClose={closeModal} sfx={playSfx} />}
-      {tour && <Tutorial name={username} onDone={() => setTour(false)} />}
+      <SpyGuide />
       {modal === "floors" && (
         <FloorPicker
           current={floor}

@@ -1,4 +1,5 @@
 "use client";
+import { guides } from "@/lib/guides";
 import { useEffect, useState } from "react";
 import type { LiveStore } from "@/net/live";
 import type { SfxName } from "@/lib/sfx";
@@ -9,6 +10,7 @@ const colorOf = (id: VialId) => PALETTE[VIAL_IDS.indexOf(id) % PALETTE.length];
 
 /** Dr. Sketchy's back room: thirteen mystery bottles for Cafe Beans (fictional play currency only). The cards show a name, a price and a shrug: what each one does is a surprise. */
 export default function VialShop({ live, beans, onClose, sfx }: { live: LiveStore; beans: number; onClose: () => void; sfx: (n: SfxName) => void }) {
+  useEffect(() => { guides.request("vials"); }, []);
   const [msg, setMsg] = useState<{ text: string; kind: "good" | "bad" | "info" } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function VialShop({ live, beans, onClose, sfx }: { live: LiveStor
           className="pr-1"
           style={{ maxHeight: "55vh", overflowY: "auto", overscrollBehavior: "contain", touchAction: "pan-y" }}
           onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()}
-          data-testid="vial-list"
+          data-testid="vial-list" data-guide="vial-list"
         >
         <ul className="grid gap-2 sm:grid-cols-2" aria-label="Mystery bottles">
           {VIAL_IDS.map((id) => {

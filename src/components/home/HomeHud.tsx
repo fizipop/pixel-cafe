@@ -1,4 +1,5 @@
 "use client";
+import { guides } from "@/lib/guides";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { NetClient } from "@/net/client";
 import type { SfxName } from "@/lib/sfx";
@@ -53,7 +54,7 @@ export function HomeButtons({ net, flash, sfx }: { net: NetClient; flash: (t: st
     if (!r.ok) { flash(r.reason ?? "Can't do that."); sfx("lose"); } else sfx("interact");
   };
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-testid="home-buttons">
+    <div className="flex min-w-0 flex-col gap-2" data-testid="home-buttons" data-guide="myroom">
       <button className="px-btn w-full min-w-0 !py-1" onClick={() => void toggle()} aria-label={room ? "Leave your room" : "Go to My Room"}>{room ? "🚪 Leave room" : "🏠 My Room"}</button>
       <CompanionPicker net={net} flash={flash} sfx={sfx} />
     </div>
@@ -102,6 +103,7 @@ function CompanionPicker({ net, flash, sfx }: { net: NetClient; flash: (t: strin
 
 function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?: number) => void; sfx: (n: SfxName) => void }) {
   const home = net.home, room = home.room!, dec = home.decorate;
+  useEffect(() => { if (room.mine) guides.request("myroom"); }, [room.mine]);
   const [who, setWho] = useState<{ id: string; name: string; here: boolean }[] | null>(null);
   const [tab, setTab] = useState<"guests" | "invite" | "decor">(room.mine ? "decor" : "guests");
   const [dtab, setDtab] = useState<"inventory" | "surfaces" | "walls" | "scenery" | "pets">("inventory");
@@ -120,7 +122,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
   const spots = wingSpots(room.wings), credits = h?.credits ?? 0, nextPrice = credits > 0 ? 0 : wingPrice(room.wings.length), chosen = dec.spot ? spots.find((s) => s.cx === dec.spot!.cx && s.cy === dec.spot!.cy) : undefined;
 
   return (
-    <aside className="px-panel absolute right-3 top-24 z-10 flex max-h-[70vh] w-72 flex-col gap-2 overflow-y-auto p-3" aria-label="Room controls">
+    <aside className="px-panel absolute right-3 top-24 z-10 flex max-h-[70vh] w-72 flex-col gap-2 overflow-y-auto p-3" aria-label="Room controls" data-guide="room-panel">
       <h2 className="font-pixel text-[0.6rem] text-amber">🏠 {room.mine ? "Your room" : `${room.ownerName}'s room`}</h2>
       <div className="flex gap-1" role="tablist">
         <button role="tab" aria-selected={tab === "guests"} className={`px-btn !px-2 !py-0 ${tab === "guests" ? "active" : "secondary"}`} onClick={() => setTab("guests")}>Guests ({room.guests.length}/{MAX_GUESTS})</button>
@@ -164,7 +166,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
 
       {tab === "decor" && room.mine && (
         <div className="space-y-2">
-          <button className={`px-btn w-full !py-1 ${dec.on ? "active" : ""}`} aria-pressed={dec.on} onClick={() => home.setDecorate({ on: !dec.on, hold: null, sel: null, blueprint: false, spot: null })}>{dec.on ? "✔ Decorate mode ON" : "Decorate mode"}</button>
+          <button data-guide="room-decorate" className={`px-btn w-full !py-1 ${dec.on ? "active" : ""}`} aria-pressed={dec.on} onClick={() => home.setDecorate({ on: !dec.on, hold: null, sel: null, blueprint: false, spot: null })}>{dec.on ? "✔ Decorate mode ON" : "Decorate mode"}</button>
           {dec.on ? (
             <>
               <p className="text-sm text-latte">Pick an item, then click the room to place it (green = OK, red = blocked). Click a placed item to select it, then Flip or Remove it (or drag to move). H flips it left-right, V top-bottom, Delete removes it to your storage.</p>

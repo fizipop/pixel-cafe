@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { NetClient } from "@/net/client";
 import type { SfxName } from "@/lib/sfx";
 import { BTN, MAX_HP, MAX_ST, MOVES, RING_W, type BoxEvent, type BoxView, type FighterView } from "@/shared/boxing";
+import { guides } from "@/lib/guides";
 import { BOT_LEVELS, BOT_NAMES } from "@/shared/boxingBot";
 
 const CW = 640, CH = 210, GROUND = 168, RX = 120; // ring x 0..400 is drawn at canvas x 120..520
@@ -94,6 +95,7 @@ export default function BoxingHud({ net, side, name, sfx, onLeave }: { net: NetC
   const [callout, setCallout] = useState<{ text: string; kind: "good" | "bad" | "big"; until: number } | null>(null);
   const bitsRef = useRef(0);
   const lastSeq = useRef(-1);
+  useEffect(() => { if (side !== null) guides.request("boxing"); }, [side]);
   const fighting = side !== null && !!view && view.names[side] === name && (view.mode === "countdown" || view.mode === "fight");
   const fightingRef = useRef(fighting);
   useEffect(() => { viewRef.current = view; fightingRef.current = fighting; }, [view, fighting]);
@@ -180,7 +182,7 @@ export default function BoxingHud({ net, side, name, sfx, onLeave }: { net: NetC
   );
 
   return (
-    <div className="pointer-events-none absolute left-1/2 top-12 z-20 w-[min(94vw,660px)] -translate-x-1/2" role="region" aria-label="Boxing ring" data-testid="boxing-hud">
+    <div className="pointer-events-none absolute left-1/2 top-12 z-20 w-[min(94vw,660px)] -translate-x-1/2" role="region" aria-label="Boxing ring" data-testid="boxing-hud" data-guide="boxing-hud">
       <div className="border-2 border-[#5a3a52] bg-[#0a0716]/90 p-1 shadow-[0_0_24px_#d9304a55]">
         {f ? (
           <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2 px-1 pb-1">
@@ -222,7 +224,7 @@ export default function BoxingHud({ net, side, name, sfx, onLeave }: { net: NetC
           {side !== null && <button className="px-btn secondary !py-0.5" onClick={onLeave}>{view.mode === "fight" || view.mode === "countdown" ? "Forfeit" : "Leave ring"}</button>}
         </div>
         {side !== null && view.mode === "waiting" && (
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 pt-1" aria-label="Practice bots" data-testid="box-bots">
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 pt-1" aria-label="Practice bots" data-testid="box-bots" data-guide="box-bots">
             <span className="text-sm text-latte">No challenger? Spar a practice bot:</span>
             {BOT_LEVELS.map((lv) => <button key={lv} className="px-btn !px-2 !py-0.5" onClick={() => { void net.boxCall("box:corner", { side, bot: lv }); }}>{BOT_NAMES[lv]}</button>)}
           </div>
