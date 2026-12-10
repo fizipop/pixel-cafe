@@ -1,4 +1,4 @@
-import { isValidPixels, type Pixels } from "./editor";
+import { isValidPixels, type Pixels } from "./editor.ts";
 
 // Phase 1 stores everything in the browser (localStorage). In a later phase this
 // file is the ONLY thing that needs to change to talk to Supabase instead.
@@ -84,6 +84,18 @@ export function saveCharacter(input: { id?: string; name: string; pixels: Pixels
   };
   const next = [character, ...all.filter((c) => c.id !== character.id)];
   return { ok: write(CHARACTERS_KEY, next), character };
+}
+
+/**
+ * The account's saved character, brought into this browser at login. If this browser already has that exact sprite it becomes the active one;
+ * otherwise it is added (one entry per account name, refreshed each time) and made active, so the account's character is what you walk in as.
+ */
+export function adoptAccountCharacter(username: string, pixels: unknown): SavedCharacter | null {
+  if (!isValidPixels(pixels)) return null;
+  const same = loadCharacters().find((c) => c.pixels.every((p, i) => p === pixels[i]));
+  const c = same ?? saveCharacter({ id: `acct.${username.toLowerCase()}`, name: username, pixels }).character;
+  setActiveId(c.id);
+  return c;
 }
 
 export function deleteCharacter(id: string) {

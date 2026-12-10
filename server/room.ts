@@ -4,6 +4,7 @@
 // Players are addressed by socket id. In seat/table state they appear as the occupant id
 // "player:<socket id>" (NPCs are "npc:<name>"), the same ids the client uses.
 import { isSafeProfileId } from "./security.ts";
+import { saveAccountPixels } from "./accounts.ts";
 import { SeatState, type SeatSnapshot } from "../src/game/seats.ts";
 import { arcadeSeatInfo } from "../src/game/arcadeLayout.ts";
 import { isFireSeat } from "../src/game/rooftopLayout.ts";
@@ -325,6 +326,7 @@ export class Room {
     const state: PlayerState = { id: conn.id, name, pixels, x: SPAWN.x, y: SPAWN.y, flip: false, moving: false, drink: null, floor: 1, pet: this.homes.home(clientId).companion, petStage: stageOf(this.homes.home(clientId).petXp[this.homes.home(clientId).companion ?? ""] ?? 0) };
     const others = [...this.players.values()].filter((p) => p.floor === 1).map((p) => p.state); // everyone starts on Floor 1
     this.players.set(conn.id, { conn, clientId, admin: !!auth?.admin, state, seat: null, lastChat: 0, lastEmote: 0, lastProfile: 0, dirty: false, tableKey: "", floor: 1, room: null, back: null });
+    if (auth) saveAccountPixels(this.repo, clientId, pixels); // the account keeps the character it last played as, so any browser can load it
     this.arcade.wallets.ensure(clientId, name, !auth && typeof payload.beans === "number" ? payload.beans : 0); // (a logged-in player's own claim about their balance is never used)
     const topup = this.arcade.wallets.topup(clientId);
     this.flash.join(clientId);
@@ -432,6 +434,7 @@ export class Room {
     if (t - p.lastProfile < 200) return;
     p.lastProfile = t;
     p.state.pixels = pixels;
+    saveAccountPixels(this.repo, p.clientId, pixels);
     this.outfits.seen(p.clientId, p.state.name, pixels);
     this.near(p, "player:profile", { id, pixels }, id);
   }
