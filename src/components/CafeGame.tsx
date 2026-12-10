@@ -563,7 +563,7 @@ export default function CafeGame() {
         >
           {chars.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <button className="px-btn secondary !py-1" onClick={(e) => { setModal("outfits"); e.currentTarget.blur(); }} title="See outfits and upvote your favourite">
+        <button className="px-btn secondary !py-1" onClick={(e) => { setModal("outfits"); e.currentTarget.blur(); }} title="See outfits, vote for your favourite and check today's top three">
           👑 Outfits
         </button>
         <TableStatus net={net} />
@@ -626,6 +626,7 @@ export default function CafeGame() {
 
       <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 w-max min-w-[14rem] max-w-[min(46rem,calc(100vw-40rem))] -translate-x-1/2 bg-espresso/80 px-3 py-0.5 text-center text-base leading-tight text-latte max-md:hidden" data-testid="hint-bar">
         WASD move · E interact · G gift drink · 1-4 emotes
+        {floor === 1 && " · E at the corkboard: read and pin Rumour Board notes · 👑 Outfits (top left): vote for a favourite"}
         {floor === 2 && " · E at a machine to play, sit at a table to join · E at the big screen to change the channel"}
         {floor === 3 && " · sit at the campfire (E) to roast · E at the telescope, photo stand or wall"}
         {floor === 7 && " · E at a trading desk opens the Trading Terminal · the pit reacts to the market"}

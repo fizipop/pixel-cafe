@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import CharacterPreview from "./CharacterPreview";
 import { GRID } from "@/lib/editor";
 import { unescapeHtml } from "@/shared/text";
+import { MEDAL, topRanked, upvotes } from "@/lib/outfitRank";
 import type { SfxName } from "@/lib/sfx";
 import type { NetClient } from "@/net/client";
 import type { OutfitEntry, OutfitView } from "@/shared/protocol";
@@ -55,7 +56,7 @@ export default function OutfitBoard({
     const r = await net.outfitVote(o.id);
     setBusy(false);
     if (r.ok) {
-      setNote({ text: `You upvoted ${unescapeHtml(o.name)}. Thanks for spreading the love!`, good: true });
+      setNote({ text: `✔ Vote counted for ${unescapeHtml(o.name)}. Thanks for spreading the love!`, good: true });
       sfx("beans");
       void refresh();
     } else {
@@ -64,8 +65,10 @@ export default function OutfitBoard({
   };
 
   const entries = view?.entries ?? [];
-  const ranked = entries.filter((e) => e.votes > 0).slice(0, 3);
-  const topVotes = ranked[0]?.votes ?? 0;
+  const ranked = topRanked(entries, 3); // 1, 1, 3 on ties; rank 1 is exactly who wears the crown in the cafe
+  const rankOf = new Map(ranked.map((r) => [r.id, r.rank]));
+  const myPick = entries.find((e) => e.votedByMe);
+  const me = entries.find((e) => e.mine);
 
   return (
     <div className="fixed inset-0 z-30 grid place-items-center bg-black/60 p-3" role="dialog" aria-modal="true" aria-label="Outfit board">
@@ -82,16 +85,16 @@ export default function OutfitBoard({
             <section className="mb-4" aria-label="Top outfits today">
               <h3 className="mb-2 text-xl text-cream">Top Outfits Today</h3>
               {ranked.length === 0 ? (
-                <p className="text-latte">No votes yet today. Be the first to upvote an outfit you love!</p>
+                <p className="text-latte">No votes yet today. Be the first to upvote an outfit you love! The day&apos;s #1 wears a crown in the cafe.</p>
               ) : (
-                <ol className="flex flex-wrap gap-3">
-                  {ranked.map((o, i) => (
-                    <li key={o.id} className="flex items-center gap-3 bg-espresso/70 p-2">
-                      <span className="font-pixel text-xs text-amber">#{o.votes === topVotes ? 1 : i + 1}</span>
-                      <CharacterPreview pixels={o.pixels} cols={GRID} scale={2} />
-                      <span>
-                        <span className="block">{o.votes === topVotes && <Crown className="mr-1" />}{unescapeHtml(o.name)}{o.mine ? " (you)" : ""}</span>
-                        <span className="text-latte">{o.votes} upvote{o.votes === 1 ? "" : "s"}</span>
+                <ol className="grid gap-2 sm:grid-cols-3" data-testid="outfit-podium">
+                  {ranked.map((o) => (
+                    <li key={o.id} className={`flex items-center gap-3 p-2 ${o.rank === 1 ? "border-2 border-amber bg-espresso" : "bg-espresso/70"}`}>
+                      <span className="text-2xl" role="img" aria-label={`Rank ${o.rank}`}>{MEDAL[o.rank]}</span>
+                      <CharacterPreview pixels={o.pixels} cols={GRID} scale={o.rank === 1 ? 3 : 2} />
+                      <span className="min-w-0">
+                        <span className="block break-words">{o.rank === 1 && <Crown className="mr-1" />}{unescapeHtml(o.name)}{o.mine ? " (you)" : ""}</span>
+                        <span className="text-latte">{upvotes(o.votes)}</span>
                       </span>
                     </li>
                   ))}
@@ -99,8 +102,9 @@ export default function OutfitBoard({
               )}
             </section>
 
-            <p className="mb-2 text-latte" role="status">
-              {view?.votedToday ? "You've used today's upvote. A new one is waiting tomorrow." : "You have 1 upvote today. Pick your favourite (not yourself)."}
+            <p className="mb-2 text-latte" role="status" aria-live="polite">
+              {view?.votedToday ? `You've used today's upvote${myPick ? ` on ${unescapeHtml(myPick.name)}` : ""}. A new one is waiting tomorrow.` : "You have 1 upvote today. Pick your favourite (not yourself)."}
+              {me && <span className="ml-2 text-cream">Your outfit: {upvotes(me.votes)}{rankOf.has(me.id) ? `, rank #${rankOf.get(me.id)}` : ""}.</span>}
               {note && <span className={`ml-2 ${note.good ? "text-mint" : "text-ember"}`}>{note.text}</span>}
               {error && <span className="ml-2 text-ember">{error}</span>}
             </p>
@@ -114,17 +118,18 @@ export default function OutfitBoard({
                   <span className="max-w-full break-words">
                     {o.crowned && <Crown className="mr-1" />}{unescapeHtml(o.name)}{o.mine ? " (you)" : ""}
                   </span>
-                  <span className="text-base text-latte">{o.inCafe ? <span className="text-mint">● here now</span> : "recent visitor"} · {o.votes} ★</span>
+                  <span className="text-base text-latte">{o.inCafe ? <span className="text-mint">● here now</span> : "recent visitor"} · {o.votes} ★{rankOf.has(o.id) && <> · {MEDAL[rankOf.get(o.id)!]}</>}</span>
                   {o.mine ? (
                     <span className="text-base text-latte">Can&apos;t vote for yourself</span>
                   ) : (
                     <button
                       className={`px-btn !py-1 ${o.votedByMe ? "active" : ""}`}
+                      title={view?.votedToday && !o.votedByMe ? "You already used today's upvote" : undefined}
                       disabled={busy || view?.votedToday}
                       onClick={() => void vote(o)}
                       aria-label={`Upvote ${unescapeHtml(o.name)}`}
                     >
-                      {o.votedByMe ? "Voted ★" : "Upvote ★"}
+                      {o.votedByMe ? "Your vote ★" : view?.votedToday ? "Upvote used" : "Upvote ★"}
                     </button>
                   )}
                 </li>
