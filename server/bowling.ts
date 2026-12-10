@@ -45,7 +45,7 @@ export class Bowling {
     const mine = this.find(w.clientId);
     if (mine) return mine.lane === lane ? this.state(w) : fail(`You are already bowling on lane ${mine.lane + 1}.`);
     if (this.games[lane]) return fail(`Lane ${lane + 1} is taken: pick another.`);
-    if (!this.ctx.wallets.debit(w.clientId, STAKE)) return fail(`A game costs ${STAKE} Cafe Beans.`);
+    if (!this.ctx.wallets.debit(w.clientId, STAKE, "bowling")) return fail(`A game costs ${STAKE} Cafe Beans.`);
     this.games[lane] = { who: w, lane, rolls: [], mask: ALL_PINS, seq: 0, last: this.ctx.now(), doneAt: null, lastRoll: null };
     this.ctx.touch(w.clientId);
     this.push();
@@ -79,7 +79,7 @@ export class Bowling {
     }
     const room = Math.max(0, BEANS_MAX - this.ctx.wallets.balance(w.clientId)); // never past the wallet ceiling
     bonus = Math.min(bonus, room); reward = Math.min(reward, room - bonus);
-    if (reward + bonus > 0) this.ctx.wallets.credit(w.clientId, reward + bonus);
+    if (reward + bonus > 0) this.ctx.wallets.credit(w.clientId, reward + bonus, "bowling");
     this.ctx.touch(w.clientId);
     this.push();
     if (strike || spare || split || after.done) this.host.callout({ lane: g.lane, name: w.name, text: after.done && score.total >= 200 ? `${text} Final score ${score.total}!` : text, strike, spare });

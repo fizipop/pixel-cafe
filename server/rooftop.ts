@@ -109,7 +109,7 @@ export class Rooftop {
     let bonus = 0;
     if (perfect && t - (this.lastReward.get(w.clientId) ?? -Infinity) >= ROAST_REWARD_GAP_MS) {
       this.lastReward.set(w.clientId, t);
-      this.host.wallets.credit(w.clientId, ROAST_PERFECT_BEANS);
+      this.host.wallets.credit(w.clientId, ROAST_PERFECT_BEANS, "roast");
       this.host.pushWallet(w.clientId);
       bonus = ROAST_PERFECT_BEANS;
       this.host.announce(`${w.name} roasted a perfect golden marshmallow`);

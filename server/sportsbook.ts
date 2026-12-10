@@ -77,7 +77,7 @@ export class Sportsbook {
     this.repo.setSbTickets([]);
     const voided = open.map((t) => ({ ...t, status: "void" as const, payout: t.stake, settledAt: now, results: t.legs.map(() => "void" as const) }));
     this.repo.addSbHistory(voided, KEEP_HISTORY);
-    for (const t of voided) this.ctx.wallets.credit(t.clientId, t.stake);
+    for (const t of voided) this.ctx.wallets.credit(t.clientId, t.stake, "sportsbook");
   }
 
   // ------------------------------------------------------------ subscribers
@@ -138,7 +138,7 @@ export class Sportsbook {
     const open = this.repo.listSbTickets();
     if (open.filter((t) => t.clientId === w.clientId).length + tickets.length > SB.MAX_OPEN_TICKETS) return fail(`You can hold ${SB.MAX_OPEN_TICKETS} open tickets at a time.`);
     const total = (stake as number) * tickets.length;
-    if (!this.ctx.wallets.debit(w.clientId, total)) return fail(`That slip needs ${total} Cafe Beans.`);
+    if (!this.ctx.wallets.debit(w.clientId, total, "sportsbook")) return fail(`That slip needs ${total} Cafe Beans.`);
     const made: SbTicketRecord[] = tickets.map((ls) => ({
       id: `sb${now.toString(36)}-${(++this.seq).toString(36)}-${Math.floor(this.rng() * 1e9).toString(36)}`,
       clientId: w.clientId, name: w.name, stake: stake as number, odds: comboOdds(ls.map((l) => l.odds)), legs: ls, placedAt: now,
@@ -188,9 +188,9 @@ export class Sportsbook {
     this.repo.setSbTickets(keep);
     this.repo.addSbHistory(done, KEEP_HISTORY);
     for (const t of done) {
-      if (t.payout > 0) this.ctx.wallets.credit(t.clientId, t.payout);
+      if (t.payout > 0) this.ctx.wallets.credit(t.clientId, t.payout, "sportsbook");
       const extra = t.status === "won" ? this.ctx.bonus?.("sports", t.payout - t.stake) ?? 0 : 0; // Happy Hour in the Sports Lounge
-      if (extra > 0) this.ctx.wallets.credit(t.clientId, extra);
+      if (extra > 0) this.ctx.wallets.credit(t.clientId, extra, "sportsbook");
       this.out.settled(t.clientId, ticketView(t));
     }
     for (const id of new Set(done.map((t) => t.clientId))) this.ctx.touch(id);

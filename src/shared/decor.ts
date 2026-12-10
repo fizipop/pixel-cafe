@@ -93,15 +93,17 @@ export type DecorDef = {
   surface: boolean;
   /** A tabletop item that may also stand on the bare floor (older items kept this so rooms built before layers still work). */
   floorOk: boolean;
+  /** An entry-level piece (50-150 beans) added so new players have something to buy early. Kept out of Mystery Box prize pools so the box odds stay as they were. */
+  starter?: boolean;
   /** A window: the wall is cut away inside the frame so the outdoor scenery shows through. */
   win?: Inset;
   /** An opaque, switchable display: the inset leaves the live viewport inside the bezel (nothing is cut out of the wall). */
   screen?: Inset;
 };
-type Opts = Partial<Pick<DecorDef, "seats" | "act" | "states" | "verb" | "surface" | "floorOk" | "win" | "screen">>;
+type Opts = Partial<Pick<DecorDef, "seats" | "act" | "states" | "verb" | "surface" | "floorOk" | "win" | "screen" | "starter">>;
 
 const D = (id: string, name: string, price: number, cat: DecorCat, kind: DecorKind, w: number, h: number, blurb: string, o: Opts = {}): DecorDef =>
-  ({ id, name, price, cat, kind, w, h, blurb, seats: o.seats ?? 0, act: o.act ?? "none", states: o.states ?? 1, verb: o.verb, surface: o.surface ?? false, floorOk: o.floorOk ?? false, win: o.win, screen: o.screen });
+  ({ id, name, price, cat, kind, w, h, blurb, seats: o.seats ?? 0, act: o.act ?? "none", states: o.states ?? 1, verb: o.verb, surface: o.surface ?? false, floorOk: o.floorOk ?? false, win: o.win, screen: o.screen, ...(o.starter ? { starter: true } : {}) });
 const G = "Gaming & Electronics", L = "Lighting & Windows", F = "Furniture & Carpets", X = "Exotic & High-Roller", Z = "Cozy & Aesthetic";
 const inset = (n: number, t = n, r = n, b = n): Inset => ({ l: n, t, r, b });
 
@@ -161,6 +163,11 @@ export const DECOR: DecorDef[] = [
   D("monitor", "Desktop Monitor", 900, G, "top", 2, 1, "A slim monitor with a glowing desktop. Needs a desk or table.", {}),
   D("minitrophy", "Mini Cafe Bean Trophy", 650, X, "top", 1, 1, "A little golden bean on a plinth. Needs a shelf or table.", {}),
   D("cactus", "Tiny Desk Cactus", 140, Z, "top", 1, 1, "A very small, very brave cactus. Needs a table.", {}),
+  // ---- entry-level pieces (50-150 beans): the first things a new player can afford
+  D("mug", "Cafe Mug", 60, Z, "top", 1, 1, "A steaming mug of cafe blend. Needs a table or shelf.", { starter: true }),
+  D("pennant", "Cafe Pennant Flag", 75, Z, "wall", 2, 1, "A little felt pennant for the wall.", { starter: true }),
+  D("plushbean", "Plush Bean Buddy", 90, Z, "top", 1, 1, "A squishy, smiling coffee bean. Needs a table or shelf.", { starter: true }),
+  D("footstool", "Round Footstool", 120, F, "floor", 1, 1, "A squat padded stool for resting your feet.", { starter: true }),
   D("poster", "Framed Pixel Poster", 300, Z, "wall", 2, 2, "A framed poster of a very good game.", {}),
   D("wallshelf", "Floating Wall Shelf", 500, F, "wall", 3, 1, "A floating shelf with books and a plant.", {}),
   // ---- windows (see-through: the wall is cut away behind the glass)

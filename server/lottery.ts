@@ -25,7 +25,7 @@ export class HourlyLottery {
     const now = this.ctx.now(), drawAt = nextHourlyDraw(now);
     const mine = this.repo.listLotteryTickets().filter((t) => t.clientId === w.clientId && t.drawAt === drawAt);
     if (mine.length >= HOURLY_MAX_TICKETS) return fail(`You already hold ${HOURLY_MAX_TICKETS} tickets for this draw.`);
-    if (!this.ctx.wallets.debit(w.clientId, LOTTERY.COST)) return fail(`A ticket costs ${LOTTERY.COST} Cafe Beans.`);
+    if (!this.ctx.wallets.debit(w.clientId, LOTTERY.COST, "lottery")) return fail(`A ticket costs ${LOTTERY.COST} Cafe Beans.`);
     const id = `h${drawAt.toString(36)}-${(++this.seq).toString(36)}-${Math.floor(this.ctx.rng() * 1e9).toString(36)}`;
     this.repo.setLotteryTickets([...this.repo.listLotteryTickets(), { id, clientId: w.clientId, name: w.name, pick: pick as number, drawAt, boughtAt: now }]);
     this.ctx.touch(w.clientId);
@@ -42,7 +42,7 @@ export class HourlyLottery {
       // settle: take the tickets out first, then pay the winners (a ticket can never be paid twice)
       this.repo.setLotteryTickets(this.repo.listLotteryTickets().filter((t) => t.drawAt !== at));
       const entries = tickets.map((t) => ({ clientId: t.clientId, name: t.name, pick: t.pick, won: t.pick === number }));
-      for (const e of entries) if (e.won) this.ctx.wallets.credit(e.clientId, LOTTERY.JACKPOT);
+      for (const e of entries) if (e.won) this.ctx.wallets.credit(e.clientId, LOTTERY.JACKPOT, "lottery");
       const draw = { at, number, entries };
       this.repo.addLotteryDraw(draw, KEEP_DRAWS);
       for (const id of new Set(entries.map((e) => e.clientId))) this.ctx.touch(id);

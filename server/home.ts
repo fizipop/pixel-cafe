@@ -91,7 +91,7 @@ export class Homes {
     const h = this.home(clientId);
     if ((h.owned[d.id] ?? 0) + n > MAX_OWNED) return fail(`You can own at most ${MAX_OWNED} of any item.`);
     const cost = d.price * n;
-    if (!this.host.money.debit(clientId, cost)) return fail("Not enough Cafe Beans.");
+    if (!this.host.money.debit(clientId, cost, "home.decor")) return fail("Not enough Cafe Beans.");
     h.owned[d.id] = (h.owned[d.id] ?? 0) + n;
     this.save(clientId, h);
     this.host.spent?.(clientId, cost);
@@ -122,7 +122,7 @@ export class Homes {
     const h = this.home(clientId);
     if ((h.snacks[sn.id] ?? 0) + n > SNACK_MAX) return fail(`You can carry at most ${SNACK_MAX} ${sn.name}.`);
     const cost = sn.price * n;
-    if (!this.host.money.debit(clientId, cost)) return fail("Not enough Cafe Beans.");
+    if (!this.host.money.debit(clientId, cost, "home.snacks")) return fail("Not enough Cafe Beans.");
     h.snacks[sn.id] = (h.snacks[sn.id] ?? 0) + n;
     this.save(clientId, h);
     this.host.spent?.(clientId, cost);
@@ -160,7 +160,7 @@ export class Homes {
     if (!pet || pet.rarity === "Secret") return fail("We don't sell that pet."); // (the Secret Pet can only be earned)
     const h = this.home(clientId);
     if (h.pets.includes(pet.id)) return fail("You already have that one.");
-    if (!this.host.money.debit(clientId, pet.price)) return fail("Not enough Cafe Beans.");
+    if (!this.host.money.debit(clientId, pet.price, "home.pets")) return fail("Not enough Cafe Beans.");
     h.pets.push(pet.id);
     const unlocked = this.grantSecret(h);
     this.save(clientId, h);
@@ -183,7 +183,7 @@ export class Homes {
    * prize from it. A duplicate pet (or an item you already own the maximum of) turns into a Cafe Bean refund instead.
    */
   openBox(clientId: string): { ok: true; prize: BoxPrize; duplicate: boolean; refund: number; unlocked: boolean; beans: number } | Fail {
-    if (!this.host.money.debit(clientId, BOX_PRICE)) return fail("Not enough Cafe Beans.");
+    if (!this.host.money.debit(clientId, BOX_PRICE, "home.box")) return fail("Not enough Cafe Beans.");
     this.host.spent?.(clientId, BOX_PRICE);
     const h = this.home(clientId);
     const tier = rollTier(this.host.rng());
@@ -199,7 +199,7 @@ export class Homes {
       h.pets.push(prize.id);
       unlocked = this.grantSecret(h);
     }
-    if (refund > 0) this.host.money.credit(clientId, refund);
+    if (refund > 0) this.host.money.credit(clientId, refund, "home.box");
     this.save(clientId, h);
     this.host.touch(clientId);
     return { ok: true, prize, duplicate, refund, unlocked, beans: this.host.money.balance(clientId) };
@@ -226,7 +226,7 @@ export class Homes {
     if (!s) return fail("We don't sell that.");
     const h = this.home(clientId);
     if (s.price === 0 || h.styles.includes(s.id)) return fail("You already have that one.");
-    if (!this.host.money.debit(clientId, s.price)) return fail("Not enough Cafe Beans.");
+    if (!this.host.money.debit(clientId, s.price, "home.styles")) return fail("Not enough Cafe Beans.");
     h.styles.push(s.id);
     this.save(clientId, h);
     this.host.spent?.(clientId, s.price);
@@ -241,7 +241,7 @@ export class Homes {
     const h = this.home(clientId);
     if (h.wings.length + h.credits >= MAX_WINGS) return fail(`You can build at most ${MAX_WINGS} extra wings.`);
     const cost = wingPrice(h.wings.length + h.credits);
-    if (!this.host.money.debit(clientId, cost)) return fail("Not enough Cafe Beans.");
+    if (!this.host.money.debit(clientId, cost, "home.wings")) return fail("Not enough Cafe Beans.");
     h.credits++;
     this.save(clientId, h);
     this.host.spent?.(clientId, cost);
@@ -258,7 +258,7 @@ export class Homes {
     if (h.credits > 0) h.credits--;
     else {
       cost = wingPrice(h.wings.length);
-      if (!this.host.money.debit(clientId, cost)) return fail("Not enough Cafe Beans.");
+      if (!this.host.money.debit(clientId, cost, "home.wings")) return fail("Not enough Cafe Beans.");
       this.host.spent?.(clientId, cost);
     }
     h.wings.push([d.cx as number, d.cy as number]);

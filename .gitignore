@@ -50,3 +50,7 @@ next-env.d.ts
 /server/data.json.bak
 /server/data.json.lock
 /server/data.json.tmp-*
+
+# Cafe Beans earn/spend telemetry (generated next to the data file)
+server/*.economy.json
+server/*.economy.json.tmp

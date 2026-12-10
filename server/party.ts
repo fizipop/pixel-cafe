@@ -137,7 +137,7 @@ export class PartyTable {
     if (this.stake > 0) {
       const short = humans.find((m) => this.host.wallets.balance(m.who.clientId) < this.stake);
       if (short) return fail(`${short.who.name} doesn't have ${this.stake} Cafe Beans. Switch to a free game or a lower entry fee.`);
-      for (const m of humans) { this.host.wallets.debit(m.who.clientId, this.stake); this.host.pushWallet(m.who.clientId); }
+      for (const m of humans) { this.host.wallets.debit(m.who.clientId, this.stake, "party"); this.host.pushWallet(m.who.clientId); }
     }
     this.slots = humans.map((m): Slot => ({ name: m.who.name, bot: false, sockId: m.who.sockId, clientId: m.who.clientId }));
     BOT_NAMES[this.kind].slice(0, bots).forEach((n) => this.slots.push({ name: n, bot: true }));
@@ -191,7 +191,7 @@ export class PartyTable {
         const s = this.slots[i];
         if (!s.bot && s.clientId && share > 0) {
           const extra = this.stake > 0 ? this.host.bonus?.("party", share - this.stake) ?? 0 : 0; // Happy Hour on the Party Floor
-          this.host.wallets.credit(s.clientId, share + extra);
+          this.host.wallets.credit(s.clientId, share + extra, "party");
           this.host.pushWallet(s.clientId);
           payouts.set(s.sockId!, share + extra);
         }

@@ -5,6 +5,8 @@ export type PetRarity = "Normal" | "Uncommon" | "Rare" | "Epic" | "Exotic" | "Se
 export type PetKind = "cat" | "dog" | "rodent" | "panda" | "axolotl" | "dragon" | "chick" | "wyvern" | "bunny" | "penguin" | "owl" | "unicorn";
 export type PetDef = {
   id: string; name: string; rarity: PetRarity; price: number; kind: PetKind; blurb: string;
+  /** An entry-level companion (under 200 beans) so new players can adopt early. Kept out of Mystery Box prize pools so the box odds stay as they were. */
+  starter?: boolean;
   /** Pixel-art palette: main coat, belly / face / paws, an accent (markings, glow, eyes). */
   body: string; light: string; accent: string; glow?: string;
 };
@@ -29,6 +31,8 @@ export const PETS: PetDef[] = [
   { id: "babypanda", name: "Baby Panda", rarity: "Rare", price: 2_300, kind: "panda", blurb: "Black and white and rolling everywhere.", body: "#f4f4f8", light: "#ffffff", accent: "#1c1c26" },
   { id: "owl", name: "Moon Owl", rarity: "Epic", price: 5_000, kind: "owl", blurb: "Big golden eyes that watch the stars.", body: "#8a6a4a", light: "#f0e0c0", accent: "#ffd23a", glow: "#9ab8ff" },
   { id: "unicorn", name: "Crystal Unicorn Foal", rarity: "Exotic", price: 8_200, kind: "unicorn", blurb: "A rainbow mane and a horn that sparkles.", body: "#f2eaff", light: "#ffffff", accent: "#c06bff", glow: "#ff9ad0" },
+  { id: "beagle", name: "Beagle Pup", rarity: "Normal", price: 100, kind: "dog", blurb: "Floppy ears, a nose for snacks and a wagging stub of a tail.", body: "#d8a060", light: "#fff4e0", accent: "#6a3a1a", starter: true },
+  { id: "gingerkit", name: "Ginger Kitten", rarity: "Normal", price: 150, kind: "cat", blurb: "Tiny, orange and absolutely certain the sofa is hers.", body: "#e8883a", light: "#ffe0b8", accent: "#b8561a", starter: true },
   { id: "phoenix", name: "Phoenix Chick", rarity: "Exotic", price: 9_000, kind: "chick", blurb: "Fluffy ember feathers and a little glow.", body: "#ff7a2a", light: "#ffd23a", accent: "#d9304a", glow: "#ffb04a" },
 ];
 /**

@@ -135,7 +135,7 @@ export default function Fighter({ net, onClose, sfx, announce }: ArcadeProps) {
           {over?.result && (
             <div className="mt-3 text-center" role="status">
               <p className={`text-2xl ${over.result.won ? "text-mint" : "text-ember"}`}>
-                {over.result.won ? "YOU WIN!" : "YOU LOSE"}{over.result.beans ? ` · +${over.result.beans} beans` : ""}
+                {over.result.won ? "YOU WIN!" : "YOU LOSE"}{over.result.beans ? ` · +${over.result.beans} beans` : ""}{over.result.capped ? (over.result.beans ? " (limit trimmed it)" : " · free-play bean limit reached") : ""}
                 {over.result.won && over.streak > 1 ? ` · ${over.streak} win streak` : ""}
               </p>
               {over.result.ladderDone && <p className="text-amber">You beat the whole ladder! It starts over.</p>}

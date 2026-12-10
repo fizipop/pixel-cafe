@@ -113,21 +113,22 @@ export class FighterEngine {
     for (const { e, i } of humans) {
       const won = i === winner;
       const cid = e.w.clientId;
-      let beans = 0;
+      let beans = 0, capped = false;
       const streak = won ? (this.streak.get(cid) ?? 0) + 1 : 0;
       this.streak.set(cid, streak);
       if (won) {
         if (bout.ladder !== null) {
-          beans = this.grant(cid, ladderBeans(bout.ladder));
+          const want = ladderBeans(bout.ladder);
+          beans = this.grant(cid, want); capped = beans < want;
           this.stage.set(cid, bout.ladder + 1 >= LADDER.length ? 0 : bout.ladder + 1);
         } else if (this.ctx.now() - (this.lastPvpReward.get(cid) ?? -Infinity) >= PVP_REWARD_GAP_MS) {
           this.lastPvpReward.set(cid, this.ctx.now());
-          beans = this.grant(cid, PVP_BEANS);
+          beans = this.grant(cid, PVP_BEANS); capped = beans < PVP_BEANS;
         }
-        if (beans > 0) { this.ctx.wallets.credit(cid, beans); this.ctx.touch(cid); }
+        if (beans > 0) { this.ctx.wallets.credit(cid, beans, "fighter"); this.ctx.touch(cid); }
         this.onStreak(e.w, streak);
       }
-      bout.result = { won, beans, ladderDone: won && bout.ladder !== null && bout.ladder + 1 >= LADDER.length };
+      bout.result = { won, beans, ...(capped ? { capped: true } : {}), ladderDone: won && bout.ladder !== null && bout.ladder + 1 >= LADDER.length };
     }
   }
 

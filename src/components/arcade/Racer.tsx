@@ -4,7 +4,7 @@ import { RACE, fmtTime, newRace, positions, raceBeans, stepRace, type Race, type
 import { RacerView, VH, VW } from "@/game/racerArt";
 import { mulberry32 } from "@/shared/arcade";
 import type { RunFinish, RunStart } from "@/shared/protocol";
-import { ArcadeFrame, type ArcadeProps } from "./ui";
+import { ArcadeFrame, FREE_CAP_TEXT, FreeReward, type ArcadeProps } from "./ui";
 
 const KEYS: Record<string, keyof RaceInput> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "drift", ShiftLeft: "drift", ShiftRight: "drift",
@@ -108,14 +108,14 @@ export default function Racer({ net, onClose, sfx, announce }: ArcadeProps) {
             <div role="status" className="mb-3">
               <p className="text-2xl text-amber">{result.pos ? `You finished ${ord(result.pos)}` : "Race not recorded"}</p>
               {result.pos > 0 && <p className="text-xl text-cream">Time {fmtTime(result.total)} · best lap {fmtTime(result.best)}</p>}
-              {result.fin && <p className="text-mint">{result.fin.beans > 0 ? `+${result.fin.beans} Cafe Beans` : "No podium, no beans"}{result.fin.best ? " · NEW personal best lap!" : ""}{result.fin.rank ? ` · lap rank #${result.fin.rank}` : ""}</p>}
+              {result.fin && <p className="text-mint"><FreeReward beans={result.fin.beans} capped={result.fin.capped} none="No podium, no beans" />{result.fin.best ? " · NEW personal best lap!" : ""}{result.fin.rank ? ` · lap rank #${result.fin.rank}` : ""}</p>}
               {result.err && <p className="text-ember">{result.err}</p>}
             </div>
           )}
           {phase === "menu" && result?.err && <p className="mb-2 text-ember" role="alert">{result.err}</p>}
           {phase === "menu" && <p className="mb-3 text-xl text-cream">Four laps from 6th on an 8-car grid, with oil slicks, turbo pads and hills. Podium finishes pay Cafe Beans (1st {raceBeans(1)}, 2nd {raceBeans(2)}, 3rd {raceBeans(3)}) and your best lap goes on the leaderboard.</p>}
           <button className="px-btn !px-6 !py-3" disabled={busy} onClick={() => void start()}>{phase === "done" ? "Race again" : "Start the race"}</button>
-          <p className="mt-3 text-sm text-latte">Free to play. Controls: W/↑ throttle, S/↓ brake, A/D or ←/→ steer, Space or Shift to drift.</p>
+          <p className="mt-3 text-sm text-latte">Free to play. Controls: W/↑ throttle, S/↓ brake, A/D or ←/→ steer, Space or Shift to drift. Podium pays 30 / 18 / 8 beans for 1st / 2nd / 3rd. {FREE_CAP_TEXT}</p>
         </div>
       )}
     </ArcadeFrame>

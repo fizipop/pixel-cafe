@@ -139,7 +139,7 @@ export class Boxing {
       if (this.host.now() - at < BOX_REWARD_GAP_MS) continue;
       this.lastReward.set(id, this.host.now());
       const room = Math.max(0, BEANS_MAX - this.host.wallets.balance(id));
-      if (room > 0) { this.host.wallets.credit(id, Math.min(beans, room)); this.host.pushWallet(id); }
+      if (room > 0) { this.host.wallets.credit(id, Math.min(beans, room), "boxing"); this.host.pushWallet(id); }
     }
   }
 

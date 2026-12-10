@@ -6,6 +6,7 @@
 //   ADMIN_USERS=a,b      usernames allowed to use the test commands (/givebeans ...) even when PIXEL_CAFE_DEV_COMMANDS=off
 //   PIXEL_CAFE_TRADERS=off   turn off the twelve live-trading NPCs on Bean Street Exchange (on by default)
 //   PIXEL_CAFE_OPEN=1    skip logins and trust the id a page sends (old local-only behaviour; never use this on a public server)
+//   ECONOMY_LOG_FILE=... where the daily Cafe Beans earn/spend totals per source are kept (default: <DATA_FILE>.economy.json). Read it with: node scripts/economy-report.mjs
 //   TRUST_PROXY=1        read client addresses from x-forwarded-for (only behind a reverse proxy you run)
 import { fileURLToPath } from "node:url";
 import { createCafeServer } from "./app.ts";
@@ -26,6 +27,10 @@ const mediaDir = process.env.MEDIA_DIR ?? fileURLToPath(new URL("./media", impor
 // with ADMIN_USERS set, only those players get the test commands; otherwise they follow PIXEL_CAFE_DEV_COMMANDS (on by default, for friends testing)
 const server = createCafeServer({ origins, admins, requireAuth: !open, trustProxy: process.env.TRUST_PROXY === "1", room: { repo, mediaDir, traders: process.env.PIXEL_CAFE_TRADERS !== "off", // the twelve live-trading NPCs on Bean Street Exchange
    ...(admins?.length ? { devCommands: false } : {}) } });
+// Cafe Beans earn/spend telemetry: daily totals per source (no player ids). Observation only; the day's table is printed at midnight.
+const economy = server.room.arcade.wallets.economy;
+economy.attachFile(process.env.ECONOMY_LOG_FILE ?? `${dataFile}.economy.json`);
+economy.onRollover = (day) => console.log(economy.report(day));
 if (open) console.warn("WARNING: PIXEL_CAFE_OPEN=1: logins are off and any page can claim any player id. Local testing only.");
 if (!origins?.length) console.warn("Note: CLIENT_ORIGIN is not set, so any website may connect. Set it when you host this publicly.");
 
@@ -41,5 +46,5 @@ server.http.listen(PORT, () => {
 });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
-  process.on(sig, () => { void server.close().then(() => { repo.unlock(); process.exit(0); }); });
+  process.on(sig, () => { economy.flush(); void server.close().then(() => { repo.unlock(); process.exit(0); }); });
 }

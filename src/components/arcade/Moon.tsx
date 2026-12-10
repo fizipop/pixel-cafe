@@ -70,7 +70,7 @@ export default function Moon({ net, onClose, sfx }: ArcadeProps) {
   const bottom = flying || crashed ? 8 + climb * 62 : 6;
 
   return (
-    <ArcadeFrame title="To the Moon" net={net} onClose={onClose} width="max-w-3xl" accent="text-mint">
+    <ArcadeFrame title="To the Moon" net={net} onClose={onClose} width="max-w-3xl" accent="text-mint" howTo={<>Place a bet to start the countdown. Once the rocket launches, the multiplier climbs, and you can Cash out at any moment to bank bet × multiplier. It can crash at any time, and if it crashes before you cash out the bet is lost. An optional auto cash-out (1.01 to {CRASH_CAP}) leaves for you at that multiplier.</>}>
       <div className="grid gap-3 md:grid-cols-[1fr_14rem]">
         <div>
           <div className="relative h-72 overflow-hidden border-4 border-bark bg-[#0c1030]" aria-label="Rocket flight">

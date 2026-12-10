@@ -6,7 +6,7 @@ import {
   type EffectKind, type Inventory,
 } from "../src/shared/mart.ts";
 
-export type Money = { balance(id: string): number; debit(id: string, n: number): boolean; credit(id: string, n: number): number };
+export type Money = { balance(id: string): number; debit(id: string, n: number, source?: string): boolean; credit(id: string, n: number, source?: string): number };
 export type Pos = { x: number; y: number; floor: number; flip: boolean };
 
 export type MartHost = {
@@ -60,7 +60,7 @@ export class Mart {
     const inv = { ...this.host.store.get(id) };
     if ((inv[item] ?? 0) + n > STACK_MAX) return fail(`Your backpack holds at most ${STACK_MAX} of each item.`);
     const cost = MART[item].price * n;
-    if (!this.host.money.debit(id, cost)) return fail("Not enough Cafe Beans.");
+    if (!this.host.money.debit(id, cost, "mart.shop")) return fail("Not enough Cafe Beans.");
     addItem(inv, item, n);
     this.host.store.set(id, inv);
     this.host.spent?.(id, cost);
@@ -105,7 +105,7 @@ export class Mart {
       takeItem(inv, item);
       const card = rollScratch(this.host.rng); // rolled after the ticket is spent, from the server's generator
       this.host.store.set(id, inv);
-      if (card.prize > 0) this.host.money.credit(id, card.prize);
+      if (card.prize > 0) this.host.money.credit(id, card.prize, "mart.scratch");
       this.host.inv(id, inv);
       this.host.touch(id);
       return { ok: true, used: "scratch", card, beans: this.host.money.balance(id), inv };
@@ -117,7 +117,7 @@ export class Mart {
     for (const it of loot.items) { const left = addItem(inv, it, 1); overflow += left; refund += refundFor(it, left); }
     this.host.store.set(id, inv);
     const pay = loot.beans + refund;
-    if (pay > 0) this.host.money.credit(id, pay);
+    if (pay > 0) this.host.money.credit(id, pay, "mart.bag");
     this.host.inv(id, inv);
     this.host.touch(id);
     return { ok: true, used: "bag", loot, overflow, refund, beans: this.host.money.balance(id), inv };

@@ -5,7 +5,7 @@ import { PET_H, PET_ORIGIN_Y, PET_W, drawPet, type PetPose } from "./petArt";
 export { PET_ORIGIN_Y };
 
 /** How big each pet is drawn in the world (the sprite is 56x42; bigger pets are scaled up more). */
-export const PET_SCALE: Record<string, number> = { guinea: 0.72, bunny: 0.78, phoenix: 0.82, calico: 0.82, tabby: 0.86, axolotl: 0.84, corgi: 0.86, shiba: 0.86, redpanda: 0.86, penguin: 0.84, owl: 0.82, arcticfox: 0.88, babypanda: 0.84, retriever: 0.95, cyberhusky: 0.95, unicorn: 0.95, dragon: 0.92, astral: 1.15 };
+export const PET_SCALE: Record<string, number> = { guinea: 0.72, bunny: 0.78, beagle: 0.8, gingerkit: 0.78, phoenix: 0.82, calico: 0.82, tabby: 0.86, axolotl: 0.84, corgi: 0.86, shiba: 0.86, redpanda: 0.86, penguin: 0.84, owl: 0.82, arcticfox: 0.88, babypanda: 0.84, retriever: 0.95, cyberhusky: 0.95, unicorn: 0.95, dragon: 0.92, astral: 1.15 };
 /**
  * Compact companions: roughly the height of the player's knee-to-waist (a 40px sprite shown at 0.7-1.0x), growing only a touch with each
  * evolution stage so a Stage 3 pet is a little prouder but never oversized.

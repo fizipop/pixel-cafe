@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import CharacterPreview from "../CharacterPreview";
 import type { NetClient } from "@/net/client";
-import { MIN_BET, type SlotSymbol } from "@/shared/arcade";
+import { FREE_REWARD_CAP, FREE_REWARD_WINDOW_MS, MIN_BET, type SlotSymbol } from "@/shared/arcade";
 import { QUICK_CHIPS, betFromText, commitBet, halfBet, maxBet, sanitizeBetText } from "@/shared/betInput";
 import type { SfxName } from "@/lib/sfx";
 import type { AnnounceLine } from "@/lib/announcer";
@@ -24,7 +24,7 @@ export function useBeans(net: NetClient) {
 
 /** Modal frame shared by every Floor 2 game: title, live bean balance, Esc to close, the fictional-currency notice. */
 export function ArcadeFrame({
-  title, net, onClose, children, width = "max-w-3xl", accent = "text-amber", onEsc,
+  title, net, onClose, children, width = "max-w-3xl", accent = "text-amber", onEsc, howTo,
 }: {
   title: string;
   net: NetClient;
@@ -33,6 +33,8 @@ export function ArcadeFrame({
   width?: string;
   accent?: string;
   onEsc?: () => void;
+  /** Short rules for this game, shown as a collapsed "How to play" box (rules only: it never changes a rule or a payout). */
+  howTo?: ReactNode;
 }) {
   const beans = useBeans(net);
   useEffect(() => {
@@ -50,6 +52,12 @@ export function ArcadeFrame({
             <button className="px-btn secondary" onClick={onClose}>Close (Esc)</button>
           </div>
         </div>
+        {howTo && (
+          <details className="mb-2 bg-espresso/70 px-3 py-1 text-base text-latte" data-testid="how-to">
+            <summary className="cursor-pointer text-cream">How to play</summary>
+            <div className="py-1 leading-snug">{howTo}</div>
+          </details>
+        )}
         <div className="overflow-y-auto pr-1" data-guide="arcade-game">{children}</div>
         <p className="mt-3 text-sm text-latte">
           Cafe Beans are a fictional play currency: they can&apos;t be bought, cashed out or traded for anything. Just for fun. Bet any amount from {MIN_BET} up to the Cafe Beans you have: there is no table maximum.
@@ -228,3 +236,12 @@ export const BOOM = sprite([
   "y..o.oo..y",
   "..y....y..",
 ], { y: "#fff3a6", o: "#f2a93b", r: "#d9304a" });
+
+/** The limit on free cabinets, in words (Pixel Fighter II, Neon Drift GP and Beat Battle share it). */
+export const FREE_CAP_TEXT = `Free games pay up to ${FREE_REWARD_CAP} beans every ${FREE_REWARD_WINDOW_MS / 60_000} minutes in total.`;
+
+/** What a finished free-game round paid. Says plainly when the shared limit held a reward back, so "0" is never a mystery. */
+export function FreeReward({ beans, capped, none }: { beans: number; capped?: boolean; none: string }) {
+  if (capped) return <span data-testid="free-reward">{beans > 0 ? `+${beans} Cafe Beans (the free-play limit trimmed this reward)` : "Free-play bean limit reached for now"}</span>;
+  return <span data-testid="free-reward">{beans > 0 ? `+${beans} Cafe Beans` : none}</span>;
+}

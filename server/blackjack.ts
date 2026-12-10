@@ -62,7 +62,7 @@ export class BlackjackEngine {
     const p = this.pending.get(i);
     if (p && this.phase === "bet") {
       this.pending.delete(i); // not dealt in yet: bet goes straight back
-      this.ctx.wallets.credit(w.clientId, p.amount);
+      this.ctx.wallets.credit(w.clientId, p.amount, "blackjack");
       this.ctx.touch(w.clientId);
       if (this.pending.size === 0) this.deadline = null;
     }
@@ -86,7 +86,7 @@ export class BlackjackEngine {
     if (this.phase !== "bet") return fail("Wait for the next round to place a bet.");
     if (this.pending.has(i)) return fail("You already bet this round.");
     if (!validBet(amount)) return fail("Pick a valid bet.");
-    if (!this.ctx.wallets.debit(w.clientId, amount)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, amount, "blackjack")) return fail("Not enough Cafe Beans.");
     this.pending.set(i, { amount });
     this.ctx.touch(w.clientId);
     const everyone = this.sitters.every((s, k) => !s || this.pending.has(k));
@@ -129,7 +129,7 @@ export class BlackjackEngine {
     const h = this.current(w);
     if ("ok" in h) return h;
     if (h.cards.length !== 2) return fail("You can only double on your first two cards.");
-    if (!this.ctx.wallets.debit(h.clientId, h.bet)) return fail("Not enough Cafe Beans to double.");
+    if (!this.ctx.wallets.debit(h.clientId, h.bet, "blackjack")) return fail("Not enough Cafe Beans to double.");
     this.ctx.touch(h.clientId);
     h.bet *= 2;
     h.cards.push(this.draw());
@@ -196,7 +196,7 @@ export class BlackjackEngine {
     for (const h of this.hands) {
       h.result = settleBlackjack(h.cards, this.dealer);
       h.payout = this.ctx.boost?.(h.clientId, blackjackReturn(h.result, h.bet), h.bet) ?? blackjackReturn(h.result, h.bet);
-      if (h.payout > 0) { this.ctx.wallets.credit(h.clientId, h.payout); this.ctx.touch(h.clientId); }
+      if (h.payout > 0) { this.ctx.wallets.credit(h.clientId, h.payout, "blackjack"); this.ctx.touch(h.clientId); }
     }
     this.phase = "payout";
     this.deadline = this.ctx.now() + BJ_RESULT_MS;

@@ -67,7 +67,7 @@ export class PokerEngine {
     const i = this.seatOf(sockId);
     if (i < 0) return;
     const s = this.seats[i]!;
-    if (s.stack > 0) { this.ctx.wallets.credit(s.clientId, s.stack); this.ctx.touch(s.clientId); s.stack = 0; }
+    if (s.stack > 0) { this.ctx.wallets.credit(s.clientId, s.stack, "poker"); this.ctx.touch(s.clientId); s.stack = 0; }
     if (s.inHand && !s.folded && this.phase !== "wait" && this.phase !== "showdown") {
       s.folded = true; s.left = true;
       if (this.turn === i) this.afterAction(i); else this.checkOnlyOne();
@@ -86,7 +86,7 @@ export class PokerEngine {
     const a = amount as number;
     if (s.stack + a > PK.MAX_BUY) return fail(`You can have at most ${PK.MAX_BUY} chips at the table.`);
     if (s.stack + a < PK.MIN_BUY) return fail(`Buy in for at least ${PK.MIN_BUY}.`);
-    if (!this.ctx.wallets.debit(w.clientId, a)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, a, "poker")) return fail("Not enough Cafe Beans.");
     s.stack += a;
     this.ctx.touch(w.clientId);
     this.msg = `${s.name} bought in for ${a}.`;

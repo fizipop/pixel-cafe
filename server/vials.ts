@@ -45,7 +45,7 @@ export class Vials {
     const p = this.host.pos(id);
     if (!p || p.floor !== 5 || !inAlley(p.x, p.y)) return { ok: false, reason: "Dr. Sketchy only deals in the back room." };
     const def = VIALS[vial as VialId];
-    if (!this.host.money.debit(id, def.price)) return { ok: false, reason: "Not enough Cafe Beans." };
+    if (!this.host.money.debit(id, def.price, "vials")) return { ok: false, reason: "Not enough Cafe Beans." };
     if (vial === "adrenaline") {
       if (this.host.rng() < ADRENALINE.winChance) { // the 20%: everything pays double for a minute
         this.set(id, "double", ADRENALINE.ms);
@@ -53,7 +53,7 @@ export class Vials {
         return { ok: true, vial, outcome: "double", fx: this.list(id), beans: this.host.money.balance(id) };
       }
       const lost = badTripLoss(this.host.money.balance(id)); // 10% of what you have left after paying
-      if (lost > 0) this.host.money.debit(id, lost);
+      if (lost > 0) this.host.money.debit(id, lost, "vials");
       this.host.touch(id);
       return { ok: true, vial, outcome: "bad", lost, fx: this.list(id), beans: this.host.money.balance(id) };
     }
@@ -63,11 +63,11 @@ export class Vials {
       const bal = this.host.money.balance(id), s = def.swing;
       if (this.host.rng() < s.chance) {
         const gain = Math.max(0, Math.min(s.gainCap, Math.floor(bal * s.gainPct), BEANS_MAX - bal));
-        if (gain > 0) this.host.money.credit(id, gain);
+        if (gain > 0) this.host.money.credit(id, gain, "vials");
         swing = { won: true, delta: gain };
       } else {
         const lost = Math.max(0, Math.min(bal, Math.floor(bal * s.lossPct)));
-        if (lost > 0) this.host.money.debit(id, lost);
+        if (lost > 0) this.host.money.debit(id, lost, "vials");
         swing = { won: false, delta: -lost };
       }
     }

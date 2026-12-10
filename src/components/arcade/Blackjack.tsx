@@ -76,7 +76,7 @@ export default function Blackjack({ net, onClose, sfx, onStand }: ArcadeProps) {
   const canBet = !!view && view.phase === "bet" && !!mine && mine.status === "waiting";
 
   return (
-    <ArcadeFrame title="Blackjack" net={net} onClose={onClose} width="max-w-4xl" accent="text-mint">
+    <ArcadeFrame title="Blackjack" net={net} onClose={onClose} width="max-w-4xl" accent="text-mint" howTo={<>Sit at the table, place your bet before the deal, then Hit, Stand or Double Down (first two cards only). Get closer to 21 than the dealer without going over. A win pays 1:1, a blackjack pays 3:2 and a push gives your bet back. The dealer draws until 17 and stands on every 17. Standing up mid-hand auto-stands for you and the hand still settles.</>}>
       <div className="bg-[#1f6b4a] p-3 shadow-[inset_0_0_30px_#0a3a26]">
         <div className="mb-3 text-center">
           <p className="text-lg text-cream">Dealer{view?.dealerTotal !== null && view?.dealerTotal !== undefined ? ` · ${view.dealerTotal}` : ""}</p>

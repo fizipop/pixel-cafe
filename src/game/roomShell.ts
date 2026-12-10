@@ -151,6 +151,27 @@ Object.assign(shellDrawers, {
     rect(c, OUT, 4, 2, W - 8, H - 12); rect(c, "#1a2a5a", 5, 3, W - 10, H - 14); rect(c, "#3a6ad0", 5, 3, W - 10, 3);
     for (let i = 0; i < 4; i++) rect(c, "#9fc8ff", 8, 9 + i * 4, 10 + (i % 2) * 8, 2); rect(c, "#58e1ff", W - 14, H - 14, 6, 3);
   },
+  mug(c: Ctx, W: number, H: number) {
+    ellipse(c, "#00000044", W / 2, H - 3, 9, 3);
+    rect(c, OUT, 9, H - 16, 13, 13); rect(c, "#f4ecd8", 10, H - 15, 11, 11); rect(c, "#d9304a", 10, H - 11, 11, 3); rect(c, "#6a3a1e", 11, H - 15, 9, 3); // cup, red band, coffee
+    rect(c, OUT, 21, H - 14, 5, 8); rect(c, "#f4ecd8", 22, H - 13, 3, 6); rect(c, "#f4ecd8", 22, H - 12, 1, 4); // handle
+    rect(c, "#ffffffaa", 12, H - 22, 2, 5); rect(c, "#ffffffaa", 17, H - 24, 2, 6); // steam
+  },
+  pennant(c: Ctx, W: number) {
+    rect(c, OUT, 3, 4, W - 6, 3); rect(c, "#b8844a", 4, 5, W - 8, 1); // the rod
+    for (let i = 0; i < 14; i++) { rect(c, OUT, 6 + i * 4, 7, 4, Math.max(3, 18 - i)); rect(c, i % 2 ? "#f2c36b" : "#d9304a", 7 + i * 4, 7, 3, Math.max(1, 17 - i)); }
+    rect(c, "#fff6e0", 12, 11, 5, 3); rect(c, "#fff6e0", 12, 15, 3, 2); // a stitched C
+  },
+  plushbean(c: Ctx, W: number, H: number) {
+    ellipse(c, "#00000044", W / 2, H - 3, 9, 3);
+    ellipse(c, OUT, 16, H - 13, 9, 11); ellipse(c, "#8a5a36", 16, H - 13, 8, 10); ellipse(c, "#a8744a", 13, H - 16, 3, 4); rect(c, OUT, 15, H - 22, 2, 18); rect(c, "#5a3a22", 15, H - 21, 1, 16); // the bean and its crease
+    rect(c, OUT, 12, H - 14, 2, 2); rect(c, OUT, 19, H - 14, 2, 2); rect(c, "#ffb0c0", 11, H - 11, 2, 1); rect(c, "#ffb0c0", 20, H - 11, 2, 1); rect(c, OUT, 14, H - 10, 5, 1); // face
+  },
+  footstool(c: Ctx, W: number, H: number) {
+    ellipse(c, "#00000055", W / 2, H - 4, 12, 3);
+    rect(c, OUT, 8, H - 12, 3, 9); rect(c, OUT, W - 11, H - 12, 3, 9); rect(c, "#6a4a2e", 9, H - 11, 1, 7); rect(c, "#6a4a2e", W - 10, H - 11, 1, 7); // legs
+    ellipse(c, OUT, 16, H - 14, 13, 8); ellipse(c, "#3a8a6a", 16, H - 14, 12, 7); ellipse(c, "#58b890", 16, H - 16, 9, 4); rect(c, "#f2c36b", 15, H - 17, 3, 2); // cushion and button
+  },
   minitrophy(c: Ctx, W: number, H: number) {
     ellipse(c, "#00000044", W / 2, H - 3, 10, 3);
     rect(c, OUT, 9, H - 8, 14, 6); rect(c, "#6a4a2e", 10, H - 7, 12, 4);

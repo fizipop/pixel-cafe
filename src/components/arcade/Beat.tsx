@@ -6,7 +6,7 @@ import {
 } from "@/shared/beat";
 import type { RunFinish, RunStart } from "@/shared/protocol";
 import { BH, BW, BeatView, LANE_COLORS } from "@/game/beatArt";
-import { ArcadeFrame, type ArcadeProps } from "./ui";
+import { ArcadeFrame, FREE_CAP_TEXT, FreeReward, type ArcadeProps } from "./ui";
 
 const COLORS = LANE_COLORS;
 const LEAD_IN_S = 1.6;
@@ -223,7 +223,7 @@ export default function Beat({ net, onClose, sfx, announce }: ArcadeProps) {
           <p className="text-lg" style={{ color: chipCol[final.diff] }}>{LEVELS[final.diff].label} · {LEVELS[final.diff].bpm} BPM</p>
           <p className="text-xl text-cream">{final.score.score.toLocaleString()} points · max combo {final.score.maxCombo} · Sick {final.score.sick} · Good {final.score.good} · Miss {final.score.miss}</p>
           {final.failed && <p className="text-ember">The rival DJ drowned you out. Hit more arrows to keep the hype bar on your side!</p>}
-          {final.fin && <p className="text-mint">{final.fin.beans > 0 ? `+${final.fin.beans} Cafe Beans` : "No beans this time"}{final.fin.best ? " · NEW high score!" : ""}{final.fin.rank ? ` · board rank #${final.fin.rank}` : ""}</p>}
+          {final.fin && <p className="text-mint"><FreeReward beans={final.fin.beans} capped={final.fin.capped} none="No beans this time" />{final.fin.best ? " · NEW high score!" : ""}{final.fin.rank ? ` · board rank #${final.fin.rank}` : ""}</p>}
           {final.err && <p className="text-ember">{final.err}</p>}
         </div>
       )}
@@ -244,7 +244,7 @@ export default function Beat({ net, onClose, sfx, announce }: ArcadeProps) {
             })}
           </div>
           <button className="px-btn !px-6 !py-3" disabled={busy} onClick={() => void start()}>{phase === "done" ? `Play again (${LEVELS[diff].label})` : `Start the song (${LEVELS[diff].label})`}</button>
-          <p className="mt-3 text-sm text-latte">Free to play. Keys: D F J K or the arrow keys (or tap the buttons). Sick! is within 45 ms, Good within 110 ms, otherwise it is a Miss. Combos raise your multiplier up to ×4. On {LEVELS[diff].label}, rank S pays {beansFor("S", diff)} beans (A {beansFor("A", diff)}, B {beansFor("B", diff)}, C {beansFor("C", diff)}); harder levels pay more. High scores go on the leaderboard.</p>
+          <p className="mt-3 text-sm text-latte">Free to play. Keys: D F J K or the arrow keys (or tap the buttons). Sick! is within 45 ms, Good within 110 ms, otherwise it is a Miss. Combos raise your multiplier up to ×4. On {LEVELS[diff].label}, rank S pays {beansFor("S", diff)} beans (A {beansFor("A", diff)}, B {beansFor("B", diff)}, C {beansFor("C", diff)}); harder levels pay more. High scores go on the leaderboard. {FREE_CAP_TEXT}</p>
         </div>
       )}
     </ArcadeFrame>
