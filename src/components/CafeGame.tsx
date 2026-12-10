@@ -353,14 +353,14 @@ export default function CafeGame() {
   // The first time you arrive on each floor its guide plays (one flag per floor); Replay Tutorials brings the intro and this floor's guide back.
   const guideResets = useSyncExternalStore((fn) => guides.subscribe(fn), () => guides.resets, () => 0);
   useEffect(() => {
-    if (!entered || !net || net.closed) return;
+    if (!entered || !net || net.closed || anyModal) return;
     const t = window.setTimeout(() => {
       if (guideResets > 0) guides.request("intro", `intro.${username}`);
       const id = (`floor${floor}` as const);
       if (id in GUIDES) guides.request(id as GuideId, id, { queue: true, valid: () => floorRef.current === floor });
     }, 1800);
     return () => window.clearTimeout(t);
-  }, [entered, floor, net, guideResets, username]);
+  }, [entered, floor, net, guideResets, username, anyModal]); // a floor tip never opens on top of a game window; it waits until you close it
 
   // Bowling holds the world camera still behind the lane so nothing drifts or flashes while a frame is being played.
   useEffect(() => {
@@ -485,6 +485,8 @@ export default function CafeGame() {
     (document.activeElement as HTMLElement | null)?.blur(); // so WASD keeps moving, not the dropdown
   };
 
+  const returning = guides.seen(`intro.${username}`);
+
   if (!loaded) return <div className="grid h-dvh place-items-center text-latte">Loading…</div>;
 
   // ---- nothing saved yet ----
@@ -509,7 +511,7 @@ export default function CafeGame() {
           <div className="mx-auto mb-4 inline-block bg-bark p-3">
             {selected && <CharacterPreview pixels={selected.pixels} cols={GRID} scale={5} />}
           </div>
-          <p className="text-latte">You&apos;ll walk in as</p>
+          <p className="text-latte">{returning ? "Welcome back! You'll walk in as" : "Welcome! You'll walk in as"}</p>
           <p className="mb-4 text-2xl">{username}</p>
           <label className="mb-5 block text-left">
             <span className="text-latte">Character</span>
@@ -519,6 +521,7 @@ export default function CafeGame() {
           </label>
           <button className="px-btn !px-6 !py-4 !text-sm" onClick={enter}>Enter the cafe</button>
           <p className="mt-4 text-latte">🎧 Sound on: lofi jazz and cafe ambience</p>
+          <p className="mt-1 text-sm text-latte" data-testid="enter-hint">{returning ? "Need a refresher? Tap Tips in the corner, or Replay Tutorials in ⚙ Settings." : "Brand new? A little spy will show you around, and you can skip any tip."}</p>
           <p className="mt-2">
             <Link href="/create" className="text-amber underline">Edit characters</Link>
             {" · "}
@@ -546,7 +549,7 @@ export default function CafeGame() {
       {vfx.mirage && <Hallucination />}
 
       {/* the whole left side is ONE column: the profile panel, then My Room and the pet menu underneath, so nothing can overlap the Cafe Bean readout */}
-      <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-1.5rem)] w-60 max-w-[46vw] flex-col gap-2 overflow-y-auto overflow-x-hidden" data-testid="left-hud">
+      <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-1.5rem)] w-60 max-w-[46vw] flex-col max-lg:top-[6.5rem] max-lg:max-h-[calc(100%-11rem)] gap-2 overflow-y-auto overflow-x-hidden" data-testid="left-hud">
       <div className="px-panel flex min-w-0 flex-col gap-2 p-3 text-lg">
         <span className="min-w-0 truncate text-amber" title={username}>{username}</span>
         <span className="min-w-0 break-words leading-tight text-mint" data-guide="floors" data-testid="floor-name" title={FLOOR_NAMES[floor]}>{FLOOR_NAMES[floor]}</span>
@@ -567,13 +570,14 @@ export default function CafeGame() {
         <div className="flex gap-3">
           <Link href="/create" className="text-latte underline">Edit</Link>
           <Link href="/" className="text-latte underline">Leave</Link>
+          <button className="text-amber underline" onClick={(e) => { guides.replay(floor === 6 ? "myroom" : (`floor${floor}` in GUIDES ? (`floor${floor}` as GuideId) : "intro")); e.currentTarget.blur(); }} title="Show the spy's tips for this floor again" data-testid="tips-button">Tips</button>
         </div>
       </div>
       {net && !net.closed && <HomeButtons net={net} flash={flash} sfx={playSfx} />}
       <FirstGoals />
       </div>
 
-      <div className="px-panel absolute right-3 top-3 z-10 flex items-center gap-3 p-3 text-lg">
+      <div className="px-panel absolute right-3 top-3 z-10 flex max-w-[calc(100vw-1.5rem)] items-center gap-3 p-3 text-lg max-lg:left-3 max-lg:flex-wrap max-lg:justify-end max-lg:gap-1.5 max-lg:p-1.5 max-lg:text-base max-lg:[&_.px-btn]:!px-2 max-lg:[&_.px-btn]:!py-1 max-lg:[&_.px-btn]:!text-[0.6rem]" data-testid="right-hud">
         {floor === 2 && (
           <button
             className={`px-btn secondary ${tvMuted ? "" : "active"}`}
@@ -597,7 +601,7 @@ export default function CafeGame() {
           type="range" min={0} max={1} step={0.05}
           value={volume}
           onChange={(e) => { setVolume(Number(e.target.value)); if (muted) setMuted(false); e.currentTarget.blur(); }}
-          className="w-24 accent-amber"
+          className="w-24 accent-amber max-md:w-16"
           aria-label="Music volume"
         />
         <button

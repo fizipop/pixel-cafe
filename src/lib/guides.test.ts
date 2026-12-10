@@ -99,3 +99,20 @@ test("guides: Skip ends only the tip on screen, later floors and games still get
   assert.equal(g.request("mines"), true, "and so does a game's");
   assert.equal(new Guides(st).request("floor8"), true, "even after a reload");
 });
+
+test("guides: replay reopens a tip on demand without touching seen state, either way", () => {
+  const st = mem(), g = new Guides(st);
+  assert.equal(g.replay("floor2"), true, "an unseen tip can be previewed");
+  assert.equal(g.current?.replay, true);
+  while (g.current) g.next();
+  assert.equal(g.request("floor2"), true, "previewing did not mark it seen, so the first-visit tip still plays");
+  g.finish();
+  const before = [...st.m.entries()].sort().join("|");
+  assert.equal(g.replay("floor2"), true, "a seen tip can be reopened");
+  g.finish();
+  assert.equal([...st.m.entries()].sort().join("|"), before, "storage is byte-for-byte the same after a replay");
+  g.skipAll();
+  assert.equal(g.replay("mines"), true, "even after Skip All");
+  g.finish();
+  assert.equal(g.request("mines"), false, "Skip All is still in force");
+});
