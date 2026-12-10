@@ -64,7 +64,7 @@ export default function Poker({ net, onClose, sfx, onStand }: ArcadeProps) {
   const presets: [string, number][] = [["Min", view.minRaise], ["½ pot", view.toCall + view.minRaise + Math.round(potNow / 2)], ["Pot", view.toCall + view.minRaise + potNow], ["All-in", view.maxRaise]];
 
   return (
-    <ArcadeFrame title="Texas Hold'em" net={net} onClose={onClose} width="max-w-4xl" accent="text-mint" onEsc={onClose}>
+    <ArcadeFrame title="Texas Hold'em" net={net} onClose={onClose} width="max-w-4xl" accent="text-mint" onEsc={onClose} howTo={<>Buy chips to sit in, then play hands against the table: blinds post automatically, and on your turn Fold, Check / Call or Raise. The best five-card hand at showdown takes the pot. Your chips return to your Cafe Beans when you leave.</>}>
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Seats">
         {view.seats.map((s, i) => <SeatBox key={i} seat={s} index={i} turn={view.turn === i} dealerSeat={dealerIdx === i} />)}
       </div>

@@ -118,7 +118,7 @@ export default function Roulette({ net, onClose, sfx, onStand, announce }: Arcad
   const stakeOn = (kind: RouletteBetKind, n?: number) => view?.mine.filter((b) => b.kind === kind && b.n === n).reduce((s, b) => s + b.amount, 0) ?? 0;
 
   return (
-    <ArcadeFrame title="Roulette" net={net} onClose={onClose} width="max-w-3xl" accent="text-[#ff9bd0]">
+    <ArcadeFrame title="Roulette" net={net} onClose={onClose} width="max-w-3xl" accent="text-[#ff9bd0]" howTo={<>Place chips while the betting timer runs, then watch the spin. European wheel, one zero. Red / Black, Odd / Even, 1-18 and 19-36 pay ×2, a single number pays ×36. Bet on as many spots as you like; zero loses every outside bet.</>}>
       <div className="grid gap-4 md:grid-cols-[17rem_1fr]">
         <div className="flex flex-col items-center gap-2">
           <div className="relative h-64 w-64">

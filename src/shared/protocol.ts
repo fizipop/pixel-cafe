@@ -319,12 +319,13 @@ export type FighterView = {
   ladder: number | null; // CPU ladder stage (0-based) or null for a live 1v1
   streak: number;
   best: number;
-  result: { won: boolean; beans: number; ladderDone?: boolean } | null;
+  result: { won: boolean; beans: number; ladderDone?: boolean; capped?: boolean } | null;
 };
 
 // ---- Neon Drift GP / Beat Battle: a token proves you started a run, the finish is checked by the server
 export type RunStart = { token: number };
-export type RunFinish = { beans: number; best: boolean; rank: number | null; value: number };
+/** `capped` = the free-play bean limit (see FREE_REWARD_CAP) held back some or all of this reward. Only present when true. */
+export type RunFinish = { beans: number; best: boolean; rank: number | null; value: number; capped?: boolean };
 
 /** Ack for arcade requests: the reply fields on success, a reason on failure. */
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; reason: string };

@@ -520,10 +520,12 @@ test("free-to-play cabinets can only ever hand out a capped number of beans per 
     return call("a", "beat:finish", { token: t.token, seq: perfect });
   };
   let total = 0;
-  for (let i = 0; i < 10; i++) { const r = play(); assert.equal(r.ok, true); total += r.beans; }
+  for (let i = 0; i < 10; i++) { const r = play(); assert.equal(r.ok, true); total += r.beans; if (i === 0) assert.equal(r.capped, undefined, "a normal payout is not flagged as limited"); }
   assert.equal(total, FREE_REWARD_CAP);
   assert.equal(beans("dev-a"), 100 + FREE_REWARD_CAP);
-  assert.equal(play().beans, 0, "capped for this window");
+  const held = play();
+  assert.equal(held.beans, 0, "capped for this window");
+  assert.equal(held.capped, true, "and the round says so, so the screen can explain the 0");
   now.t += FREE_REWARD_WINDOW_MS;
   assert.equal(play().beans, RANK_BEANS.S, "a new window pays again");
 });

@@ -295,10 +295,10 @@ export class SoloGames {
     const total = totalMs as number, lap = bestLapMs as number;
     if (lap < min || total < RACE.LAPS * min || lap * RACE.LAPS > total + 5) return fail("Those lap times are not possible on this track.");
     if (this.ctx.now() - run.at < RACE.COUNTDOWN_MS + total - 3000) return fail("That race finished faster than real time.");
-    const beans = this.rewards.grant(w.clientId, raceBeans(position as number));
+    const want = raceBeans(position as number), beans = this.rewards.grant(w.clientId, want);
     if (beans > 0) { this.ctx.wallets.credit(w.clientId, beans, "racer"); this.ctx.touch(w.clientId); }
     const r = this.record("drift", w, lap);
-    return { ok: true, beans, best: r.best, rank: r.rank, value: lap };
+    return { ok: true, beans, ...(beans < want ? { capped: true } : {}), best: r.best, rank: r.rank, value: lap };
   }
 
   beatFinish(w: Who, token: unknown, seq: unknown): ({ ok: true; rankLetter: string; score: number; maxCombo: number } & RunFinish) | Fail {
@@ -309,9 +309,9 @@ export class SoloGames {
     if (!s) return fail("Bad run data.");
     if (this.ctx.now() - run.at < songMsFor(run.diff) - 4000) return fail("That song finished faster than real time.");
     const letter = rankOf(s, chart.length);
-    const beans = this.rewards.grant(w.clientId, beansFor(letter, run.diff));
+    const want = beansFor(letter, run.diff), beans = this.rewards.grant(w.clientId, want);
     if (beans > 0) { this.ctx.wallets.credit(w.clientId, beans, "beat"); this.ctx.touch(w.clientId); }
     const r = s.failed ? { best: false, rank: null } : this.record("beat", w, s.score);
-    return { ok: true, beans, best: r.best, rank: r.rank, value: s.score, rankLetter: letter, score: s.score, maxCombo: s.maxCombo };
+    return { ok: true, beans, ...(beans < want ? { capped: true } : {}), best: r.best, rank: r.rank, value: s.score, rankLetter: letter, score: s.score, maxCombo: s.maxCombo };
   }
 }
