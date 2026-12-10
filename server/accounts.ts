@@ -5,7 +5,7 @@
 //   * login attempts are throttled per username and per address, and an unknown username costs the same time as a wrong password
 // Cafe Beans are a fictional play currency and have nothing to do with any of this: no payments, no cash-outs.
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
-import type { AccountRecord, Repository } from "./repository.ts";
+import { cleanGuideKeys, cleanSprite, GUIDES_MAX, type AccountRecord, type Repository } from "./repository.ts";
 import { RateLimiter, checkPassword, checkUsername, isSafeProfileId } from "./security.ts";
 
 export const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -32,6 +32,13 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return want.length === got.length && timingSafeEqual(want, got);
 }
 let dummyHash: Promise<string> | null = null; // so an unknown name takes as long to reject as a wrong password
+
+/** Remember this account's current character (a no-op for anything that is not a saved account, or when nothing changed). */
+export function saveAccountPixels(repo: Repository, accountId: string, pixels: unknown): void {
+  const acc = repo.getAccount(accountId), px = cleanSprite(pixels);
+  if (!acc || !px || (acc.pixels && acc.pixels.length === px.length && acc.pixels.every((c, i) => c === px[i]))) return;
+  repo.putAccount({ ...acc, pixels: px });
+}
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
@@ -145,6 +152,21 @@ export class Accounts {
     const a = this.lookup(token);
     if (!a) return null;
     return { accountId: a.id, username: a.username, guest: a.guest, admin: !a.guest && this.admins.has(a.username.toLowerCase()) };
+  }
+
+  /** What this account has saved that the browser needs at login: its character and the tutorials it has finished. */
+  saved(token: unknown): { pixels?: string[]; guides?: string[] } | null {
+    const a = this.lookup(token);
+    return a ? { ...(a.pixels ? { pixels: a.pixels } : {}), ...(a.guides?.length ? { guides: a.guides } : {}) } : null;
+  }
+
+  /** Add finished tutorials to the account (or, with reset, forget them all first: Replay Tutorials). Returns the new list, or null for a bad session. */
+  saveGuides(token: unknown, keys: unknown, reset = false): string[] | null {
+    const a = this.lookup(token);
+    if (!a) return null;
+    const next = cleanGuideKeys([...(reset ? [] : a.guides ?? []), ...cleanGuideKeys(keys)]).slice(0, GUIDES_MAX);
+    if (reset || next.length !== (a.guides ?? []).length) this.repo.putAccount({ ...a, guides: next });
+    return next;
   }
 
   logout(token: unknown): void {

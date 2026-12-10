@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AUTH_LOST_EVENT, authApi, clearSession, loadSession, type Session } from "@/net/auth";
 import { setUsername as storeUsername } from "@/lib/characters";
+import { restoreAccount, stopAccountSync } from "@/net/account";
 import SettingsPanel from "./SettingsPanel";
 
 // The front door of the multiplayer cafe: log in, create an account, or play as a guest. Your session (not anything the page says about
@@ -23,7 +24,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       const r = await authApi.me(s.token);
       if (!live) return;
       if (r === "expired") { clearSession(); setPhase("form"); return; }
-      if (r === "offline") setOffline(true);
+      if (r === "offline") setOffline(true); else await restoreAccount(s); // the account's character and finished tutorials, before the game mounts
+      if (!live) return;
       setSession(s); setPhase("ready");
     })();
     return () => { live = false; };
@@ -39,14 +41,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   const entered = useCallback((s: Session) => { setSession(s); setOffline(false); setPhase("ready"); setEpoch((n) => n + 1); }, []);
   const playSolo = useCallback(() => { setSession(null); setOffline(true); setPhase("ready"); setEpoch((n) => n + 1); }, []);
-  const loggedOut = useCallback(() => { setSession(null); setPhase("form"); setEpoch((n) => n + 1); }, []);
+  const loggedOut = useCallback(() => { stopAccountSync(); setSession(null); setPhase("form"); setEpoch((n) => n + 1); }, []);
 
   if (phase === "checking") return <div className="grid h-screen place-items-center bg-espresso text-xl text-latte" role="status">Opening the cafe door…</div>;
   if (phase === "form") return <LoginForm onDone={entered} onSolo={playSolo} />;
   return (
     <>
       <div key={epoch} className="contents">{children}</div>
-      <SettingsPanel session={session} offline={offline} onSession={(s) => { setSession(s); setEpoch((n) => n + 1); }} onLoggedOut={loggedOut} />
+      <SettingsPanel session={session} offline={offline} onSession={(s) => { void restoreAccount(s).then(() => { setSession(s); setEpoch((n) => n + 1); }); }} onLoggedOut={loggedOut} />
     </>
   );
 }
@@ -65,7 +67,7 @@ function LoginForm({ onDone, onSolo }: { onDone: (s: Session) => void; onSolo: (
     const r = tab === "guest" ? await authApi.guest() : tab === "register" ? await authApi.register(username.trim(), password) : await authApi.login(username.trim(), password);
     setBusy(false);
     setPassword("");
-    if (r.ok) onDone(r.session); else setMsg({ text: r.reason, offline: r.offline });
+    if (r.ok) { await restoreAccount(r.session); onDone(r.session); } else setMsg({ text: r.reason, offline: r.offline });
   };
   const tabBtn = (t: Tab, label: string) => <button type="button" role="tab" aria-selected={tab === t} className={`px-btn !px-3 !py-1 ${tab === t ? "" : "secondary"}`} onClick={() => { setTab(t); setMsg(null); }}>{label}</button>;
 

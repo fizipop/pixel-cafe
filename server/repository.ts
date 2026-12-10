@@ -47,7 +47,22 @@ export type PosterRecord = { id: string; owner: string; author: string; caption:
 export type PolaroidRecord = { id: string; ts: number; by: string; people: { name: string; sprite: PackedSprite }[] };
 
 /** A login: the password is only ever stored as a salted scrypt hash (`pw`), and a guest has none. Never sent to any client. */
-export type AccountRecord = { id: string; username: string; guest: boolean; pw: string | null; created: number; lastLogin: number };
+/** pixels = the account's current character (a 32x32 sprite); guides = the tutorials this account has finished ("intro", "floor2", ...). Both optional: older accounts have neither. */
+export type AccountRecord = { id: string; username: string; guest: boolean; pw: string | null; created: number; lastLogin: number; pixels?: string[]; guides?: string[] };
+export const GUIDE_KEY_RE = /^[A-Za-z0-9_-]{1,40}$/;
+export const GUIDES_MAX = 64;
+/** A list of tutorial keys from a client or a file: only well-formed, unique keys, at most GUIDES_MAX. */
+export function cleanGuideKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const k of raw) if (typeof k === "string" && GUIDE_KEY_RE.test(k) && !out.includes(k)) { out.push(k); if (out.length >= GUIDES_MAX) break; }
+  return out;
+}
+/** A 32x32 sprite: 1024 entries, each "" or a hex colour. Anything else is not a character. */
+export function cleanSprite(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw) || raw.length !== 1024) return undefined;
+  return raw.map((c) => (typeof c === "string" && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : ""));
+}
 /** A login session, stored under the SHA-256 of its token (the token itself is never kept). */
 export type SessionRecord = { account: string; created: number; expires: number };
 
@@ -239,7 +254,8 @@ export function sanitizeData(raw: unknown): PersistedData {
       if (!a.guest && !pw) continue; // a real account without a password hash can never log in: drop it
       const uname = a.username.toLowerCase();
       if (Object.values(out.accounts).some((o) => o.username.toLowerCase() === uname)) continue; // names are unique
-      out.accounts[id] = { id, username: a.username, guest: a.guest, pw, created: isNum(a.created) ? a.created : 0, lastLogin: isNum(a.lastLogin) ? a.lastLogin : 0 };
+      const pixels = cleanSprite(a.pixels), guides = cleanGuideKeys(a.guides);
+      out.accounts[id] = { id, username: a.username, guest: a.guest, pw, created: isNum(a.created) ? a.created : 0, lastLogin: isNum(a.lastLogin) ? a.lastLogin : 0, ...(pixels ? { pixels } : {}), ...(guides.length ? { guides } : {}) };
     }
   }
   if (isObj(raw.sessions)) {

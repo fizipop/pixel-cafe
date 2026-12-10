@@ -51,6 +51,12 @@ export const authApi = {
     const r = await call("/auth/me", { headers: { authorization: `Bearer ${token}` } }, 4000);
     return r.ok === true ? "ok" : r.offline ? "offline" : "expired";
   },
+  /** What the account has saved (its character, the tutorials it finished). Null when it can't be fetched: the game just carries on with this browser's own. */
+  saved: async (token: string): Promise<{ pixels?: string[]; guides: string[] } | null> => {
+    const r = (await call("/auth/me", { headers: { authorization: `Bearer ${token}` } }, 4000)) as Record<string, unknown>;
+    return r.ok === true ? { pixels: Array.isArray(r.pixels) ? (r.pixels as string[]) : undefined, guides: Array.isArray(r.guides) ? (r.guides as unknown[]).filter((k): k is string => typeof k === "string") : [] } : null;
+  },
+  saveGuides: async (token: string, seen: string[], reset = false): Promise<void> => { await post("/auth/guides", { seen, reset }, token); },
   logout: async (token: string): Promise<void> => { await post("/auth/logout", {}, token); clearSession(); },
 };
 

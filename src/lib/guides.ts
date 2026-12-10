@@ -129,6 +129,10 @@ export type GuideState = { id: string; def: GuideDef; step: number; replay?: boo
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 type Pending = { id: GuideId; seenKey: string; valid?: () => boolean };
+/** Tells the server what this player has finished, so it follows the account to any browser. */
+export type GuideSync = { mark: (key: string) => void; reset: () => void };
+/** The intro is remembered once per name on this device; the account keeps it as a single "intro" so a new or changed name does not bring it back. */
+const accountKey = (seenKey: string) => (seenKey.startsWith("intro.") ? "intro" : seenKey);
 
 export class Guides {
   private store: Storage | null;
@@ -139,20 +143,43 @@ export class Guides {
   private world: ((name: string) => Rect | null) | null = null;
   /** Bumped by reset(), so the game can start the intro and the current floor's guide again. */
   resets = 0;
+  private sync: GuideSync | null = null;
   constructor(store: Storage | null) { this.store = store; }
+  /** Report new "seen" marks (and Replay Tutorials) to the account; null when nobody is logged in. */
+  setSync(s: GuideSync | null) { this.sync = s; }
+  /** Take what the account has already finished (from the server) as seen here: only ever adds, never reports back, never opens a tip. */
+  adopt(keys: readonly string[], username: string) {
+    for (const k of keys) {
+      if (k === "__all") { this.seenMem.add("__all"); try { this.store?.setItem(KEY("__all"), "1"); } catch { /* ignore */ } }
+      else this.mark(k === "intro" ? `intro.${username}` : k, false);
+    }
+    for (const q of this.queue.filter((p) => this.seen(p.seenKey))) this.queue.splice(this.queue.indexOf(q), 1);
+    this.emit();
+  }
 
   seen(seenKey: string) {
     if (this.seenMem.has(seenKey) || this.seenMem.has("__all")) return true;
     try { return this.store?.getItem(KEY(seenKey)) === "1" || this.store?.getItem(KEY("__all")) === "1"; } catch { return false; }
   }
   private index(): string[] { try { const v = JSON.parse(this.store?.getItem(KEY("__index")) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } }
-  private mark(seenKey: string) {
+  private mark(seenKey: string, report = true) {
     this.seenMem.add(seenKey);
+    if (report) { try { this.sync?.mark(accountKey(seenKey)); } catch { /* the server is optional */ } }
     try { this.store?.setItem(KEY(seenKey), "1"); const ix = this.index(); if (!ix.includes(seenKey)) this.store?.setItem(KEY("__index"), JSON.stringify([...ix, seenKey])); } catch { /* storage blocked */ }
+  }
+  /** Everything this browser has finished, in the account's terms ("intro" for any name's intro), for handing to the account. */
+  exportSeen(): string[] {
+    const out = new Set<string>();
+    let all = this.seenMem.has("__all");
+    try { all ||= this.store?.getItem(KEY("__all")) === "1"; } catch { /* ignore */ }
+    if (all) out.add("__all");
+    else for (const k of [...Object.keys(GUIDES), ...this.index(), ...this.seenMem]) if (this.seen(k)) out.add(accountKey(k));
+    return [...out];
   }
   /** Forget everything (Settings > Replay Tutorials). */
   reset() {
     this.seenMem.clear(); this.queue = []; this.cur = null; this.resets++;
+    try { this.sync?.reset(); } catch { /* the server is optional */ }
     try { for (const id of [...Object.keys(GUIDES), ...this.index(), "__all"]) this.store?.removeItem(KEY(id)); this.store?.removeItem(KEY("__index")); } catch { /* ignore */ }
     this.emit();
   }
@@ -193,6 +220,7 @@ export class Guides {
   /** "Skip All": this guide and every other one, for good (until Replay Tutorials). */
   skipAll() {
     this.seenMem.add("__all"); this.queue = []; this.cur = null;
+    try { this.sync?.mark("__all"); } catch { /* the server is optional */ }
     try { this.store?.setItem(KEY("__all"), "1"); } catch { /* ignore */ }
     this.emit();
   }

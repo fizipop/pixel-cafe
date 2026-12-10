@@ -68,12 +68,16 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
     if (!authIp.hit(ip)) return json(req, res, 429, { ok: false, reason: "Too many requests. Slow down." });
     if (path === "/auth/me" && req.method === "GET") {
       const v = accounts.verify(bearer(req));
-      return v ? json(req, res, 200, { ok: true, username: v.username, guest: v.guest }) : json(req, res, 401, { ok: false, reason: "Please log in." });
+      return v ? json(req, res, 200, { ok: true, username: v.username, guest: v.guest, ...accounts.saved(bearer(req)) }) : json(req, res, 401, { ok: false, reason: "Please log in." });
     }
     if (req.method !== "POST") return json(req, res, 405, { ok: false, reason: "Not allowed." });
     if (path === "/auth/logout") { accounts.logout(bearer(req)); req.resume(); return json(req, res, 200, { ok: true }); }
     const body = await readJson(req);
     if (!body) return json(req, res, 400, { ok: false, reason: "Bad request." });
+    if (path === "/auth/guides") { // finished tutorials, kept with the account so a new device or a login does not replay them
+      const g = accounts.saveGuides(bearer(req), body.seen, body.reset === true);
+      return g ? json(req, res, 200, { ok: true, guides: g }) : json(req, res, 401, { ok: false, reason: "Please log in." });
+    }
     const r = path === "/auth/register" ? await accounts.register(ip, body.username, body.password, { guestToken: body.guestToken, legacyId: body.legacyId })
       : path === "/auth/login" ? await accounts.login(ip, body.username, body.password)
       : path === "/auth/guest" ? accounts.guest(ip, body.legacyId)

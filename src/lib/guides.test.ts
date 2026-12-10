@@ -116,3 +116,42 @@ test("guides: replay reopens a tip on demand without touching seen state, either
   g.finish();
   assert.equal(g.request("mines"), false, "Skip All is still in force");
 });
+
+test("guides: adopting what the account finished marks it seen without reporting it back or opening anything", () => {
+  const st = mem(), g = new Guides(st), sent: string[] = [];
+  g.setSync({ mark: (k) => void sent.push(k), reset: () => void sent.push("RESET") });
+  g.adopt(["intro", "floor2", "bowling"], "Ann");
+  assert.equal(g.seen("intro.Ann"), true, "the account's intro covers whatever name it is playing under");
+  assert.equal(g.seen("floor2"), true);
+  assert.equal(g.request("bowling"), false);
+  assert.equal(g.request("intro", "intro.Ann"), false, "no replay of the intro on login");
+  assert.equal(g.current, null);
+  assert.deepEqual(sent, [], "adopting never writes back");
+  assert.equal(new Guides(st).seen("floor2"), true, "and it is kept on this device too");
+  assert.equal(g.request("floor3"), true, "anything the account has not finished still plays");
+});
+
+test("guides: finishing reports once to the account; Tips replays never do; Replay Tutorials and Skip All are reported", () => {
+  const g = new Guides(mem()), sent: string[] = [];
+  g.setSync({ mark: (k) => void sent.push(k), reset: () => void sent.push("RESET") });
+  g.request("intro", "intro.Ann"); g.finish();
+  g.request("floor1"); g.finish();
+  assert.deepEqual(sent, ["intro", "floor1"], "the name is dropped from the intro key");
+  g.replay("floor1"); g.finish();
+  assert.deepEqual(sent, ["intro", "floor1"], "a replay changes nothing");
+  g.skipAll();
+  g.reset();
+  assert.deepEqual(sent, ["intro", "floor1", "__all", "RESET"]);
+  g.setSync(null);
+  g.request("floor2"); g.finish(); // no account: just this browser, no error
+  assert.equal(g.seen("floor2"), true);
+});
+
+test("guides: exportSeen hands this browser's finished tutorials to an account (names folded into one intro; Skip All as itself)", () => {
+  const g = new Guides(mem());
+  g.request("intro", "intro.guest_ab12"); g.finish(); g.request("floor2"); g.finish();
+  assert.deepEqual(g.exportSeen().sort(), ["floor2", "intro"]);
+  g.skipAll();
+  assert.deepEqual(g.exportSeen(), ["__all"]);
+  assert.deepEqual(new Guides(mem()).exportSeen(), []);
+});
