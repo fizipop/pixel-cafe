@@ -38,11 +38,11 @@ export class SoloGames {
 
   slots(w: Who, bet: unknown): ({ ok: true } & SlotsResult) | Fail {
     if (!validBet(bet)) return fail("Pick a valid bet.");
-    if (!this.ctx.wallets.debit(w.clientId, bet)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, bet, "slots")) return fail("Not enough Cafe Beans.");
     const reels: SlotSymbol[] = [spinReel(this.ctx.rng), spinReel(this.ctx.rng), spinReel(this.ctx.rng)];
     const mult = slotMultiplier(reels);
     const win = this.boosted(w, Math.floor(bet * mult), bet);
-    if (win > 0) this.ctx.wallets.credit(w.clientId, win);
+    if (win > 0) this.ctx.wallets.credit(w.clientId, win, "slots");
     this.ctx.touch(w.clientId);
     return { ok: true, reels, mult, win, beans: this.ctx.wallets.balance(w.clientId) };
   }
@@ -55,14 +55,14 @@ export class SoloGames {
   plinko(w: Who, bet: unknown, gate: unknown): ({ ok: true } & PlinkoResult) | Fail {
     if (!validBet(bet)) return fail("Pick a valid bet.");
     if (!validGate(gate)) return fail("Pick a drop gate.");
-    if (!this.ctx.wallets.debit(w.clientId, bet)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, bet, "plinko")) return fail("Not enough Cafe Beans.");
     const seed = Math.floor(this.ctx.rng() * 0x7fffffff);
     const { path, slot } = plinkoRun(seed, gate);
     const mult = plinkoMult(gate, slot);
     const win = this.boosted(w, Math.floor(bet * mult), bet);
-    if (win > 0) this.ctx.wallets.credit(w.clientId, win);
+    if (win > 0) this.ctx.wallets.credit(w.clientId, win, "plinko");
     const bonus = this.ctx.bonus?.("plinko", win - bet) ?? 0; // Happy Hour on Plinko Row doubles your profit
-    if (bonus > 0) this.ctx.wallets.credit(w.clientId, bonus);
+    if (bonus > 0) this.ctx.wallets.credit(w.clientId, bonus, "plinko");
     this.ctx.touch(w.clientId);
     return { ok: true, seed, gate, path, slot, mult, win, beans: this.ctx.wallets.balance(w.clientId), ...(bonus ? { bonus } : {}) };
   }
@@ -75,7 +75,7 @@ export class SoloGames {
     if (!validBet(bet)) return fail("Pick a valid bet.");
     if (!validGate(gate)) return fail("Pick a drop gate.");
     if (!isPlinkoBatch(count)) return fail("Pick 1, 5, 10 or 25 balls.");
-    if (!this.ctx.wallets.debit(w.clientId, bet * count)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, bet * count, "plinko")) return fail("Not enough Cafe Beans.");
     const balls: PlinkoBatchResult["balls"] = [];
     let totalWin = 0;
     for (let i = 0; i < count; i++) {
@@ -87,9 +87,9 @@ export class SoloGames {
       balls.push({ seed, path, slot, mult, win });
     }
     totalWin = this.boosted(w, totalWin, bet * count);
-    if (totalWin > 0) this.ctx.wallets.credit(w.clientId, totalWin);
+    if (totalWin > 0) this.ctx.wallets.credit(w.clientId, totalWin, "plinko");
     const bonus = this.ctx.bonus?.("plinko", totalWin - bet * count) ?? 0;
-    if (bonus > 0) this.ctx.wallets.credit(w.clientId, bonus);
+    if (bonus > 0) this.ctx.wallets.credit(w.clientId, bonus, "plinko");
     this.ctx.touch(w.clientId);
     return { ok: true, gate, bet, balls, totalWin, beans: this.ctx.wallets.balance(w.clientId), ...(bonus ? { bonus } : {}) };
   }
@@ -98,7 +98,7 @@ export class SoloGames {
   wheel(w: Who, bet: unknown, count: unknown): ({ ok: true } & WheelResultMsg) | Fail {
     if (!validBet(bet)) return fail("Pick a valid bet.");
     if (!isWheelMulti(count)) return fail("Pick 1, 5 or 10 spins.");
-    if (!this.ctx.wallets.debit(w.clientId, bet * count)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, bet * count, "wheel")) return fail("Not enough Cafe Beans.");
     const spins: WheelResultMsg["spins"] = [];
     let totalWin = 0;
     for (let i = 0; i < count; i++) {
@@ -107,7 +107,7 @@ export class SoloGames {
       totalWin += win;
       spins.push({ steps: r.steps, wedge: r.wedge, mult: r.mult, win });
     }
-    if (totalWin > 0) this.ctx.wallets.credit(w.clientId, totalWin);
+    if (totalWin > 0) this.ctx.wallets.credit(w.clientId, totalWin, "wheel");
     this.ctx.touch(w.clientId);
     return { ok: true, bet, spins, totalWin, beans: this.ctx.wallets.balance(w.clientId) };
   }
@@ -115,10 +115,10 @@ export class SoloGames {
   huff(w: Who, machine: unknown, bet: unknown): ({ ok: true } & HuffResultMsg) | Fail {
     if (machine !== "huff" && machine !== "huffBonus") return fail("No such machine.");
     if (!validBet(bet)) return fail("Pick a valid bet.");
-    if (!this.ctx.wallets.debit(w.clientId, bet)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, bet, "huff")) return fail("Not enough Cafe Beans.");
     const r = huffPlay(machine as HuffMachine, bet, this.ctx.rng); // the bonus free spins are played inside this call
     r.total = this.boosted(w, r.total, bet);
-    if (r.total > 0) this.ctx.wallets.credit(w.clientId, r.total);
+    if (r.total > 0) this.ctx.wallets.credit(w.clientId, r.total, "huff");
     this.ctx.touch(w.clientId);
     return { ok: true, ...r, machine: machine as HuffMachine, bet, beans: this.ctx.wallets.balance(w.clientId) };
   }
@@ -126,11 +126,11 @@ export class SoloGames {
   private lotteryTickets = 0;
   lottery(w: Who, pick: unknown): ({ ok: true } & LotteryResult) | Fail {
     if (!validLotteryNumber(pick)) return fail(`Pick a whole number from ${LOTTERY.MIN} to ${LOTTERY.MAX}.`);
-    if (!this.ctx.wallets.debit(w.clientId, LOTTERY.COST)) return fail(`An entry costs ${LOTTERY.COST} Cafe Beans.`);
+    if (!this.ctx.wallets.debit(w.clientId, LOTTERY.COST, "lottery")) return fail(`An entry costs ${LOTTERY.COST} Cafe Beans.`);
     const draw = lotteryDraw(this.ctx.rng); // drawn after the entry is paid for, from the server's generator
     const won = draw === pick;
     const prize = won ? this.boosted(w, LOTTERY.JACKPOT, LOTTERY.COST) : 0;
-    if (won) this.ctx.wallets.credit(w.clientId, prize);
+    if (won) this.ctx.wallets.credit(w.clientId, prize, "lottery");
     this.ctx.touch(w.clientId);
     return { ok: true, ticket: ++this.lotteryTickets, pick, draw, won, win: prize, beans: this.ctx.wallets.balance(w.clientId) };
   }
@@ -162,7 +162,7 @@ export class SoloGames {
     if (this.mines.has(w.clientId)) return fail("Finish your current round first.");
     if (!validBet(bet)) return fail("Pick a valid bet.");
     if (!validMineCount(mines)) return fail("Pick between 1 and 24 hazards.");
-    if (!this.ctx.wallets.debit(w.clientId, bet)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, bet, "mines")) return fail("Not enough Cafe Beans.");
     const g: MinesGame = { bet, mines, hazards: placeMines(mines, this.ctx.rng), revealed: [] };
     this.mines.set(w.clientId, g);
     this.ctx.touch(w.clientId);
@@ -193,7 +193,7 @@ export class SoloGames {
   private minesCash(w: Who, g: MinesGame, over: "cashed" | "cleared") {
     this.mines.delete(w.clientId);
     const payout = this.boosted(w, Math.floor(g.bet * minesMultiplier(g.mines, g.revealed.length)), g.bet);
-    if (payout > 0) this.ctx.wallets.credit(w.clientId, payout);
+    if (payout > 0) this.ctx.wallets.credit(w.clientId, payout, "mines");
     this.ctx.touch(w.clientId);
     return { ok: true as const, view: this.minesView(w, g, over, payout) };
   }
@@ -220,7 +220,7 @@ export class SoloGames {
     if (this.penguin.has(w.clientId)) return fail("Finish your current crossing first.");
     if (!validBet(bet)) return fail("Pick a valid bet.");
     if (!validPenguinLane(lane)) return fail("Pick an ice lane.");
-    if (!this.ctx.wallets.debit(w.clientId, bet)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, bet, "penguin")) return fail("Not enough Cafe Beans.");
     const g: PenguinGame = { bet, lane, steps: 0 };
     this.penguin.set(w.clientId, g);
     this.ctx.touch(w.clientId);
@@ -251,7 +251,7 @@ export class SoloGames {
     this.penguin.delete(w.clientId);
     const mult = penguinMultiplier(g.lane, g.steps);
     const payout = this.boosted(w, Math.floor(g.bet * mult), g.bet);
-    if (payout > 0) this.ctx.wallets.credit(w.clientId, payout);
+    if (payout > 0) this.ctx.wallets.credit(w.clientId, payout, "penguin");
     this.ctx.touch(w.clientId);
     if (mult > 1) this.record("penguin", w, mult);
     return { ok: true as const, view: this.penguinView(w, g, over, payout) };
@@ -296,7 +296,7 @@ export class SoloGames {
     if (lap < min || total < RACE.LAPS * min || lap * RACE.LAPS > total + 5) return fail("Those lap times are not possible on this track.");
     if (this.ctx.now() - run.at < RACE.COUNTDOWN_MS + total - 3000) return fail("That race finished faster than real time.");
     const beans = this.rewards.grant(w.clientId, raceBeans(position as number));
-    if (beans > 0) { this.ctx.wallets.credit(w.clientId, beans); this.ctx.touch(w.clientId); }
+    if (beans > 0) { this.ctx.wallets.credit(w.clientId, beans, "racer"); this.ctx.touch(w.clientId); }
     const r = this.record("drift", w, lap);
     return { ok: true, beans, best: r.best, rank: r.rank, value: lap };
   }
@@ -310,7 +310,7 @@ export class SoloGames {
     if (this.ctx.now() - run.at < songMsFor(run.diff) - 4000) return fail("That song finished faster than real time.");
     const letter = rankOf(s, chart.length);
     const beans = this.rewards.grant(w.clientId, beansFor(letter, run.diff));
-    if (beans > 0) { this.ctx.wallets.credit(w.clientId, beans); this.ctx.touch(w.clientId); }
+    if (beans > 0) { this.ctx.wallets.credit(w.clientId, beans, "beat"); this.ctx.touch(w.clientId); }
     const r = s.failed ? { best: false, rank: null } : this.record("beat", w, s.score);
     return { ok: true, beans, best: r.best, rank: r.rank, value: s.score, rankLetter: letter, score: s.score, maxCombo: s.maxCombo };
   }

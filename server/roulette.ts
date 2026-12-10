@@ -46,7 +46,7 @@ export class RouletteEngine {
     const entry = this.bets.get(w.clientId) ?? { name: w.name, list: [] };
     if (entry.list.length >= ROULETTE_MAX_BETS) return fail("That's plenty of chips on the table.");
     if (entry.list.reduce((n, x) => n + x.amount, 0) + b.amount > ROULETTE_TABLE_LIMIT) return fail("Table limit reached for this spin.");
-    if (!this.ctx.wallets.debit(w.clientId, b.amount)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, b.amount, "roulette")) return fail("Not enough Cafe Beans.");
     entry.list.push(b);
     this.bets.set(w.clientId, entry);
     this.ctx.touch(w.clientId);
@@ -61,7 +61,7 @@ export class RouletteEngine {
     if (!entry || entry.list.length === 0) return { ok: true };
     const total = entry.list.reduce((n, x) => n + x.amount, 0);
     this.bets.delete(w.clientId);
-    this.ctx.wallets.credit(w.clientId, total);
+    this.ctx.wallets.credit(w.clientId, total, "roulette");
     this.ctx.touch(w.clientId);
     this.onChange();
     return { ok: true };
@@ -85,7 +85,7 @@ export class RouletteEngine {
         const raw = entry.list.reduce((sum, b) => sum + rouletteReturn(b, n), 0);
         const back = this.ctx.boost?.(clientId, raw, staked) ?? raw;
         this.returned.set(clientId, back);
-        if (back > 0) { this.ctx.wallets.credit(clientId, back); this.ctx.touch(clientId); }
+        if (back > 0) { this.ctx.wallets.credit(clientId, back, "roulette"); this.ctx.touch(clientId); }
       }
       this.history = [...this.history, n].slice(-12);
       this.phase = "result";

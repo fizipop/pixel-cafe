@@ -2,6 +2,7 @@
 // One wallet per device (client id), stored through the Repository so it survives restarts.
 import { dayKey } from "../src/lib/guestbook.ts";
 import { BEANS_MAX, SEED_MAX, START_BEANS, TOPUP_BEANS, TOPUP_BELOW } from "../src/shared/arcade.ts";
+import { EconomyLog } from "./economyLog.ts";
 import type { Repository } from "./repository.ts";
 
 export const EARN_MAX_EACH = 20; // one drink or gift is never worth more than this
@@ -9,6 +10,8 @@ export const EARN_PER_MIN = 60; // and drink/gift beans are rate limited so the 
 
 export class Wallets {
   private buckets = new Map<string, { tokens: number; t: number }>();
+  /** Earn / spend telemetry (see economyLog.ts). It only observes; no balance, cap or payout depends on it. */
+  readonly economy: EconomyLog;
 
   private repo: Repository;
   private now: () => number;
@@ -16,6 +19,7 @@ export class Wallets {
   constructor(repo: Repository, now: () => number) {
     this.repo = repo;
     this.now = now;
+    this.economy = new EconomyLog(now);
   }
 
   /** Make sure a wallet exists. A new one starts with START_BEANS, or the device's drink-making beans if higher. */
@@ -27,6 +31,7 @@ export class Wallets {
     }
     const start = Math.max(START_BEANS, Math.min(SEED_MAX, Math.floor(Number.isFinite(seed) ? seed : 0)));
     this.repo.setWallet(clientId, { beans: start, name, topupDay: "", updated: this.now() });
+    this.economy.record("start", "in", start);
     return start;
   }
 
@@ -34,19 +39,22 @@ export class Wallets {
     return this.repo.getWallet(clientId)?.beans ?? 0;
   }
 
-  /** Take beans for a bet. False (and nothing changes) if there aren't enough. */
-  debit(clientId: string, n: number): boolean {
+  /** Take beans for a bet or a purchase. False (and nothing changes) if there aren't enough. `source` is the telemetry label ("slots", "mart.shop"...). */
+  debit(clientId: string, n: number, source?: string): boolean {
     const w = this.repo.getWallet(clientId);
     if (!w || !Number.isInteger(n) || n < 0 || w.beans < n) return false;
     this.repo.setWallet(clientId, { ...w, beans: w.beans - n, updated: this.now() });
+    this.economy.record(source, "out", n);
     return true;
   }
 
-  credit(clientId: string, n: number): number {
+  /** Pay beans in. `source` is the telemetry label. */
+  credit(clientId: string, n: number, source?: string): number {
     const w = this.repo.getWallet(clientId);
     if (!w || !Number.isInteger(n) || n <= 0) return w?.beans ?? 0;
     const beans = Math.min(BEANS_MAX, w.beans + n); // a wallet tops out at a trillion, so no sum can ever overflow
     this.repo.setWallet(clientId, { ...w, beans, updated: this.now() });
+    this.economy.record(source, "in", beans - w.beans);
     return beans;
   }
 
@@ -56,6 +64,7 @@ export class Wallets {
     if (!w || !Number.isFinite(n)) return null;
     const beans = Math.max(0, Math.min(BEANS_MAX, Math.floor(n)));
     this.repo.setWallet(clientId, { ...w, beans, updated: this.now() });
+    this.economy.record("admin", beans >= w.beans ? "in" : "out", Math.abs(beans - w.beans));
     return beans;
   }
 
@@ -69,7 +78,7 @@ export class Wallets {
     const grant = Math.min(amount as number, EARN_MAX_EACH, Math.floor(b.tokens));
     b.tokens -= grant;
     this.buckets.set(clientId, b);
-    if (grant > 0) this.credit(clientId, grant);
+    if (grant > 0) this.credit(clientId, grant, "drinks");
     return grant;
   }
 
@@ -79,6 +88,7 @@ export class Wallets {
     const today = dayKey(this.now());
     if (!w || w.beans >= TOPUP_BELOW || w.topupDay === today) return 0;
     this.repo.setWallet(clientId, { ...w, beans: w.beans + TOPUP_BEANS, topupDay: today, updated: this.now() });
+    this.economy.record("topup", "in", TOPUP_BEANS);
     return TOPUP_BEANS;
   }
 

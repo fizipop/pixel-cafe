@@ -30,7 +30,7 @@ test("stages: three of them, at 0 / 300 / 780 XP, with levels, progress, titles 
 
 test("snacks: five cheap treats, far cheaper than any pet, each a small XP bump that can never skip a stage", () => {
   assert.equal(SNACKS.length, 5);
-  const cheapestPet = Math.min(...PETS.map((p) => p.price));
+  const cheapestPet = Math.min(...PETS.filter((p) => !p.starter).map((p) => p.price)); // (the shop's regular pets; the entry-level starters are checked in their own test)
   for (const s of SNACKS) {
     assert.ok(Number.isInteger(s.price) && s.price > 0 && s.price <= 100, `${s.name} is inexpensive`);
     assert.ok(s.price < cheapestPet / 2, "much cheaper than adopting a pet");

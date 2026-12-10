@@ -79,7 +79,7 @@ export class PoolEngine {
     if (!POOL_STAKES.includes(stake as number)) return fail("Pick a stake.");
     const st = stake as number;
     if (ai === true) {
-      if (!this.ctx.wallets.debit(w.clientId, st)) return fail("Not enough Cafe Beans for that stake.");
+      if (!this.ctx.wallets.debit(w.clientId, st, "pool")) return fail("Not enough Cafe Beans for that stake.");
       if (st) this.ctx.touch(w.clientId);
       this.begin([w, null], st, true);
     } else {
@@ -101,8 +101,8 @@ export class PoolEngine {
     if (accept !== true) { this.reset(`${w.name} declined the challenge.`); this.push(); return { ok: true }; }
     const st = this.stake;
     if (this.ctx.wallets.balance(w.clientId) < st) return fail("Not enough Cafe Beans for that stake.");
-    if (!this.ctx.wallets.debit(host.clientId, st)) { this.reset(`${host.name} can no longer cover the stake.`); this.push(); return fail("The other player can no longer cover the stake."); }
-    this.ctx.wallets.debit(w.clientId, st);
+    if (!this.ctx.wallets.debit(host.clientId, st, "pool")) { this.reset(`${host.name} can no longer cover the stake.`); this.push(); return fail("The other player can no longer cover the stake."); }
+    this.ctx.wallets.debit(w.clientId, st, "pool");
     if (st) { this.ctx.touch(host.clientId); this.ctx.touch(w.clientId); }
     this.begin([host, w], st, false);
     this.push();
@@ -180,7 +180,7 @@ export class PoolEngine {
     const win = this.sides[winner];
     if (this.stake > 0) {
       const pay = this.vsBot ? (win ? Math.floor(this.stake * POOL_BOT_PAYOUT) : 0) : this.stake * 2;
-      if (win && pay > 0) { this.ctx.wallets.credit(win.clientId, pay); this.ctx.touch(win.clientId); this.returned.set(win.sockId, pay); }
+      if (win && pay > 0) { this.ctx.wallets.credit(win.clientId, pay, "pool"); this.ctx.touch(win.clientId); this.returned.set(win.sockId, pay); }
     }
     this.msg = why;
   }

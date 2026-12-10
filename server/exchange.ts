@@ -724,7 +724,7 @@ export class Exchange {
         const t = R.t[o.sym];
         const payout = intrinsic(o.call, t.p, o.strike, o.size) * o.qty;
         a.opts = a.opts.filter((x) => x.id !== o.id); // out of the list first, then pay
-        if (payout > 0) this.host.wallets.credit(clientId, payout);
+        if (payout > 0) this.host.wallets.credit(clientId, payout, "exchange.options");
         a.history.unshift({ id: o.id, sym: o.sym, call: o.call, strike: o.strike, qty: o.qty, paid: o.paid, payout, at: g, how: "expired" });
         if (a.history.length > 30) a.history.length = 30;
         a.realized += payout - o.paid;
@@ -785,7 +785,7 @@ export class Exchange {
     const fireAt = this.R.gm + delay;
     const spec = this.pickTipSym(fireAt);
     if (!spec) return fail("The tipster has nothing to leak right now. Come back when something is trading.");
-    if (!this.host.wallets.debit(w.clientId, def.price)) return fail(`The ${def.name} costs ${def.price.toLocaleString("en-US")} Cafe Beans. (No refunds, no credit, no exceptions.)`);
+    if (!this.host.wallets.debit(w.clientId, def.price, "exchange.tips")) return fail(`The ${def.name} costs ${def.price.toLocaleString("en-US")} Cafe Beans. (No refunds, no credit, no exceptions.)`);
     const outcome: TipOutcome = rollOutcome(this.rng(), this.rng());
     const plan: TipPlan = { id: `t${this.R.gm.toString(36)}-${(++this.R.seq).toString(36)}`, cid: w.clientId, sym: spec.sym, tier: def.id, outcome, fireAt, late: false };
     T.plans.push(plan);
@@ -856,7 +856,7 @@ export class Exchange {
       if (cur && cur.side !== (side === "buy" ? "long" : "short")) return fail(`Close your ${cur.side} in ${spec.sym} first.`);
       const cost = Math.max(1, Math.ceil(qty * px));
       if (!Number.isSafeInteger(cost)) return fail("That order is too large to price.");
-      if (!this.host.wallets.debit(w.clientId, cost)) return fail(`That order needs ${cost.toLocaleString("en-US")} Cafe Beans${side === "short" ? " (shorts escrow their full value)" : ""}.`);
+      if (!this.host.wallets.debit(w.clientId, cost, "exchange.trades")) return fail(`That order needs ${cost.toLocaleString("en-US")} Cafe Beans${side === "short" ? " (shorts escrow their full value)" : ""}.`);
       if (cur) { cur.qty += qty; cur.cost += cost; }
       else a.pos.push({ sym: spec.sym, side: side === "buy" ? "long" : "short", qty, cost, stop: null, opened: this.R.gm });
       fill = { sym: spec.sym, side, qty, price: px, beans: -cost };
@@ -886,7 +886,7 @@ export class Exchange {
     else payout = Math.max(0, 2 * portion - Math.ceil(qty * px));
     p.qty -= qty; p.cost -= portion;
     if (p.qty <= 0) a.pos = a.pos.filter((x) => x !== p);
-    if (payout > 0) this.host.wallets.credit(clientId, payout);
+    if (payout > 0) this.host.wallets.credit(clientId, payout, "exchange.trades");
     const pnl = payout - portion;
     a.realized += pnl;
     if (auto) { a.trades++; this.save(); }
@@ -927,7 +927,7 @@ export class Exchange {
     const cost = optionCost(fair, size, qty);
     if (!Number.isSafeInteger(cost)) return fail("That order is too large.");
     if (typeof x.max === "number" && Number.isFinite(x.max) && cost > x.max) return fail(`The premium moved to ${cost.toLocaleString("en-US")} Beans. Check the quote and try again.`);
-    if (!this.host.wallets.debit(w.clientId, cost)) return fail(`That needs ${cost.toLocaleString("en-US")} Cafe Beans.`);
+    if (!this.host.wallets.debit(w.clientId, cost, "exchange.options")) return fail(`That needs ${cost.toLocaleString("en-US")} Cafe Beans.`);
     const lot: OptionLot = { id: `o${now.toString(36)}-${(++this.R.seq).toString(36)}`, sym: spec.sym, call: x.call, strike, qty, size, paid: cost, expiry, opened: now };
     a.opts.push(lot);
     a.trades++;
@@ -947,7 +947,7 @@ export class Exchange {
     if (t.halt > this.R.gm) return fail(`${lot.sym} is HALTED until ${clockLabel(t.halt)}.`);
     const payout = optionBid(optionFair(spec, t.p, lot.strike, lot.call, this.R.gm, lot.expiry), lot.size, lot.qty);
     a.opts = a.opts.filter((o) => o.id !== lot.id);
-    if (payout > 0) this.host.wallets.credit(w.clientId, payout);
+    if (payout > 0) this.host.wallets.credit(w.clientId, payout, "exchange.options");
     a.history.unshift({ id: lot.id, sym: lot.sym, call: lot.call, strike: lot.strike, qty: lot.qty, paid: lot.paid, payout, at: this.R.gm, how: "sold" });
     if (a.history.length > 30) a.history.length = 30;
     a.realized += payout - lot.paid;

@@ -109,7 +109,7 @@ export class Flash {
     if (!p || p.floor !== 1) return fail("The beans are on Floor 1.");
     if (Math.hypot(p.x - b.x, p.y - b.y) > RAIN.reach + 40) return fail("Too far from that bean.");
     r.taken.add(id); // marked taken BEFORE paying: a bean can never be paid twice
-    this.host.money.credit(clientId, b.v);
+    this.host.money.credit(clientId, b.v, "rain");
     this.host.touch(clientId);
     const who = this.host.online().find((o) => o.clientId === clientId);
     this.host.all("beans:taken", { id, by: who?.sock ?? "", v: b.v }, 1);

@@ -36,8 +36,8 @@ export type BoxPrize =
   | { tier: BoxTier; kind: "item"; id: string; name: string; value: number }
   | { tier: BoxTier; kind: "pet"; id: string; name: string; value: number };
 
-export const itemsOfTier = (t: Exclude<BoxTier, "Dev Rare">): DecorDef[] => DECOR.filter((d) => d.price >= ITEM_BAND[t][0] && d.price < ITEM_BAND[t][1]);
-export const petsOfTier = (t: Exclude<BoxTier, "Dev Rare">): PetDef[] => PETS.filter((p) => PET_RARITIES[t].includes(p.rarity));
+export const itemsOfTier = (t: Exclude<BoxTier, "Dev Rare">): DecorDef[] => DECOR.filter((d) => !d.starter && d.price >= ITEM_BAND[t][0] && d.price < ITEM_BAND[t][1]);
+export const petsOfTier = (t: Exclude<BoxTier, "Dev Rare">): PetDef[] => PETS.filter((p) => !p.starter && PET_RARITIES[t].includes(p.rarity));
 
 /** The prize for a tier (two more random numbers). Dev Rare is the Secret Pet. */
 export function rollPrize(tier: BoxTier, uKind: number, uPick: number): BoxPrize {

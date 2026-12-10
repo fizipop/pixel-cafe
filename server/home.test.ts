@@ -55,10 +55,10 @@ test("the decor catalogue: every promised item, in four tiers, with big-ticket p
   assert.ok(DECOR_BY_ID.get("safe")!.price >= 8000 && DECOR_BY_ID.get("trophy")!.price >= 9000, "the flex items are big goals");
   assert.ok(DECOR_BY_ID.get("beanbag")!.price < 500);
   for (const d of DECOR) { assert.ok(Number.isInteger(d.price) && d.price > 0); assert.ok(d.w >= 1 && d.h >= 1); if (d.kind === "wall") assert.ok(d.h <= ROOM.wallRows && d.w <= ROOM.cols, d.id); }
-  assert.equal(DECOR.length, 59, "46 before + 7 layer pieces + 6 windows");
-  assert.equal(DECOR.filter((d) => d.kind === "wall").length, 20);
+  assert.equal(DECOR.length, 63, "46 before + 7 layer pieces + 6 windows + 4 entry-level pieces");
+  assert.equal(DECOR.filter((d) => d.kind === "wall").length, 21);
   assert.equal(DECOR.filter((d) => d.kind === "rug").length, 4);
-  assert.ok(DECOR.filter((d) => d.cat === "Cozy & Aesthetic").length === 7 && DECOR.filter((d) => d.price >= 5000).length >= 7, "more big-ticket goals");
+  assert.ok(DECOR.filter((d) => d.cat === "Cozy & Aesthetic").length === 10 && DECOR.filter((d) => d.price >= 5000).length >= 7, "more big-ticket goals");
 });
 
 // ------------------------------------------------------------------------------------------------ buying
@@ -480,4 +480,32 @@ test("starter pack: a brand-new room opens with a few free items, once, and neve
   // and not when asking from outside your own room
   s.add("c"); s.room.players.get("c")!.floor = 1;
   assert.deepEqual(s.home("c", "home:state").home.owned, {});
+});
+
+// ------------------------------------------------------------------------------------------------ entry-level items
+test("entry-level pieces: 50-150 beans, buyable early through the normal store rules, and kept out of the Mystery Box pools", async () => {
+  const { itemsOfTier, petsOfTier } = await import("../src/shared/mysterybox.ts");
+  const { PETS } = await import("../src/shared/pets.ts");
+  const starters = DECOR.filter((d) => d.starter);
+  assert.deepEqual(starters.map((d) => d.id).sort(), ["footstool", "mug", "pennant", "plushbean"]);
+  for (const d of starters) assert.ok(d.price >= 50 && d.price <= 150, `${d.id} costs ${d.price}`);
+  for (const t of ["Basic", "Rare", "Exotic", "Mythic"] as const) {
+    assert.ok(itemsOfTier(t).every((d) => !d.starter) && petsOfTier(t).every((p) => !p.starter), `${t} box pool is unchanged by the starters`);
+  }
+  assert.ok(PETS.filter((p) => p.starter).every((p) => p.price >= 50 && p.price <= 150));
+  const s = setup();
+  s.add("a", 0); // a brand-new wallet: 50 beans
+  assert.equal(s.beans("a"), 50);
+  assert.equal(s.buy("a", "mug").ok, false, "60 beans is not affordable yet");
+  assert.equal(s.beans("a"), 50, "a refused purchase takes nothing");
+  s.fund("a", 100); // a few drinks and a rain later
+  assert.equal(s.buy("a", "mug").ok, true);
+  assert.equal(s.beans("a"), 90);
+  assert.equal(s.buy("a", "pennant").ok, true);
+  assert.equal(s.beans("a"), 15);
+  assert.equal(s.home("a", "home:buyPet", { id: "beagle" }).ok, false, "still saving for the beagle");
+  s.fund("a", 200);
+  s.inStore("a");
+  assert.equal(s.home("a", "home:buyPet", { id: "beagle" }).ok, true);
+  assert.equal(s.beans("a"), 215 - 100);
 });

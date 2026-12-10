@@ -124,7 +124,7 @@ export class FighterEngine {
           this.lastPvpReward.set(cid, this.ctx.now());
           beans = this.grant(cid, PVP_BEANS);
         }
-        if (beans > 0) { this.ctx.wallets.credit(cid, beans); this.ctx.touch(cid); }
+        if (beans > 0) { this.ctx.wallets.credit(cid, beans, "fighter"); this.ctx.touch(cid); }
         this.onStreak(e.w, streak);
       }
       bout.result = { won, beans, ladderDone: won && bout.ladder !== null && bout.ladder + 1 >= LADDER.length };

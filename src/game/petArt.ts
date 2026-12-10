@@ -88,6 +88,8 @@ const QUAD: Record<string, Quad> = {
   babypanda: { len: 9, h: 6.5, legH: 3.5, headR: 6.2, ears: "round", tail: "stub", snout: "short", belly: "#f4f4f8", paws: "#1c1c26", legCol: "#1c1c26", earCol: "#1c1c26" },
   unicorn: { len: 10, h: 6.3, legH: 6.5, headR: 5.8, ears: "pointy", tail: "feather", snout: "short", belly: "#ffffff", paws: "#c9a0ff" },
   cyberhusky: { len: 11, h: 7, legH: 6, headR: 6, ears: "upright", tail: "fluffcurl", snout: "dog", belly: "#e8f0ff", paws: "#e8f0ff" },
+  beagle: { len: 8, h: 5.5, legH: 3.5, headR: 5.8, ears: "floppy", tail: "stub", snout: "dog", belly: "#fff4e0", paws: "#fff4e0" }, // entry-level pets: own proportions, so each keeps its own silhouette
+  gingerkit: { len: 7, h: 4.6, legH: 3.5, headR: 6.2, ears: "pointy", tail: "long", snout: "cat", belly: "#ffe0b8", paws: "#ffe0b8" },
 };
 
 function quadruped(p: Pix, d: PetDef, pose: PetPose, q: Quad) {

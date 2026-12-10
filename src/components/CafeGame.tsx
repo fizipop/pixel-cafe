@@ -34,6 +34,7 @@ import SpyGuide from "./SpyGuide";
 import { GUIDES, guides, type GuideId } from "@/lib/guides";
 import { firstGoals } from "@/lib/firstGoals";
 import FirstGoals from "./FirstGoals";
+import GoalLadder from "./GoalLadder";
 import Terminal from "./exchange/Terminal";
 import TraderCard from "./exchange/TraderCard";
 import TipsterShop from "./exchange/TipsterShop";
@@ -575,6 +576,7 @@ export default function CafeGame() {
       </div>
       {net && !net.closed && <HomeButtons net={net} flash={flash} sfx={playSfx} />}
       <FirstGoals />
+      {net && !net.closed && <GoalLadder net={net} beans={netBeans >= 0 ? netBeans : beans} />}
       </div>
 
       <div className="px-panel absolute right-3 top-3 z-10 flex max-w-[calc(100vw-1.5rem)] items-center gap-3 p-3 text-lg max-lg:left-3 max-lg:flex-wrap max-lg:justify-end max-lg:gap-1.5 max-lg:p-1.5 max-lg:text-base max-lg:[&_.px-btn]:!px-2 max-lg:[&_.px-btn]:!py-1 max-lg:[&_.px-btn]:!text-[0.6rem]" data-testid="right-hud">

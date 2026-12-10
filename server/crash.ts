@@ -50,7 +50,7 @@ export class CrashEngine {
       if (typeof auto !== "number" || !Number.isFinite(auto) || auto < 1.01 || auto > CRASH_CAP) return fail("Auto cash-out must be between 1.01x and 200x.");
       target = Math.floor(auto * 100) / 100;
     }
-    if (!this.ctx.wallets.debit(w.clientId, amount)) return fail("Not enough Cafe Beans.");
+    if (!this.ctx.wallets.debit(w.clientId, amount, "moon")) return fail("Not enough Cafe Beans.");
     this.bets.set(w.clientId, { name: w.name, amount, auto: target });
     this.ctx.touch(w.clientId);
     this.onChange();
@@ -73,7 +73,7 @@ export class CrashEngine {
   private pay(clientId: string, b: Bet, m: number) {
     b.cashedAt = m;
     b.payout = this.ctx.boost?.(clientId, Math.floor(b.amount * m), b.amount) ?? Math.floor(b.amount * m);
-    this.ctx.wallets.credit(clientId, b.payout);
+    this.ctx.wallets.credit(clientId, b.payout, "moon");
     this.ctx.touch(clientId);
     this.onCashout({ clientId, name: b.name }, m);
     this.onChange();

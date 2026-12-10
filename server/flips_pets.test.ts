@@ -79,8 +79,8 @@ test("flips: a desk mirrors its things with it, and old saved rooms with a 'rot'
 });
 
 // ------------------------------------------------------------------------------------------------ pets
-test("pets: seventeen in the shop, Normal to Exotic, all drawn with shaded, outlined, animated art and a different silhouette each", () => {
-  assert.equal(PETS.length, 17);
+test("pets: nineteen in the shop, Normal to Exotic, all drawn with shaded, outlined, animated art and a different silhouette each", () => {
+  assert.equal(PETS.length, 19);
   const names = PETS.map((p) => p.name);
   for (const n of ["Tabby Cat", "Golden Retriever Pup", "Guinea Pig", "Corgi", "Shiba Inu", "Calico Kitten", "Red Panda", "Cyber Husky", "Mini Dragon", "Cosmic Axolotl", "Phoenix Chick", "Fluffy Bunny", "Pixel Penguin", "Arctic Fox", "Baby Panda", "Moon Owl", "Crystal Unicorn Foal"]) assert.ok(names.includes(n), n);
   assert.deepEqual([...new Set(PETS.map((p) => p.rarity))].sort(), ["Epic", "Exotic", "Normal", "Rare", "Uncommon"]);
@@ -106,7 +106,7 @@ test("pets: seventeen in the shop, Normal to Exotic, all drawn with shaded, outl
     drawPet(ctx, p, 0);
     assert.ok(calls.length > 30);
   }
-  assert.equal(silhouettes.size, 18, "every pet (and the secret one) has its own silhouette");
+  assert.equal(silhouettes.size, 20, "every pet (and the secret one) has its own silhouette");
 });
 
 test("pets: Cafe Beans only, bought once at the store, let out in your own room, max three, saved and sent to the room", () => {

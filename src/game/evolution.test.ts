@@ -27,8 +27,9 @@ test("evolution art: every pet looks different at Stage 1, 2 and 3 (a scarf, the
   }
 });
 
-test("the roster: seventeen pets for sale plus the secret one, each a distinct species with its own colours, and the new six are in", () => {
-  assert.equal(PETS.length, 17); assert.equal(ALL_PETS.length, 18);
+test("the roster: nineteen pets for sale plus the secret one, each with its own colours, the new six are in, and two entry-level pets (Beagle Pup, Ginger Kitten) under 200 beans", () => {
+  assert.equal(PETS.length, 19); assert.equal(ALL_PETS.length, 20);
+  assert.deepEqual(PETS.filter((p) => p.starter).map((p) => [p.id, p.price]), [["beagle", 100], ["gingerkit", 150]], "the entry-level pets sit in the 50-150 bean range");
   for (const id of ["bunny", "penguin", "arcticfox", "babypanda", "owl", "unicorn"]) assert.ok(PETS.some((p) => p.id === id), id);
   assert.equal(new Set(ALL_PETS.map((p) => p.body + p.accent)).size, ALL_PETS.length, "no two pets share a palette");
   assert.equal(new Set(PETS.map((p) => p.name)).size, PETS.length);
