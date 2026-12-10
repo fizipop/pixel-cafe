@@ -55,9 +55,11 @@ export default function RumourBoard({ source, onClose }: { source: RumourSource;
         <div className="mb-3 flex gap-2">
           <button className={`px-btn secondary ${sort === "new" ? "active" : ""}`} onClick={() => setSort("new")} aria-pressed={sort === "new"}>Newest</button>
           <button className={`px-btn secondary ${sort === "popular" ? "active" : ""}`} onClick={() => setSort("popular")} aria-pressed={sort === "popular"}>Popular</button>
+          <span className="ml-auto self-center text-base text-latte" data-testid="rumour-count">{list.length} note{list.length === 1 ? "" : "s"} · ♥ to like, tap again to undo</span>
         </div>
 
         <ul className="mb-4 grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2" aria-label="Rumours">
+          {list.length === 0 && <li className="col-span-full text-latte">The board is empty. Pin the first note below!</li>}
           {list.map((r, i) => {
             return (
               <li key={r.id} className="flex flex-col justify-between border-4 border-espresso p-3 text-espresso" style={{ background: PAPER[i % PAPER.length] }}>
@@ -66,9 +68,10 @@ export default function RumourBoard({ source, onClose }: { source: RumourSource;
                   <span>{r.mine ? `you · ${timeAgo(r, now)}` : timeAgo(r, now)}</span>
                   <button
                     onClick={() => like(r.id)}
-                    className={`font-bold ${r.likedByMe ? "text-[#b3203a]" : ""}`}
+                    className={`-my-1 px-2 py-1 font-bold ${r.likedByMe ? "text-[#b3203a]" : ""}`}
                     aria-pressed={r.likedByMe}
-                    aria-label={`Like (${r.likes})`}
+                    aria-label={`${r.likedByMe ? "Unlike" : "Like"} this note (${r.likes} like${r.likes === 1 ? "" : "s"})`}
+                    title={r.likedByMe ? "Tap to undo your like" : "Like this note"}
                   >
                     ♥ {r.likes}
                   </button>
@@ -87,12 +90,13 @@ export default function RumourBoard({ source, onClose }: { source: RumourSource;
             maxLength={RUMOUR_MAX}
             placeholder="A random thought, a funny observation, a nice word..."
             onChange={(e) => { setDraft(e.target.value); setMessage(null); }}
-            autoFocus
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && draft.trim()) { e.preventDefault(); void post(); } }}
+            autoFocus={typeof window !== "undefined" && window.matchMedia("(pointer: fine)").matches} /* on a phone the keyboard would cover the notes */
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span className={draft.length >= RUMOUR_MAX ? "text-ember" : "text-latte"}>{draft.length}/{RUMOUR_MAX}</span>
             <span role="status" className={message?.good ? "text-mint" : "text-ember"}>{message?.text}</span>
-            <button className="px-btn" onClick={post} disabled={draft.trim().length === 0}>Pin it</button>
+            <button className="px-btn" onClick={post} disabled={draft.trim().length === 0} title="Ctrl+Enter also pins it">Pin it</button>
           </div>
           <p className="mt-2 text-sm text-latte">{source.networked ? "Shared with everyone in the cafe. Posts disappear after 48 hours." : "Posts disappear after 48 hours. Saved on this device only (the server is offline)."}</p>
         </div>

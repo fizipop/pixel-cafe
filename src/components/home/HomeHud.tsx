@@ -111,7 +111,12 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
   const h = home.home;
   const say = (r: { ok: boolean; reason?: string }, ok?: string) => { if (!r.ok) { flash(r.reason ?? "Can't do that."); sfx("lose"); } else if (ok) flash(ok); };
   const refreshWho = async () => { const r = await home.actions.who(); if (r.ok) setWho(r.players); };
-  useEffect(() => { if (tab === "invite") queueMicrotask(() => void refreshWho()); }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // the invite list stays fresh on its own: people come and go while you are decorating
+    if (tab !== "invite") return;
+    queueMicrotask(() => void refreshWho());
+    const t = window.setInterval(() => void refreshWho(), 10_000);
+    return () => window.clearInterval(t);
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void home.actions.refresh(); }, [home]);
 
   const inv = h ? DECOR.filter((d) => unplaced({ ...emptyHome(), owned: h.owned, placed: room.placed }, d.id) > 0) : [];
@@ -122,7 +127,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
   const spots = wingSpots(room.wings), credits = h?.credits ?? 0, nextPrice = credits > 0 ? 0 : wingPrice(room.wings.length), chosen = dec.spot ? spots.find((s) => s.cx === dec.spot!.cx && s.cy === dec.spot!.cy) : undefined;
 
   return (
-    <aside className="px-panel absolute right-3 top-24 z-10 flex max-h-[calc(100dvh-8rem)] w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden p-3" aria-label="Room controls" data-guide="room-panel">
+    <aside className="px-panel absolute right-3 top-24 z-10 flex max-h-[calc(100dvh-8rem)] max-lg:top-[7rem] max-lg:max-h-[calc(100dvh-8.5rem)] w-72 max-w-[calc(100vw-1.5rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden p-3" aria-label="Room controls" data-guide="room-panel">
       <h2 className="font-pixel text-[0.6rem] text-amber">🏠 {room.mine ? "Your room" : `${room.ownerName}'s room`}</h2>
       <div className="flex flex-wrap gap-1" role="tablist">
         <button role="tab" aria-selected={tab === "guests"} className={`px-btn !px-2 !py-0 ${tab === "guests" ? "active" : "secondary"}`} onClick={() => setTab("guests")}>Guests ({room.guests.length}/{MAX_GUESTS})</button>
@@ -134,7 +139,7 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
         <div>
           <p className="text-sm text-latte">{room.mine ? "Only you and the friends you invite can be here." : "You were invited. Make yourself at home: sit, change the channel, shoot some hoops."}</p>
           <ul className="my-1 space-y-1" aria-label="Guests">
-            {room.guests.length === 0 && <li className="text-latte">No guests yet.</li>}
+            {room.guests.length === 0 && <li className="text-latte">{room.mine ? <>No guests yet. <button className="text-amber underline" onClick={() => setTab("invite")}>Invite a friend</button></> : "Nobody else is here yet."}</li>}
             {room.guests.map((g) => (
               <li key={g.id} className="flex items-center justify-between bg-espresso/70 px-2 py-0.5 text-cream">{g.name}
                 {room.mine && <button className="px-btn secondary !px-2 !py-0" onClick={() => void home.actions.kick(g.id).then((r) => say(r, `${g.name} was asked to leave.`))}>Kick</button>}</li>
@@ -146,7 +151,8 @@ function RoomPanel({ net, flash, sfx }: { net: NetClient; flash: (t: string, ms?
 
       {tab === "invite" && room.mine && (
         <div>
-          <p className="text-sm text-latte">Invite someone online. They get a prompt and have 2 minutes to accept. Nobody else can come in.</p>
+          <p className="text-sm text-latte">Invite someone online. They get a prompt and have 2 minutes to accept. Nobody else can come in. The list refreshes by itself.</p>
+          {room.invited.length > 0 && <p className="text-sm text-mint" data-testid="pending-invites">Waiting on: {room.invited.map((i) => i.name).join(", ")}</p>}
           <ul className="my-1 max-h-40 space-y-1 overflow-y-auto" aria-label="Online players">
             {who === null && <li className="text-latte">Looking for friends…</li>}
             {who?.length === 0 && <li className="text-latte">Nobody else is online.</li>}
