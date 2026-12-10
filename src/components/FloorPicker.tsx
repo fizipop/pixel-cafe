@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { guides } from "@/lib/guides";
 import { FLOORS_BOTTOM_UP, FLOOR_LABEL, FLOOR_NAMES, floorFromLabel, type Floor } from "@/shared/floors";
 
 const BLURB: Record<Floor, string> = {
@@ -16,6 +17,7 @@ const ICON: Record<Floor, string> = { 1: "☕", 2: "🕹️", 3: "🌙", 4: "�
 
 /** The elevator's buttons: pick a floor (or press 1-7). Esc closes. */
 export default function FloorPicker({ current, onPick, onClose }: { current: Floor; onPick: (f: Floor) => void; onClose: () => void }) {
+  useEffect(() => { guides.request("elevator"); }, []); // the first time the list opens, the spy says how it works
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
@@ -58,7 +60,7 @@ export default function FloorPicker({ current, onPick, onClose }: { current: Flo
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm text-latte">Press 1-7 to go straight to a floor.</p>
+        <p className="mt-3 text-sm text-latte">Press 1-{FLOORS_BOTTOM_UP.length} to go straight to a floor.</p>
       </div>
     </div>
   );

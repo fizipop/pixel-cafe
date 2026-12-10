@@ -124,7 +124,8 @@ export type GuideId = keyof typeof GUIDES;
 export type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 const KEY = (id: string) => `pixelcafe.guide.v1.${id}`;
 
-export type GuideState = { id: string; def: GuideDef; step: number } | null;
+/** `replay` = reopened on request (the Tips button): it never changes what has been seen, so finishing it leaves the saved state exactly as it was. */
+export type GuideState = { id: string; def: GuideDef; step: number; replay?: boolean } | null;
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 type Pending = { id: GuideId; seenKey: string; valid?: () => boolean };
@@ -170,13 +171,22 @@ export class Guides {
     this.cur = { id: seenKey, def: GUIDES[id], step: 0 };
     this.emit(); return true;
   }
+  /**
+   * Reopen a guide on demand (the Tips button). Works even if it was seen or Skip All was used, and never touches the seen flags either way.
+   * It replaces whatever tip is on screen (the player asked for this one) but leaves the waiting queue alone.
+   */
+  replay(id: GuideId): boolean {
+    this.cur = { id, def: GUIDES[id], step: 0, replay: true };
+    this.emit(); return true;
+  }
   get current(): GuideState { return this.cur; }
   next() { const c = this.cur; if (!c) return; if (c.step >= c.def.steps.length - 1) { this.finish(); return; } this.cur = { ...c, step: c.step + 1 }; this.emit(); }
   back() { const c = this.cur; if (!c || c.step === 0) return; this.cur = { ...c, step: c.step - 1 }; this.emit(); }
   /** Done: not shown again; the next waiting guide (if still relevant) steps up. */
   finish() {
     const c = this.cur; if (!c) return;
-    this.mark(c.id); this.cur = null;
+    if (!c.replay) this.mark(c.id);
+    this.cur = null;
     while (this.queue.length) { const q = this.queue.shift()!; if (this.seen(q.seenKey) || (q.valid && !q.valid())) continue; this.cur = { id: q.seenKey, def: GUIDES[q.id], step: 0 }; break; }
     this.emit();
   }
