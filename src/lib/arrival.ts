@@ -22,54 +22,82 @@ export function takeArrival(reducedMotion = false, store: ArrivalStore | null = 
 }
 
 // ---- timeline (milliseconds) ----
-export const ARRIVAL_MS = 3900;
-export const SCENE_W = 192;
-export const SCENE_H = 108;
-export const TRAIN_X = 18; // the train's left edge when it is standing still
-export const TRAIN_W = 96;
-export const TRAIN_DOOR_X = TRAIN_X + 48; // centre of the train's door
-export const CAFE_DOOR_X = 150; // centre of the cafe's door, where the character walks in
-export const CAFE_LEFT = 122; // the cafe's left edge once the train has pulled up
-export const TRAVEL_PX = 900; // how far the scenery slides while the train rides
+// Beat 1 (0-1800): at the departure station the character walks to the train, steps in and the doors close.
+// Beat 2 (1800-4500): a wipe to Pixel Cafe's stop; the train glides in, brakes, the doors open and the character walks into the cafe.
+export const ARRIVAL_MS = 4500;
+export const BEAT1_MS = 1800;
+export const SCENE_W = 256;
+export const SCENE_H = 144;
+export const TRAIN_W = 176;
+export const TRAIN_STOP_X = 24; // the train's left edge when it stands at a platform
+export const DOOR_L = 26; // centre of the left / right passenger doors, measured from the train's left edge
+export const DOOR_R = 150;
+export const PLATFORM_Y = 124; // feet of someone on the foreground platform
+export const DOORWAY_Y = 97; // feet of someone standing inside a train door
+export const CAFE_DOOR_X = 232; // centre of the Pixel Cafe entrance, on the foreground platform
 
-const T_BOARDED = 700; // the character has stepped on
-const T_DEPART = 800; // doors shut, wheels turn
-const T_STOPPED = 2800; // the train has pulled up outside Pixel Cafe
-const T_DOORS_OPEN = 3000;
-const T_WALK_END = 3600; // the character is at the cafe door
-const T_FADE = 3650; // the overlay lifts onto the real cafe
+const T_WALK_END = 900; // reaches the door
+const T_BOARDED = 1300; // stepped inside
+const T_DOORS_SHUT = 1650;
+const T_WIPE_IN = 1800; // black wipe starts, train pulls out
+const T_SWAP = 2050; // fully black: the scene changes to the cafe stop
+const T_WIPE_OUT = 2350;
+const T_GLIDE_START = 2150;
+const T_STOPPED = 3250; // train brakes to a halt
+const T_DOORS_OPEN = 3500;
+const T_STEP_OUT = 3500; // character appears in the doorway
+const T_ON_PLATFORM = 3850;
+const T_AT_CAFE = 4250;
+const T_FADE = 4300;
 
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * clamp01(t);
-const inOut = (t: number) => { const x = clamp01(t); return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2; };
+const easeOut = (t: number) => 1 - (1 - clamp01(t)) ** 3;
+const easeIn = (t: number) => clamp01(t) ** 2;
 
-export type ArrivalPhase = "boarding" | "riding" | "arriving" | "stepping-off" | "done";
+export type ArrivalScene = "depart" | "cafe";
+export type ArrivalPhase = "boarding" | "leaving" | "arriving" | "stepping-off" | "done";
 export type ArrivalFrame = {
   phase: ArrivalPhase;
-  /** How far the scenery has slid past the train (0 at the start station, TRAVEL_PX when the train stops at the cafe). */
-  scroll: number;
-  /** Left edge of the cafe building on screen: far off to the right while riding, CAFE_LEFT once the train has stopped. */
-  cafeLeft: number;
-  /** 0 = train doors shut, 1 = wide open. */
+  scene: ArrivalScene;
+  /** Left edge of the train on screen (it can be partly or fully off screen while it glides in or out). */
+  trainX: number;
+  /** 0 = sliding doors shut, 1 = wide open. */
   doors: number;
-  /** The character: on the platform walking, sitting in the train window, or gone (inside the cafe). x is the centre of their feet. */
-  char: { mode: "walking" | "seated" | "gone"; x: number };
-  /** 1 while the scene shows; falls to 0 as the overlay lifts. */
+  /** 0..1 brightness of the headlight cones. */
+  headlights: number; // the cones are lit the whole time; kept in the frame so the art can dim them later
+  /** The player's character: feet position in scene pixels, and whether to draw them. */
+  char: { visible: boolean; x: number; y: number };
+  /** 0..1 black wipe between the two beats. */
+  cover: number;
+  /** 1 while the scene shows; falls to 0 as the overlay lifts onto the real cafe. */
   opacity: number;
-  /** Wheels and the little hop of walking steps: a counter to alternate frames with. */
+  /** Animation counter for walking steps and blinking lights. */
   tick: number;
 };
 
 /** Everything the scene needs at `ms` since the arrival began (clamped to the length of the cutscene). */
 export function arrivalFrame(ms: number): ArrivalFrame {
   const t = Math.max(0, Math.min(ARRIVAL_MS, ms));
-  const scroll = TRAVEL_PX * inOut((t - T_DEPART) / (T_STOPPED - T_DEPART));
-  const cafeLeft = CAFE_LEFT + (TRAVEL_PX - scroll);
-  const doors = t < 550 ? 1 : t < T_DEPART ? 1 - (t - 550) / (T_DEPART - 550) : t < T_STOPPED ? 0 : lerp(0, 1, (t - T_STOPPED) / (T_DOORS_OPEN - T_STOPPED));
-  const phase: ArrivalPhase = t >= ARRIVAL_MS ? "done" : t < T_DEPART ? "boarding" : t < T_STOPPED - 700 ? "riding" : t < T_DOORS_OPEN ? "arriving" : "stepping-off";
-  const char: ArrivalFrame["char"] = t < T_BOARDED ? { mode: "walking", x: lerp(-14, TRAIN_DOOR_X, t / T_BOARDED) }
-    : t < T_DOORS_OPEN ? { mode: "seated", x: TRAIN_DOOR_X }
-    : t < T_WALK_END ? { mode: "walking", x: lerp(TRAIN_DOOR_X, CAFE_DOOR_X, (t - T_DOORS_OPEN) / (T_WALK_END - T_DOORS_OPEN)) }
-    : { mode: "gone", x: CAFE_DOOR_X };
-  return { phase, scroll, cafeLeft, doors, char, opacity: t < T_FADE ? 1 : 1 - clamp01((t - T_FADE) / (ARRIVAL_MS - T_FADE)), tick: Math.floor(t / 110) };
+  const scene: ArrivalScene = t < T_SWAP ? "depart" : "cafe";
+  const phase: ArrivalPhase = t >= ARRIVAL_MS ? "done" : t < T_WIPE_IN ? "boarding" : t < T_STEP_OUT ? (scene === "depart" ? "leaving" : "arriving") : "stepping-off";
+
+  let trainX = TRAIN_STOP_X;
+  if (t >= T_DOORS_SHUT && scene === "depart") trainX = TRAIN_STOP_X + 320 * easeIn((t - T_DOORS_SHUT) / (T_SWAP - T_DOORS_SHUT)); // pulls out
+  if (scene === "cafe") trainX = lerp(-TRAIN_W - 30, TRAIN_STOP_X, easeOut((t - T_GLIDE_START) / (T_STOPPED - T_GLIDE_START)));
+
+  const doors = scene === "depart"
+    ? (t < 1000 ? 1 : t < T_DOORS_SHUT ? 1 - (t - 1000) / (T_DOORS_SHUT - 1000) : 0)
+    : (t < T_STOPPED ? 0 : lerp(0, 1, (t - T_STOPPED) / (T_DOORS_OPEN - T_STOPPED)));
+
+  let char: ArrivalFrame["char"];
+  if (t < T_WALK_END) char = { visible: true, x: lerp(-12, TRAIN_STOP_X + DOOR_L, t / T_WALK_END), y: PLATFORM_Y };
+  else if (t < T_BOARDED) char = { visible: true, x: TRAIN_STOP_X + DOOR_L, y: lerp(PLATFORM_Y, DOORWAY_Y, (t - T_WALK_END) / (T_BOARDED - T_WALK_END)) };
+  else if (t < T_STEP_OUT) char = { visible: false, x: TRAIN_STOP_X + DOOR_R, y: DOORWAY_Y };
+  else if (t < T_ON_PLATFORM) char = { visible: true, x: TRAIN_STOP_X + DOOR_R, y: lerp(DOORWAY_Y, PLATFORM_Y - 2, (t - T_STEP_OUT) / (T_ON_PLATFORM - T_STEP_OUT)) };
+  else if (t < T_AT_CAFE) char = { visible: true, x: lerp(TRAIN_STOP_X + DOOR_R, CAFE_DOOR_X, (t - T_ON_PLATFORM) / (T_AT_CAFE - T_ON_PLATFORM)), y: lerp(PLATFORM_Y - 2, PLATFORM_Y - 8, (t - T_ON_PLATFORM) / (T_AT_CAFE - T_ON_PLATFORM)) };
+  else char = { visible: false, x: CAFE_DOOR_X, y: PLATFORM_Y - 8 };
+
+  const cover = t < T_WIPE_IN ? 0 : t < T_SWAP ? (t - T_WIPE_IN) / (T_SWAP - T_WIPE_IN) : t < T_WIPE_OUT ? 1 - (t - T_SWAP) / (T_WIPE_OUT - T_SWAP) : 0;
+  return { phase, scene, trainX, doors, headlights: 1, char, cover, opacity: t < T_FADE ? 1 : 1 - clamp01((t - T_FADE) / (ARRIVAL_MS - T_FADE)), tick: Math.floor(t / 110) };
 }

@@ -313,7 +313,7 @@ export default function PixelEditor() {
             aria-label="Character name"
           />
           <button className="px-btn mb-3 w-full !py-4 !text-sm" onClick={onBoard} disabled={boarding} data-testid="board-train">
-            {boarding ? "Boarding…" : "🚆 Save & Take Train to Pixel Cafe"}
+            {boarding ? "All aboard…" : "Save & Ride to Pixel Cafe →"}
           </button>
           <div className="flex flex-wrap items-center gap-2">
             <button className="px-btn secondary" onClick={onSave}>{currentId ? "Save changes" : "Save"}</button>
