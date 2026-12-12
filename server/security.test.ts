@@ -243,10 +243,11 @@ test("HTTP login routes: register, me, logout, hardened headers, no secrets in a
     for (const [k, v] of [["x-content-type-options", "nosniff"], ["x-frame-options", "DENY"], ["referrer-policy", "no-referrer"], ["cache-control", "no-store"]]) assert.equal(reg.headers.get(k), v, k);
     assert.match(reg.headers.get("content-security-policy") ?? "", /default-src 'none'/);
     const body: any = await reg.json();
-    assert.deepEqual(Object.keys(body).sort(), ["guest", "ok", "token", "username"], "only what the player needs: no id, no hash");
+    assert.deepEqual(Object.keys(body).sort(), ["alias", "guest", "ok", "token", "username"], "only what the player needs: no id, no hash");
+    assert.match(body.alias, /^Anon-[2-9A-HJKMNP-TV-Z]{4}$/); assert.ok(!body.alias.toLowerCase().includes("gina"), "the in-game alias says nothing about the login name");
     assert.ok(!JSON.stringify(body).includes("scrypt"));
     const me: any = await (await fetch(s.url + "/auth/me", { headers: { authorization: `Bearer ${body.token}` } })).json();
-    assert.deepEqual(me, { ok: true, username: "gina", guest: false });
+    assert.deepEqual(me, { ok: true, username: "gina", alias: body.alias, guest: false }, "the same alias every time");
     assert.equal((await fetch(s.url + "/auth/me")).status, 401);
     assert.equal((await fetch(s.url + "/auth/me", { headers: { authorization: "Bearer nope" } })).status, 401);
     assert.equal((await s.post("/auth/login", { username: "gina", password: "wrong wrong" })).status, 401);

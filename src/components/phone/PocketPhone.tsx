@@ -2,7 +2,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { NetClient } from "@/net/client";
 import { hasNewPosts } from "@/lib/pixelgramMedia";
+import { type PhoneApp } from "@/lib/phoneApps";
 import Pixelgram from "./Pixelgram";
+import GoogleApp from "./GoogleApp";
+import StonksApp from "./StonksApp";
+import FloorMapApp from "./FloorMapApp";
+import { FloorMapIcon, GoogleIcon, StonksIcon } from "./PhoneIcons";
 
 const SEEN_KEY = "pixelcafe.pg.lastOpen.v1";
 const noopSub = () => () => {};
@@ -20,11 +25,11 @@ const markOpened = (net: NetClient | null) => {
 };
 
 /**
- * The handheld Pocket Phone: a home screen with a clock and apps (Pixelgram for now). It sits at the right on wide screens and fills the width
+ * The handheld Pocket Phone: a home screen with a clock and four apps (Pixelgram, Google, Stonks, Floor Map). It sits at the right on wide screens and fills the width
  * of a phone-sized window, below the audio bar at the top. P, Esc or the Home / Close buttons work it (the game wires the P key).
  */
-export default function PocketPhone({ net, snapshot, flash, onClose }: { net: NetClient | null; snapshot: () => Promise<HTMLCanvasElement | null>; flash: (t: string) => void; onClose: () => void }) {
-  const [app, setApp] = useState<"home" | "pixelgram">("home");
+export default function PocketPhone({ net, floor, snapshot, flash, onClose }: { net: NetClient | null; floor: number; snapshot: () => Promise<HTMLCanvasElement | null>; flash: (t: string) => void; onClose: () => void }) {
+  const [app, setApp] = useState<PhoneApp>("home");
   const [time, setTime] = useState(() => new Date());
   const badge = usePixelgramBadge(net);
   const back = useRef<(() => boolean) | null>(null);
@@ -35,13 +40,19 @@ export default function PocketPhone({ net, snapshot, flash, onClose }: { net: Ne
     const k = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault(); e.stopPropagation();
-      if (app === "pixelgram") { if (!back.current?.()) setApp("home"); } else onClose();
+      if (app === "home") onClose(); else if (!(app === "pixelgram" && back.current?.())) setApp("home");
     };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [app, onClose]);
   useEffect(() => { if (app === "pixelgram") markOpened(net); }, [app, net]);
   useEffect(() => () => markOpened(net), [net]); // leaving the app (or the phone) counts as having seen everything so far
+
+  const warp = async () => { // the Stonks shortcut: straight to the exchange floor (the same fast warp the Floor Map uses)
+    if (!net || net.closed) return;
+    const r = await net.phoneCall("phone:warp", { floor: 7 });
+    if (r.ok) onClose(); else flash(r.reason);
+  };
 
   const hh = time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
@@ -59,10 +70,16 @@ export default function PocketPhone({ net, snapshot, flash, onClose }: { net: Ne
                 <span className="text-sm">Pixelgram</span>
                 {badge && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[#05030c] bg-[#d9304a] px-1 text-xs text-white" data-testid="pg-badge">new</span>}
               </button>
+              <button className="flex flex-col items-center gap-1" onClick={() => setApp("google")} aria-label="Google" data-testid="app-google"><GoogleIcon /><span className="text-sm">Google</span></button>
+              <button className="flex flex-col items-center gap-1" onClick={() => setApp("stonks")} aria-label="Stonks" data-testid="app-stonks"><StonksIcon /><span className="text-sm">Stonks</span></button>
+              <button className="flex flex-col items-center gap-1" onClick={() => setApp("floors")} aria-label="Floor Map" data-testid="app-floors"><FloorMapIcon /><span className="text-sm">Floor Map</span></button>
             </div>
             <p className="mt-auto text-center text-sm text-latte">Press P to put the phone away.</p>
           </div>
-        ) : <Pixelgram net={net} snapshot={snapshot} flash={flash} registerBack={registerBack} />}
+        ) : app === "pixelgram" ? <Pixelgram net={net} snapshot={snapshot} flash={flash} registerBack={registerBack} />
+          : app === "google" ? <GoogleApp />
+          : app === "stonks" ? <StonksApp net={net} floor={floor} flash={flash} onWarp={() => void warp()} />
+          : <FloorMapApp net={net} flash={flash} onWarped={onClose} />}
       </div>
       <div className="flex items-center justify-around bg-[#05030c] py-1">
         <button className="px-btn secondary !px-4 !py-0.5" onClick={() => setApp("home")} aria-label="Home" data-testid="phone-home-btn">⌂ Home</button>

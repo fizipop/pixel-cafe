@@ -1,15 +1,16 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { NetClient } from "@/net/client";
-import { PG_LIMITS, PG_REACTIONS, sortFeed, type PgItemView } from "@/shared/pixelgram";
+import { PG_LIMITS, PG_REACTIONS, sortFeed, type PgFeed, type PgItemView } from "@/shared/pixelgram";
 import { STORY_MS, ago, isDoubleTap, storyStep } from "@/lib/pixelgramMedia";
 import { unescapeHtml } from "@/shared/text";
 import Composer from "./PixelgramComposer";
+import { AdminQueue, ReportSheet } from "./PixelgramReport";
 
 const SEEN_KEY = "pixelcafe.pg.seenStories.v1";
 const loadSeen = (): string[] => { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
 const noopSub = () => () => {};
-const EMPTY = { posts: [], stories: [] };
+const EMPTY: PgFeed = { posts: [], stories: [] };
 
 /** The anonymous photo app. Everything it shows is "Anonymous" with a camera badge and a place tag: there is no name, avatar or profile anywhere. */
 export default function Pixelgram({ net, snapshot, flash, registerBack }: {
@@ -20,6 +21,8 @@ export default function Pixelgram({ net, snapshot, flash, registerBack }: {
   const [mode, setMode] = useState<"latest" | "trending">("latest");
   const [composing, setComposing] = useState(false);
   const [viewer, setViewer] = useState<number | null>(null);
+  const [reporting, setReporting] = useState<{ id: string; noun: "post" | "story" } | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const [seen, setSeen] = useState<string[]>([]);
   const [now, setNow] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -34,12 +37,12 @@ export default function Pixelgram({ net, snapshot, flash, registerBack }: {
   }, [net]);
 
   useEffect(() => { // Esc / the phone's back: close the story or the composer first
-    registerBack(() => { if (viewer !== null) { setViewer(null); return true; } if (composing) { setComposing(false); return true; } return false; });
+    registerBack(() => { if (reporting) { setReporting(null); return true; } if (reviewing) { setReviewing(false); return true; } if (viewer !== null) { setViewer(null); return true; } if (composing) { setComposing(false); return true; } return false; });
     return () => registerBack(null);
-  }, [viewer, composing, registerBack]);
+  }, [viewer, composing, reporting, reviewing, registerBack]);
 
   const markSeen = useCallback((id: string) => setSeen((s) => { if (s.includes(id)) return s; const n = [...s, id].slice(-300); try { localStorage.setItem(SEEN_KEY, JSON.stringify(n)); } catch { /* ignore */ } return n; }), []);
-  const act = useCallback(async (event: "pg:like" | "pg:report" | "pg:delete", id: string, ok?: string) => {
+  const act = useCallback(async (event: "pg:like" | "pg:delete", id: string, ok?: string) => {
     if (!net) return;
     const r = await net.pgCall(event, { id });
     if (!r.ok) flash(r.reason); else if (ok) flash(ok);
@@ -48,12 +51,15 @@ export default function Pixelgram({ net, snapshot, flash, registerBack }: {
   if (!online) return <div className="grid h-full place-items-center p-4 text-center text-latte">Pixelgram needs the cafe server. Start it and rejoin to see the feed.</div>;
   const posts = sortFeed(feed.posts, mode, now || 0);
   const stories = [...feed.stories].sort((a, b) => b.at - a.at);
+  const admin = feed.queue !== undefined; // only an admin's feed carries the review count
 
   return (
     <div className="relative flex h-full flex-col bg-[#120c1f] text-cream" data-testid="pixelgram">
       <div className="flex items-center justify-between border-b-2 border-[#05030c] px-3 py-2">
         <span className="font-pixel text-xs text-amber">Pixelgram</span>
-        <button className="px-btn !px-3 !py-1 text-lg" onClick={() => setComposing(true)} aria-label="New post or story" data-testid="pg-new">＋</button>
+        <span className="flex items-center gap-2">
+          {admin && <button className="relative px-btn secondary !px-2 !py-1 text-base" onClick={() => setReviewing(true)} aria-label={`Review reports (${feed.queue})`} data-testid="pg-review">🛡 Review{feed.queue ? <span className="ml-1 rounded-full bg-[#d9304a] px-1.5 text-sm text-white" data-testid="pg-queue-badge">{feed.queue}</span> : null}</button>}
+        <button className="px-btn !px-3 !py-1 text-lg" onClick={() => setComposing(true)} aria-label="New post or story" data-testid="pg-new">＋</button></span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="flex gap-3 overflow-x-auto border-b-2 border-[#05030c] px-3 py-2" aria-label="Stories" data-testid="pg-stories">
@@ -73,17 +79,19 @@ export default function Pixelgram({ net, snapshot, flash, registerBack }: {
         </div>
         {loading && posts.length === 0 && <p className="p-4 text-center text-latte">Loading…</p>}
         {!loading && posts.length === 0 && <p className="p-6 text-center text-latte" data-testid="pg-empty">Nothing posted yet. Be the first: tap ＋ and share a snapshot of the cafe. Nobody will know it was you.</p>}
-        {posts.map((p) => <Post key={p.id} p={p} net={net!} now={now} onLike={() => act("pg:like", p.id)} onReport={() => { if (window.confirm("Report this post? Enough reports hide it for everyone.")) void act("pg:report", p.id, "Thanks, reported."); }} onDelete={() => { if (window.confirm("Delete your post?")) void act("pg:delete", p.id, "Deleted."); }} flash={flash} />)}
+        {posts.map((p) => <Post key={p.id} p={p} net={net!} now={now} onLike={() => act("pg:like", p.id)} admin={admin} onReport={() => setReporting({ id: p.id, noun: "post" })} onDelete={() => { if (window.confirm("Delete your post?")) void act("pg:delete", p.id, "Deleted."); }} flash={flash} />)}
         <p className="px-3 pb-4 text-center text-xs text-latte">Everything here is anonymous. Posts show only a place, never a name.</p>
       </div>
       {composing && <Composer net={net!} snapshot={snapshot} flash={flash} onClose={() => setComposing(false)} />}
-      {viewer !== null && stories[viewer] && <StoryViewer net={net!} stories={stories} start={viewer} now={now} onSeen={markSeen} onClose={() => setViewer(null)} flash={flash} />}
+      {viewer !== null && stories[viewer] && <StoryViewer net={net!} stories={stories} start={viewer} now={now} onSeen={markSeen} onClose={() => setViewer(null)} flash={flash} paused={!!reporting} admin={admin} onReport={(id) => setReporting({ id, noun: "story" })} />}
+      {reviewing && <AdminQueue net={net!} now={now} flash={flash} onClose={() => setReviewing(false)} />}
+      {reporting && <ReportSheet net={net!} id={reporting.id} noun={reporting.noun} flash={flash} onClose={() => setReporting(null)} />}
       <style>{"@keyframes pgHeart{0%{transform:scale(.3);opacity:0}25%{transform:scale(1.25);opacity:1}60%{transform:scale(1);opacity:1}100%{transform:scale(1.1);opacity:0}}@keyframes pgFill{from{width:0}to{width:100%}}"}</style>
     </div>
   );
 }
 
-function Post({ p, net, now, onLike, onReport, onDelete, flash }: { p: PgItemView; net: NetClient; now: number; onLike: () => void; onReport: () => void; onDelete: () => void; flash: (t: string) => void }) {
+function Post({ p, net, now, admin, onLike, onReport, onDelete, flash }: { p: PgItemView; net: NetClient; now: number; admin: boolean; onLike: () => void; onReport: () => void; onDelete: () => void; flash: (t: string) => void }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [heart, setHeart] = useState(false);
@@ -112,7 +120,8 @@ function Post({ p, net, now, onLike, onReport, onDelete, flash }: { p: PgItemVie
         <button onClick={onLike} aria-pressed={p.liked} aria-label={p.liked ? "Unlike" : "Like"} data-testid="pg-like">{p.liked ? "❤️" : "🤍"} <span className="text-lg">{p.likes}</span></button>
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Comments">💬 <span className="text-lg">{p.comments.length}</span></button>
         <span className="ml-auto flex gap-3 text-base">
-          {p.mine ? <button className="text-ember underline" onClick={onDelete}>Delete</button> : <button className="text-latte underline" onClick={onReport}>Report</button>}
+          {p.mine || admin ? <button className="text-ember underline" onClick={onDelete}>Delete</button> : null}
+          {!p.mine && (p.reported ? <span className="text-latte" data-testid="pg-reported">Reported ✓</span> : <button className="text-latte underline" onClick={onReport} data-testid="pg-report">Report</button>)}
         </span>
       </div>
       {p.caption && <p className="px-3 pt-1 text-lg leading-tight"><b className="text-amber">Anonymous</b> {unescapeHtml(p.caption)}</p>}
@@ -131,7 +140,7 @@ function Post({ p, net, now, onLike, onReport, onDelete, flash }: { p: PgItemVie
   );
 }
 
-function StoryViewer({ net, stories, start, now, onSeen, onClose, flash }: { net: NetClient; stories: PgItemView[]; start: number; now: number; onSeen: (id: string) => void; onClose: () => void; flash: (t: string) => void }) {
+function StoryViewer({ net, stories, start, now, onSeen, onClose, flash, paused, admin, onReport }: { net: NetClient; stories: PgItemView[]; start: number; now: number; onSeen: (id: string) => void; onClose: () => void; flash: (t: string) => void; paused: boolean; admin: boolean; onReport: (id: string) => void }) {
   const [i, setI] = useState(start);
   const cur = stories[Math.min(i, stories.length - 1)];
   const go = useCallback((dir: 1 | -1) => { const n = storyStep(i, dir, stories.length); if (n === null) onClose(); else setI(n); }, [i, stories.length, onClose]);
@@ -141,9 +150,10 @@ function StoryViewer({ net, stories, start, now, onSeen, onClose, flash }: { net
   useEffect(() => { // one timer per story (a re-render of the feed must not restart it)
     if (!curId) return;
     onSeen(curId);
+    if (paused) return; // a report sheet is open: hold the story
     const t = window.setTimeout(() => goRef.current(1), STORY_MS);
     return () => window.clearTimeout(t);
-  }, [curId, onSeen]);
+  }, [curId, onSeen, paused]);
   useEffect(() => { // arrow keys step through
     const k = (e: KeyboardEvent) => { if (e.key === "ArrowRight") { e.preventDefault(); go(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); } };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
@@ -165,8 +175,8 @@ function StoryViewer({ net, stories, start, now, onSeen, onClose, flash }: { net
         <img key={cur.id} src={net.pgImageUrl(cur.id)} alt={`Anonymous story from ${cur.loc}`} className="absolute inset-0 h-full w-full object-contain" />
         <button className="absolute inset-y-0 left-0 w-1/3" onClick={() => go(-1)} aria-label="Previous story" />
         <button className="absolute inset-y-0 right-0 w-2/3" onClick={() => go(1)} aria-label="Next story" />
-        {cur.mine && <button className="px-btn secondary absolute bottom-2 right-2 !px-2 !py-0.5 text-sm" onClick={async () => { const r = await net.pgCall("pg:delete", { id: cur.id }); flash(r.ok ? "Story deleted." : r.reason); onClose(); }}>Delete</button>}
-        {!cur.mine && <button className="absolute bottom-2 right-2 text-sm text-latte underline" onClick={async () => { if (!window.confirm("Report this story?")) return; const r = await net.pgCall("pg:report", { id: cur.id }); flash(r.ok ? "Thanks, reported." : r.reason); }}>Report</button>}
+        {(cur.mine || admin) && <button className="px-btn secondary absolute bottom-2 right-2 !px-2 !py-0.5 text-sm" onClick={async () => { const r = await net.pgCall("pg:delete", { id: cur.id }); flash(r.ok ? "Story deleted." : r.reason); onClose(); }}>Delete</button>}
+        {!cur.mine && (cur.reported ? <span className="absolute bottom-2 left-2 text-sm text-latte">Reported ✓</span> : <button className="absolute bottom-2 left-2 text-sm text-latte underline" onClick={() => onReport(cur.id)} data-testid="story-report">Report</button>)}
       </div>
       {cur.caption && <p className="px-3 pt-2 text-lg leading-tight">{unescapeHtml(cur.caption)}</p>}
       <div className="flex justify-center gap-2 p-3" role="group" aria-label="React">

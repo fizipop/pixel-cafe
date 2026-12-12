@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { guides } from "@/lib/guides";
-import { spyPlace } from "@/lib/spyPlace";
+import { chooseDock, guideParts, type Dock } from "@/lib/guideText";
 
 const PX = 3; // one art pixel is 3 CSS pixels
 // A 16 x 21 pixel spy seen from the front: fedora, shades, trench coat and one pointing arm (two walk frames).
@@ -25,62 +25,71 @@ function SpySprite({ frame, face }: { frame: 0 | 1; face: 1 | -1 }) {
   );
 }
 
-/** The little spy: walks to the thing being explained, points at it, and talks in a compact bubble. Renders nothing when no guide is on. */
+/**
+ * The little spy. He STAYS PUT: he and his speech box are pinned to a fixed spot on the screen (the bottom, or the top for a step that points at
+ * something down there), so the text never slides, jitters or follows the world while you read it. What a step is about is marked by a static
+ * pulsing ring around it. Controls in the text show as keycaps.
+ */
 export default function SpyGuide() {
   const cur = useSyncExternalStore((fn) => guides.subscribe(fn), () => guides.current, () => null);
   const target = cur ? cur.def.steps[cur.step].target : null;
   const [rect, setRect] = useState<{ left: number; top: number; right: number; bottom: number } | null>(null);
-  const [vp, setVp] = useState({ w: 1000, h: 700 });
   const [frame, setFrame] = useState<0 | 1>(0);
-  const [moving, setMoving] = useState(false);
+  const [dock, setDock] = useState<Dock>("bottom");
+  const stepKey = cur ? `${cur.id}:${cur.step}` : "";
+  const latched = useRef("");
 
   useEffect(() => { // a target out in the world: slide the camera over to it; when the guide ends the camera comes back to you
     if (!cur) { guides.focus(null); return; }
     guides.focus(target);
   }, [cur, target]);
-  useEffect(() => { // keep the target's box current: it can appear late, move (the camera scrolls, a panel opens), or the window can resize
+  useEffect(() => { // keep the ring on its target (it can appear late or the camera can still be settling); the spy and text never move with it
     if (!cur) return;
     let timer = 0, last = "";
     const tick = () => {
       const box = guides.locate(target);
-      const sig = `${box ? [box.left, box.top, box.right, box.bottom].map(Math.round).join(",") : "-"}|${window.innerWidth}x${window.innerHeight}`;
-      if (sig !== last) { last = sig; setRect(box); setVp({ w: window.innerWidth, h: window.innerHeight }); setMoving(true); }
-      timer = window.setTimeout(tick, target?.startsWith("w:") ? 90 : 180);
+      const sig = `${box ? [box.left, box.top, box.right, box.bottom].map((n) => Math.round(n / 2) * 2).join(",") : "-"}|${window.innerWidth}x${window.innerHeight}`;
+      if (sig !== last) {
+        last = sig; setRect(box);
+        if (box && latched.current !== stepKey) { latched.current = stepKey; setDock(chooseDock(box, window.innerWidth, window.innerHeight)); } // chosen once per step, so the box never hops while you read
+      }
+      timer = window.setTimeout(tick, target?.startsWith("w:") ? 120 : 220);
     };
     const now = () => { window.clearTimeout(timer); tick(); };
     tick();
     window.addEventListener("resize", now); window.addEventListener("scroll", now, true);
     return () => { window.clearTimeout(timer); window.removeEventListener("resize", now); window.removeEventListener("scroll", now, true); };
-  }, [cur, target]);
-  useEffect(() => { if (!moving) return; const t = window.setTimeout(() => setMoving(false), 760); return () => window.clearTimeout(t); }, [moving, rect]);
-  useEffect(() => { const t = window.setInterval(() => setFrame((f) => (f ? 0 : 1)), moving ? 130 : 520); return () => window.clearInterval(t); }, [moving]);
+  }, [cur, target, stepKey]);
+  useEffect(() => { if (!cur) { latched.current = ""; return; } if (!target) { latched.current = stepKey; queueMicrotask(() => setDock("bottom")); } }, [cur, target, stepKey]);
+  useEffect(() => { const t = window.setInterval(() => setFrame((f) => (f ? 0 : 1)), 700); return () => window.clearInterval(t); }, []); // a slow idle shuffle, in place
 
   if (!cur) return null;
   const step = cur.def.steps[cur.step], last = cur.step === cur.def.steps.length - 1;
-  const place = spyPlace(rect, vp.w, vp.h);
-  const bw = Math.min(250, vp.w - 16);
-  const bx = Math.max(8, Math.min(vp.w - bw - 8, place.side === "right" ? place.x + 16 * PX + 8 : place.side === "left" ? place.x - bw - 8 : place.x - bw / 2 + 24));
-  const bubbleBelow = place.y < 150 || place.side === "none" && false;
-  const by = place.side === "left" || place.side === "right" ? Math.max(8, Math.min(vp.h - 190, place.y - 20)) : bubbleBelow ? place.y + 21 * PX + 8 : Math.max(8, place.y - 150);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]" data-testid="spy-guide" role="status" aria-live="polite">
-      {rect && <div className="spy-ring absolute" style={{ left: rect.left - 4, top: rect.top - 4, width: rect.right - rect.left + 8, height: rect.bottom - rect.top + 8, border: "3px dashed #f2c36b", boxShadow: "0 0 14px #f2c36baa", animation: "spyPulse 1s steps(2) infinite" }} />}
-      <div className="absolute" style={{ left: place.x, top: place.y, transition: "left 700ms steps(14), top 700ms steps(14)", animation: moving ? "spyBob 260ms steps(2) infinite" : "spyBob 1100ms steps(2) infinite" }} data-testid="spy-sprite">
-        <SpySprite frame={frame} face={place.face} />
-      </div>
-      <div className="pointer-events-auto absolute border-2 border-amber bg-[#0a0716]/95 p-2 text-cream shadow-[0_0_0_2px_#05030c,4px_4px_0_#05030c]" style={{ left: bx, top: by, width: bw, transition: "left 700ms steps(14), top 700ms steps(14)" }}>
-        <p className="text-lg leading-tight" data-testid="spy-text">{step.text}</p>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-sm text-latte">{cur.step + 1}/{cur.def.steps.length}</span>
-          <span className="flex gap-1">
-            <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.finish()} data-testid="spy-skip" title="Skip this tip. Other floors and games still get theirs.">Skip</button>
-            {cur.step > 0 && <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.back()}>Back</button>}
-            <button className="px-btn !px-2 !py-0.5 text-sm" onClick={() => guides.next()} data-testid="spy-next">{last ? "Got It" : "Next"}</button>
-          </span>
+      {rect && <div className="spy-ring absolute" style={{ left: rect.left - 4, top: rect.top - 4, width: rect.right - rect.left + 8, height: rect.bottom - rect.top + 8, border: "3px dashed #f2c36b", boxShadow: "0 0 14px #f2c36baa", animation: "spyPulse 1s steps(2) infinite" }} data-testid="spy-ring" />}
+      <div className={`absolute inset-x-0 flex justify-center px-2 ${dock === "bottom" ? "bottom-[5.5rem]" : "top-[6.5rem]"}`} data-testid="spy-dock" data-dock={dock}>
+        <div className="flex w-full max-w-[26rem] flex-col items-start gap-1 sm:flex-row sm:items-end sm:gap-2">
+          <div data-testid="spy-sprite" className="shrink-0"><SpySprite frame={frame} face={1} /></div>
+          <div className="pointer-events-auto w-full min-w-0 border-2 border-amber bg-[#0a0716]/95 p-2 text-cream shadow-[0_0_0_2px_#05030c,4px_4px_0_#05030c]" data-testid="spy-box">
+            <p className="text-lg leading-snug" data-testid="spy-text">
+              {guideParts(step.text).map((p, i) => p.kind === "key"
+                ? <kbd key={i} className="mx-px inline-block min-w-[1.4em] border-2 border-b-4 border-[#05030c] bg-[#e9dfc9] px-1 text-center font-pixel text-[0.62em] leading-[1.7] text-[#1a1426] align-middle">{p.text}</kbd>
+                : <span key={i}>{p.text}</span>)}
+            </p>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-sm text-latte">{cur.step + 1}/{cur.def.steps.length}</span>
+              <span className="flex gap-1">
+                <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.finish()} data-testid="spy-skip" title="Skip this tip. Other floors and games still get theirs.">Skip</button>
+                {cur.step > 0 && <button className="px-btn secondary !px-2 !py-0.5 text-sm" onClick={() => guides.back()}>Back</button>}
+                <button className="px-btn !px-2 !py-0.5 text-sm" onClick={() => guides.next()} data-testid="spy-next">{last ? "Got It" : "Next"}</button>
+              </span>
+            </div>
+          </div>
         </div>
       </div>
-      <style>{"@keyframes spyBob{0%{transform:translateY(0)}50%{transform:translateY(-3px)}100%{transform:translateY(0)}}@keyframes spyPulse{0%{opacity:1}100%{opacity:.35}}"}</style>
+      <style>{"@keyframes spyPulse{0%{opacity:1}100%{opacity:.35}}"}</style>
     </div>
   );
 }

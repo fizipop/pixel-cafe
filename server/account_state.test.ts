@@ -80,7 +80,7 @@ test("logging in from guest mode: the account's character and finished tutorials
     // a different browser: a brand-new guest, then logs in to the existing account
     const guest = await s.post("/auth/guest", {});
     assert.equal(guest.guest, true);
-    assert.deepEqual(await s.me(guest.token), { ok: true, username: guest.username, guest: true }, "the guest has nothing of Ann's");
+    assert.deepEqual(await s.me(guest.token), { ok: true, username: guest.username, alias: guest.alias, guest: true }, "the guest has nothing of Ann's");
     const login = await s.post("/auth/login", { username: "ann_t", password: PW });
     const saved = await s.me(login.token);
     assert.deepEqual(saved.pixels, BLUE, "the account's character is handed to the new browser");

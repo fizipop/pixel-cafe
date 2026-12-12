@@ -1,9 +1,10 @@
 // Builds the HTTP + Socket.IO server around a Room. index.ts starts it; tests start it on port 0.
+import { aliasOf } from "./alias.ts";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { createReadStream } from "node:fs";
 import { Server, type Socket } from "socket.io";
 import type { ClientToServer, JoinPayload, ServerToClient } from "../src/shared/protocol.ts";
-import { ARCADE_EVENTS, EXCHANGE_EVENTS, HOME_EVENTS, ROOM_EVENTS, MART_EVENTS, MOVE_HZ, PARTY_EVENTS, POSTER_EVENTS, PG_EVENTS, ROOFTOP_EVENTS, BOX_EVENTS } from "../src/shared/protocol.ts";
+import { ARCADE_EVENTS, EXCHANGE_EVENTS, HOME_EVENTS, ROOM_EVENTS, MART_EVENTS, MOVE_HZ, PARTY_EVENTS, POSTER_EVENTS, PG_EVENTS, PHONE_EVENTS, ROOFTOP_EVENTS, BOX_EVENTS } from "../src/shared/protocol.ts";
 import { MEDIA_FILE_RE, POSTER_TYPES, mimeOfFile } from "../src/shared/posters.ts";
 import { Room, type Conn, type RoomOptions } from "./room.ts";
 import { Accounts } from "./accounts.ts";
@@ -27,7 +28,7 @@ export type CafeServerOptions = {
 };
 
 /** Per-event packet budgets (a token bucket each): [burst, per second]. Anything not listed gets the default. */
-const EVENT_BUDGET: Record<string, [number, number]> = { join: [4, 0.3], chat: [8, 2], "rumour:post": [4, 0.5], "guestbook:sign": [3, 0.2], "floor:go": [10, 2], "poster:ticket": [4, 0.5], "pg:post": [3, 0.1] };
+const EVENT_BUDGET: Record<string, [number, number]> = { join: [4, 0.3], chat: [8, 2], "rumour:post": [4, 0.5], "guestbook:sign": [3, 0.2], "floor:go": [10, 2], "poster:ticket": [4, 0.5], "pg:post": [3, 0.1], "phone:warp": [4, 0.4] };
 const DEFAULT_BUDGET: [number, number] = [150, 100];
 /** Families of events that move money or broadcast to many people get tighter budgets than movement and game input. */
 const PREFIX_BUDGET: [string, [number, number]][] = [["poster:", [12, 3]], ["pg:", [20, 4]], ["room:", [12, 3]], ["home:", [40, 15]], ["mart:", [40, 15]], ["ex:", [60, 25]], ["rumour:", [6, 1]], ["outfit:", [10, 2]]];
@@ -71,7 +72,7 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
     if (!authIp.hit(ip)) return json(req, res, 429, { ok: false, reason: "Too many requests. Slow down." });
     if (path === "/auth/me" && req.method === "GET") {
       const v = accounts.verify(bearer(req));
-      return v ? json(req, res, 200, { ok: true, username: v.username, guest: v.guest, ...accounts.saved(bearer(req)) }) : json(req, res, 401, { ok: false, reason: "Please log in." });
+      return v ? json(req, res, 200, { ok: true, username: v.username, alias: aliasOf(v.accountId), guest: v.guest, ...accounts.saved(bearer(req)) }) : json(req, res, 401, { ok: false, reason: "Please log in." });
     }
     if (req.method !== "POST") return json(req, res, 405, { ok: false, reason: "Not allowed." });
     if (path === "/auth/logout") { accounts.logout(bearer(req)); req.resume(); return json(req, res, 200, { ok: true }); }
@@ -89,7 +90,8 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
       : path === "/auth/guest" ? accounts.guest(ip, body.legacyId)
       : null;
     if (!r) return json(req, res, 404, { ok: false, reason: "Not found." });
-    return r.ok ? json(req, res, 200, r) : json(req, res, r.status, { ok: false, reason: r.reason });
+    const who = r.ok ? accounts.verify(r.token) : null; // the in-game name for this account (the login username never goes in the game)
+    return r.ok ? json(req, res, 200, who ? { ...r, alias: aliasOf(who.accountId) } : r) : json(req, res, r.status, { ok: false, reason: r.reason });
   };
 
   /** POST /posters/upload/<token>: the bytes for an upload ticket. Read with a hard size limit, then the Room checks and saves them. */
@@ -276,6 +278,13 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
       (socket as Socket).on(ev, safe((...args: unknown[]) => {
         const ack = args.at(-1);
         reply(ack, room.pixelgramEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
+      }));
+    }
+    // the Pocket Phone's Floor Map (anonymous headcounts, fast warp)
+    for (const ev of PHONE_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        reply(ack, room.phoneEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
       }));
     }
     for (const ev of BOX_EVENTS) {

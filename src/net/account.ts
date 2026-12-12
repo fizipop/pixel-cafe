@@ -8,8 +8,8 @@ import { guides } from "../lib/guides.ts";
 export async function restoreAccount(s: Session): Promise<void> {
   const saved = await authApi.saved(s.token);
   if (saved) {
-    guides.adopt(saved.guides, s.username);
-    if (saved.pixels) adoptAccountCharacter(s.username, saved.pixels);
+    guides.adopt(saved.guides, s.alias ?? s.username);
+    if (saved.pixels) adoptAccountCharacter(s.alias ?? s.username, saved.pixels);
     // tutorials this browser finished before the account kept any (or as a guest) belong to the account too, so they are not replayed
     const missing = guides.exportSeen().filter((k) => !saved.guides.includes(k));
     if (missing.length) void authApi.saveGuides(s.token, missing);

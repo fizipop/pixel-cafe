@@ -20,7 +20,7 @@ import type { Placed, Wing } from "./decor.ts";
 import type { VialFx, VialFxKind, VialId } from "./vials.ts";
 import type { BoxPrize } from "./mysterybox.ts";
 import type { PosterLatest, PosterTicket, PosterView } from "./posters.ts";
-import type { PgFeed, PgKind, PgSource } from "./pixelgram.ts";
+import type { PgFeed, PgKind, PgQueueItem, PgReportReason, PgSource } from "./pixelgram.ts";
 import type { BowlCallout, BowlResultMsg, BowlStateMsg, LaneView } from "./bowling.ts";
 import type { SpellView } from "./party/spelling.ts";
 import type { UnoView } from "./party/uno.ts";
@@ -369,13 +369,17 @@ export interface ClientToServer {
   "poster:like": (p: { id: string }, ack: (r: Result) => void) => void;
   "poster:comment": (p: { id: string; text: string }, ack: (r: Result) => void) => void;
   "poster:delete": (p: { id: string }, ack: (r: Result) => void) => void;
+  "phone:floors": (ack: (r: Ack<{ floors: FloorCount[]; here: Floor }>) => void) => void; // how many guests are on each floor: numbers only, never who
+  "phone:warp": (p: { floor?: Floor; room?: boolean }, ack: (r: Result) => void) => void; // jump to a floor (or your own room)
   "pg:join": (ack: (r: Ack<{ feed: PgFeed }>) => void) => void;
   "pg:leave": () => void;
   "pg:post": (p: { img: string; caption: string; kind: PgKind; source: PgSource }, ack: (r: Result) => void) => void;
   "pg:like": (p: { id: string }, ack: (r: Result) => void) => void;
   "pg:comment": (p: { id: string; text: string }, ack: (r: Result) => void) => void;
   "pg:react": (p: { id: string; emoji: string }, ack: (r: Result) => void) => void;
-  "pg:report": (p: { id: string }, ack: (r: Result) => void) => void;
+  "pg:report": (p: { id: string; reason: PgReportReason; note?: string }, ack: (r: Result) => void) => void;
+  "pg:queue": (ack: (r: Ack<{ items: PgQueueItem[] }>) => void) => void; // admins only (ADMIN_USERS): reported posts and stories with their reasons
+  "pg:dismiss": (p: { id: string }, ack: (r: Result) => void) => void; // admins only: clear a post's reports, keep the post
   "pg:delete": (p: { id: string }, ack: (r: Result) => void) => void;
   "bowl:state": (ack: (r: Ack<BowlStateMsg>) => void) => void;
   "bowl:start": (p: { lane: number }, ack: (r: Ack<BowlStateMsg>) => void) => void;
@@ -490,7 +494,11 @@ export interface ClientToServer {
 export const POSTER_EVENTS = ["poster:join", "poster:leave", "poster:ticket", "poster:like", "poster:comment", "poster:delete"] as const;
 export type PosterEvent = (typeof POSTER_EVENTS)[number];
 /** Pixelgram (the Pocket Phone's anonymous photo app) requests. */
-export const PG_EVENTS = ["pg:join", "pg:leave", "pg:post", "pg:like", "pg:comment", "pg:react", "pg:report", "pg:delete"] as const;
+/** The Pocket Phone's Floor Map: anonymous headcounts, and a fast warp (the elevator's own checks, minus the walk). */
+export const PHONE_EVENTS = ["phone:floors", "phone:warp"] as const;
+export type PhoneEvent = (typeof PHONE_EVENTS)[number];
+export type FloorCount = { floor: Floor; count: number };
+export const PG_EVENTS = ["pg:join", "pg:leave", "pg:post", "pg:like", "pg:comment", "pg:react", "pg:report", "pg:delete", "pg:queue", "pg:dismiss"] as const;
 export type PgEvent = (typeof PG_EVENTS)[number];
 
 /** The rooftop requests the server routes to the Rooftop class (see server/rooftop.ts). */

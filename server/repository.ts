@@ -13,7 +13,7 @@ import { cleanInventory, type Inventory } from "../src/shared/mart.ts";
 import { cleanHome, emptyHome, type HomeRecord } from "../src/shared/decor.ts";
 import { isPackedSprite, type PackedSprite } from "../src/shared/rooftop.ts";
 import { MEDIA_FILE_RE, POSTER_LIMITS, POSTER_TYPES } from "../src/shared/posters.ts";
-import { PG_IMG_ID_RE, PG_LIMITS, PG_MIMES, PG_REACTIONS } from "../src/shared/pixelgram.ts";
+import { PG_IMG_ID_RE, PG_LIMITS, PG_MIMES, PG_REACTIONS, PG_REPORT_REASONS } from "../src/shared/pixelgram.ts";
 import { SPORTS, type Sport } from "../src/shared/sports.ts";
 import type { Leg, MarketKind } from "../src/shared/sportsbook.ts";
 import { freshExchange, sanitizeExchange, type ExchangeRecord } from "./exchangeData.ts";
@@ -46,9 +46,10 @@ export type SbTicketRecord = {
 export type PosterCommentRecord = { id: string; by: string; name: string; text: string; at: number };
 /** Pixelgram: a post or a 24h story. `by` and the keys of `reactions` / the entries of `likes`, `reports` and comments' `by` are private player keys: they never leave the server. */
 export type PgCommentRecord = { id: string; by: string; text: string; at: number };
+export type PgReportRecord = { by: string; reason: string; note: string; at: number };
 export type PgRecord = {
   id: string; by: string; kind: "post" | "story"; mime: string; data: string; caption: string; loc: string; at: number;
-  likes: string[]; comments: PgCommentRecord[]; reactions: Record<string, string>; reports: string[]; hidden: boolean;
+  likes: string[]; comments: PgCommentRecord[]; reactions: Record<string, string>; reports: PgReportRecord[];
 };
 export type PosterRecord = { id: string; owner: string; author: string; caption: string; kind: "image" | "video"; mime: string; file: string; size: number; at: number; likes: string[]; comments: PosterCommentRecord[] };
 export type PolaroidRecord = { id: string; ts: number; by: string; people: { name: string; sprite: PackedSprite }[] };
@@ -253,7 +254,12 @@ export function sanitizeData(raw: unknown): PersistedData {
     for (const c of list(r.comments)) if (isObj(c) && isStr(c.id) && isStr(c.by) && isStr(c.text) && isNum(c.at) && comments.length < PG_LIMITS.commentsPer) comments.push({ id: c.id, by: c.by, text: c.text.slice(0, 400), at: c.at });
     const reactions: Record<string, string> = {};
     if (isObj(r.reactions)) for (const [who, e] of Object.entries(r.reactions)) if (isStr(e) && (PG_REACTIONS as readonly string[]).includes(e)) reactions[who] = e;
-    out.pixelgram.push({ id: r.id, by: r.by, kind: r.kind, mime: r.mime, data: r.data, caption: r.caption.slice(0, 600), loc: r.loc.slice(0, 60), at: r.at, likes: [...new Set(list(r.likes).filter(isStr))].slice(0, 5000), comments, reactions, reports: [...new Set(list(r.reports).filter(isStr))].slice(0, 100), hidden: r.hidden === true });
+    const reports: PgReportRecord[] = [], seenBy = new Set<string>(); // one per reporter; an old file's plain list of reporters becomes reports with no reason
+    for (const x of list(r.reports)) {
+      const rep = isStr(x) ? { by: x, reason: "other", note: "", at: 0 } : isObj(x) && isStr(x.by) ? { by: x.by, reason: isStr(x.reason) && (PG_REPORT_REASONS as readonly string[]).includes(x.reason) ? x.reason : "other", note: isStr(x.note) ? x.note.slice(0, 400) : "", at: isNum(x.at) ? x.at : 0 } : null;
+      if (rep && !seenBy.has(rep.by) && reports.length < PG_LIMITS.maxReports) { seenBy.add(rep.by); reports.push(rep); }
+    }
+    out.pixelgram.push({ id: r.id, by: r.by, kind: r.kind, mime: r.mime, data: r.data, caption: r.caption.slice(0, 600), loc: r.loc.slice(0, 60), at: r.at, likes: [...new Set(list(r.likes).filter(isStr))].slice(0, 5000), comments, reactions, reports });
   }
   out.pixelgram = out.pixelgram.slice(0, PG_LIMITS.maxPosts + PG_LIMITS.maxStories);
   const isPick = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 1000;
