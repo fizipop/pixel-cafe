@@ -1,3 +1,4 @@
+import { capDpr } from "./lifecycle.ts";
 // Graphics / Performance mode: Low, Medium, High, or Auto. Pure logic (no Phaser, no DOM) so it can be tested; the game reads the
 // current profile and scales its canvas resolution, effect density, frame-rate cap and background animation load to match.
 // Auto picks a level from the device (cores, memory, pixel ratio, "reduce motion", data saver) and then watches the real frame rate:
@@ -142,7 +143,7 @@ function browserHints(): DeviceHints {
   if (typeof navigator === "undefined") return {};
   const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
   return {
-    cores: nav.hardwareConcurrency, memoryGb: nav.deviceMemory, dpr: typeof window !== "undefined" ? window.devicePixelRatio : undefined,
+    cores: nav.hardwareConcurrency, memoryGb: nav.deviceMemory, dpr: typeof window !== "undefined" ? capDpr(window.devicePixelRatio) : undefined,
     mobile: /Android|iPhone|iPad|Mobile/i.test(nav.userAgent ?? ""),
     reducedMotion: typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches,
     saveData: !!nav.connection?.saveData,

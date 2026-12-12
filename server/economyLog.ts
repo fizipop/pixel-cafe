@@ -82,7 +82,11 @@ export class EconomyLog {
           }
         }
       }
-    } catch (err) { console.warn(`Economy log: could not read ${path} (${(err as Error).message}); starting a fresh one.`); }
+    } catch (err) { // never overwrite what could not be read: keep it aside so nothing is lost, then start a fresh one
+      let kept = "";
+      try { kept = `${path}.corrupt-${Date.now()}`; renameSync(path, kept); } catch { kept = ""; }
+      console.warn(`Economy log: could not read ${path} (${(err as Error).message}); ${kept ? `moved it to ${kept} and ` : ""}starting a fresh one.`);
+    }
     this.lastDay = dayKey(this.now());
   }
 
@@ -97,7 +101,7 @@ export class EconomyLog {
   flush() {
     if (!this.file || !this.dirty) return;
     this.dirty = false;
-    try { const tmp = `${this.file}.tmp`; writeFileSync(tmp, JSON.stringify({ version: 1, days: this.days })); renameSync(tmp, this.file); }
+    try { const tmp = `${this.file}.tmp-${process.pid}`; writeFileSync(tmp, JSON.stringify({ version: 1, days: this.days })); renameSync(tmp, this.file); }
     catch (err) { console.warn(`Economy log: could not save (${(err as Error).message}).`); }
   }
 }

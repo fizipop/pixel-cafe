@@ -69,7 +69,8 @@ export default function SpyGuide() {
   return (
     <div className="pointer-events-none fixed inset-0 z-[60]" data-testid="spy-guide" role="status" aria-live="polite">
       {rect && <div className="spy-ring absolute" style={{ left: rect.left - 4, top: rect.top - 4, width: rect.right - rect.left + 8, height: rect.bottom - rect.top + 8, border: "3px dashed #f2c36b", boxShadow: "0 0 14px #f2c36baa", animation: "spyPulse 1s steps(2) infinite" }} data-testid="spy-ring" />}
-      <div className={`absolute inset-x-0 flex justify-center px-2 ${dock === "bottom" ? "bottom-[5.5rem]" : "top-[6.5rem]"}`} data-testid="spy-dock" data-dock={dock}>
+      <div className={`absolute inset-x-0 flex justify-center ${dock === "bottom" ? "bottom-[calc(5.5rem+env(safe-area-inset-bottom))] [@media(max-height:480px)]:bottom-[calc(1rem+env(safe-area-inset-bottom))]" : "top-[calc(6.5rem+env(safe-area-inset-top))] [@media(max-height:480px)]:top-[calc(3.25rem+env(safe-area-inset-top))]"}`}
+      style={{ paddingLeft: "max(0.5rem, env(safe-area-inset-left))", paddingRight: "max(0.5rem, env(safe-area-inset-right))" }} data-testid="spy-dock" data-dock={dock}>
         <div className="flex w-full max-w-[26rem] flex-col items-start gap-1 sm:flex-row sm:items-end sm:gap-2">
           <div data-testid="spy-sprite" className="shrink-0"><SpySprite frame={frame} face={1} /></div>
           <div className="pointer-events-auto w-full min-w-0 border-2 border-amber bg-[#0a0716]/95 p-2 text-cream shadow-[0_0_0_2px_#05030c,4px_4px_0_#05030c]" data-testid="spy-box">

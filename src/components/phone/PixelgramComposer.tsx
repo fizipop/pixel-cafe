@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { NetClient } from "@/net/client";
 import { PG_LIMITS, type PgKind, type PgSource } from "@/shared/pixelgram";
 import { FILTERS, FILTER_LABEL, type Aspect, type FilterId } from "@/lib/pixelgramMedia";
-import { encodePost, loadPicture, renderPost } from "@/lib/pixelgramRender";
+import { encodePost, loadPicture, releaseCanvas, renderPost } from "@/lib/pixelgramRender";
 
 type Mode = "camera" | "upload";
 
@@ -24,10 +24,19 @@ export default function Composer({ net, snapshot, flash, onClose }: { net: NetCl
   useEffect(() => { // the viewfinder: a fresh look at the game world a few times a second, until the shutter is pressed
     if (mode !== "camera" || shot) return;
     let on = true, timer = 0;
-    const loop = async () => { const f = await snapshot(); if (!on) return; if (f) setLive(f); timer = window.setTimeout(loop, 350); };
+    const loop = async () => {
+      const f = document.hidden ? null : await snapshot(); // (nothing is captured while the app is in the background)
+      if (!on) { releaseCanvas(f); return; }
+      if (f) setLive((old) => { releaseCanvas(old); return f; }); // each frame replaces the last and gives its memory back
+      timer = window.setTimeout(loop, 350);
+    };
     void loop();
     return () => { on = false; window.clearTimeout(timer); };
   }, [mode, shot, snapshot]);
+
+  const held = useRef<{ live: HTMLCanvasElement | null; shot: HTMLCanvasElement | null }>({ live: null, shot: null });
+  useEffect(() => { held.current = { live, shot }; });
+  useEffect(() => () => { releaseCanvas(held.current.live); releaseCanvas(held.current.shot); releaseCanvas(preview.current); }, []); // closing the composer frees every canvas
 
   useEffect(() => { if (source && preview.current) renderPost(source, preview.current, aspect, filter); }, [source, aspect, filter]);
 

@@ -68,7 +68,7 @@ test("the store: XP messages update the pet, an evolution triggers a celebration
 test("the left HUD: ONE column holds the profile, My Room and the pet menu, so nothing covers the Cafe Bean balance", () => {
   const game = read("../components/CafeGame.tsx"), hud = read("../components/home/HomeHud.tsx");
   assert.match(game, /data-testid="left-hud"/);
-  const col = game.slice(game.indexOf('data-testid="left-hud"') - 200, game.indexOf("<HomeButtons") + 80);
+  const col = game.slice(game.indexOf('data-testid="left-hud"') - 480, game.indexOf("<HomeButtons") + 80);
   assert.match(col, /flex[^"]*flex-col/, "a flowing column");
   assert.ok(col.indexOf('data-testid="hud-beans"') > 0 && col.indexOf('data-testid="hud-beans"') < col.indexOf("<HomeButtons"), "the Beans readout comes first, the buttons after it");
   assert.match(col, /w-60/); assert.match(col, /max-w-\[46vw\]/); assert.match(col, /overflow-y-auto/);

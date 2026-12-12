@@ -56,7 +56,7 @@ export default function PocketPhone({ net, floor, snapshot, flash, onClose }: { 
 
   const hh = time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
-    <div className="fixed bottom-3 left-1/2 top-[6.5rem] z-50 flex w-[min(21rem,calc(100vw-1rem))] max-h-[46rem] -translate-x-1/2 flex-col border-4 border-[#05030c] bg-[#05030c] shadow-[0_0_0_2px_#3a2d4d,6px_6px_0_#000a] sm:left-auto sm:right-3 sm:translate-x-0" role="dialog" aria-label="Pocket Phone" data-testid="pocket-phone">
+    <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 top-[calc(6.5rem+env(safe-area-inset-top))] z-50 flex w-[min(21rem,calc(100vw-1rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] max-h-[46rem] -translate-x-1/2 [@media(max-height:480px)]:top-[calc(3.25rem+env(safe-area-inset-top))] flex-col border-4 border-[#05030c] bg-[#05030c] shadow-[0_0_0_2px_#3a2d4d,6px_6px_0_#000a] sm:left-auto sm:right-[max(0.75rem,env(safe-area-inset-right))] sm:translate-x-0" role="dialog" aria-label="Pocket Phone" data-testid="pocket-phone">
       <div className="flex items-center justify-between bg-[#05030c] px-3 py-1 text-sm text-cream" aria-hidden>
         <span>{hh}</span><span className="h-2 w-10 rounded-sm bg-[#1a1426]" /><span>▂▄▆ 🔋</span>
       </div>

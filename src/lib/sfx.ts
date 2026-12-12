@@ -1,3 +1,4 @@
+import { keepAudioAlive } from "./lifecycle.ts";
 // Tiny procedural sound effects (Web Audio only, no audio files).
 // Every effect is a small recipe: oscillators and filtered noise with a quick envelope.
 // `Sfx` follows the same volume/mute as the music, and has its own on/off switch.
@@ -566,6 +567,7 @@ export class Sfx {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new AC();
+    keepAudioAlive(this.ctx); // iOS: resume after backgrounding or a call, from the first touch
     this.master = this.ctx.createGain();
     const comp = this.ctx.createDynamicsCompressor();
     this.muffle = this.ctx.createBiquadFilter(); // a lowpass that stays wide open until a bottle muffles the world
