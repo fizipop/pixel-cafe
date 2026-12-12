@@ -57,6 +57,8 @@ export const authApi = {
     return r.ok === true ? { pixels: Array.isArray(r.pixels) ? (r.pixels as string[]) : undefined, guides: Array.isArray(r.guides) ? (r.guides as unknown[]).filter((k): k is string => typeof k === "string") : [] } : null;
   },
   saveGuides: async (token: string, seen: string[], reset = false): Promise<void> => { await post("/auth/guides", { seen, reset }, token); },
+  /** Keep this sprite as the account's character. False when it could not be saved (not logged in, server away): the browser copy still works. */
+  saveCharacter: async (token: string, pixels: string[]): Promise<boolean> => (await post("/auth/character", { pixels }, token)).ok === true,
   logout: async (token: string): Promise<void> => { await post("/auth/logout", {}, token); clearSession(); },
 };
 

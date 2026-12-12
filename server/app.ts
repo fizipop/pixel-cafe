@@ -32,6 +32,7 @@ const DEFAULT_BUDGET: [number, number] = [150, 100];
 const PREFIX_BUDGET: [string, [number, number]][] = [["poster:", [12, 3]], ["room:", [12, 3]], ["home:", [40, 15]], ["mart:", [40, 15]], ["ex:", [60, 25]], ["rumour:", [6, 1]], ["outfit:", [10, 2]]];
 const budgetFor = (event: string): [number, number] => EVENT_BUDGET[event] ?? PREFIX_BUDGET.find(([p]) => event.startsWith(p))?.[1] ?? DEFAULT_BUDGET;
 const MAX_AUTH_BODY = 4096;
+const MAX_SPRITE_BODY = 32 * 1024; // only /auth/character: a 32x32 sprite is up to ~12 KB of JSON
 
 export function createCafeServer(opts: CafeServerOptions = {}): CafeServer {
   const room = new Room(opts.room);
@@ -72,11 +73,14 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
     }
     if (req.method !== "POST") return json(req, res, 405, { ok: false, reason: "Not allowed." });
     if (path === "/auth/logout") { accounts.logout(bearer(req)); req.resume(); return json(req, res, 200, { ok: true }); }
-    const body = await readJson(req);
+    const body = await readJson(req, path === "/auth/character" ? MAX_SPRITE_BODY : MAX_AUTH_BODY);
     if (!body) return json(req, res, 400, { ok: false, reason: "Bad request." });
     if (path === "/auth/guides") { // finished tutorials, kept with the account so a new device or a login does not replay them
       const g = accounts.saveGuides(bearer(req), body.seen, body.reset === true);
       return g ? json(req, res, 200, { ok: true, guides: g }) : json(req, res, 401, { ok: false, reason: "Please log in." });
+    }
+    if (path === "/auth/character") { // the character just drawn in the studio, kept with the account before the player walks in
+      return accounts.saveCharacter(bearer(req), body.pixels) ? json(req, res, 200, { ok: true }) : json(req, res, 400, { ok: false, reason: "Please log in and send a valid character." });
     }
     const r = path === "/auth/register" ? await accounts.register(ip, body.username, body.password, { guestToken: body.guestToken, legacyId: body.legacyId })
       : path === "/auth/login" ? await accounts.login(ip, body.username, body.password)

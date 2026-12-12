@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import CharacterPreview from "./CharacterPreview";
 import {
@@ -6,6 +7,9 @@ import {
   type Pixels, type Tool,
 } from "@/lib/editor";
 import { useHistory } from "@/lib/useHistory";
+import { armArrival } from "@/lib/arrival";
+import { saveAndBoard } from "@/lib/studioLaunch";
+import { authApi, loadSession } from "@/net/auth";
 import {
   deleteCharacter, getActiveId, getUsername, loadCharacters, saveCharacter, setActiveId,
   type SavedCharacter,
@@ -30,6 +34,8 @@ export default function PixelEditor() {
   const [currentId, setCurrentId] = useState<string | undefined>();
   const [name, setName] = useState("My Character");
   const [status, setStatus] = useState("");
+  const [boarding, setBoarding] = useState(false);
+  const router = useRouter();
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strokeRef = useRef<{ before: Pixels; last: [number, number]; pixels: Pixels } | null>(null);
@@ -160,6 +166,19 @@ export default function PixelEditor() {
     setActiveId(character.id);
     setSaved(loadCharacters());
     flash(ok ? "Saved!" : "Couldn't save (browser storage is full or blocked)");
+  };
+
+  /** The big button: save, keep it with the account if logged in, then head to the cafe and play the train arrival. */
+  const onBoard = async () => {
+    if (boarding) return;
+    setBoarding(true);
+    const session = loadSession();
+    const r = await saveAndBoard({ id: currentId, name, pixels: h.pixels }, {
+      save: saveCharacter, setActive: setActiveId, armArrival,
+      pushToAccount: session ? (px) => authApi.saveCharacter(session.token, px) : undefined,
+    });
+    if (!r.ok) { setBoarding(false); return flash(r.reason === "blank" ? "Draw something first!" : "Couldn't save (browser storage is full or blocked)"); }
+    router.push("/play");
   };
 
   const onSaveAsNew = () => {
@@ -293,8 +312,11 @@ export default function PixelEditor() {
             onChange={(e) => setName(e.target.value)}
             aria-label="Character name"
           />
+          <button className="px-btn mb-3 w-full !py-4 !text-sm" onClick={onBoard} disabled={boarding} data-testid="board-train">
+            {boarding ? "Boarding…" : "🚆 Save & Take Train to Pixel Cafe"}
+          </button>
           <div className="flex flex-wrap items-center gap-2">
-            <button className="px-btn" onClick={onSave}>{currentId ? "Save changes" : "Save"}</button>
+            <button className="px-btn secondary" onClick={onSave}>{currentId ? "Save changes" : "Save"}</button>
             {currentId && <button className="px-btn secondary" onClick={onSaveAsNew}>Save as new</button>}
             <button className="px-btn secondary" onClick={onNew}>New</button>
             <span className="text-mint" role="status">{status}</span>
