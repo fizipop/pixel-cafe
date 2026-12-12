@@ -31,6 +31,8 @@ import { VENUE_LABEL } from "@/shared/flash";
 import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
 import SpyGuide from "./SpyGuide";
+import TrainArrival from "./TrainArrival";
+import { takeArrival } from "@/lib/arrival";
 import { GUIDES, guides, type GuideId } from "@/lib/guides";
 import { firstGoals } from "@/lib/firstGoals";
 import FirstGoals from "./FirstGoals";
@@ -99,6 +101,10 @@ export default function CafeGame() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [username, setUsername] = useState("");
   const [entered, setEntered] = useState(false);
+  const [arriving, setArriving] = useState(false); // the train-to-cafe cutscene is on screen (it plays once, right after the Character Studio)
+  const arrivalRef = useRef<boolean | null>(null); // read-once flag (kept in a ref so React's dev double-mount can't lose it)
+  const arrivingRef = useRef(false);
+  const autoEnteredRef = useRef(false);
   const [volume, setVolume] = useState(0.5);
   const [muted, setMuted] = useState(false);
   const [modal, setModal] = useState<Modal>(null);
@@ -254,6 +260,8 @@ export default function CafeGame() {
       const list = loadCharacters();
       const active = list.find((c) => c.id === getActiveId()) ?? list[0];
       setChars(list);
+      arrivalRef.current ??= takeArrival(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+      if (arrivalRef.current && active) { arrivingRef.current = true; setArriving(true); }
       setSelectedId(active?.id ?? "");
       setUsername(getUsername());
       const prefs = loadAudioPrefs();
@@ -354,14 +362,14 @@ export default function CafeGame() {
   // The first time you arrive on each floor its guide plays (one flag per floor); Replay Tutorials brings the intro and this floor's guide back.
   const guideResets = useSyncExternalStore((fn) => guides.subscribe(fn), () => guides.resets, () => 0);
   useEffect(() => {
-    if (!entered || !net || net.closed || anyModal) return;
+    if (!entered || !net || net.closed || anyModal || arriving) return; // ...nor on top of the arrival cutscene
     const t = window.setTimeout(() => {
       if (guideResets > 0) guides.request("intro", `intro.${username}`);
       const id = (`floor${floor}` as const);
       if (id in GUIDES) guides.request(id as GuideId, id, { queue: true, valid: () => floorRef.current === floor });
     }, 1800);
     return () => window.clearTimeout(t);
-  }, [entered, floor, net, guideResets, username, anyModal]); // a floor tip never opens on top of a game window; it waits until you close it
+  }, [entered, floor, net, guideResets, username, anyModal, arriving]); // a floor tip never opens on top of a game window; it waits until you close it
 
   // Bowling holds the world camera still behind the lane so nothing drifts or flashes while a frame is being played.
   useEffect(() => {
@@ -371,8 +379,8 @@ export default function CafeGame() {
 
   // Pause the game keyboard while a modal is open so typing never walks the character.
   useEffect(() => {
-    handleRef.current?.setInputEnabled(!anyModal && !chatting);
-  }, [anyModal, chatting, net]);
+    handleRef.current?.setInputEnabled(!anyModal && !chatting && !arriving);
+  }, [anyModal, chatting, arriving, net]);
 
   // Keep music + sound effects in sync with the controls, and remember them.
   useEffect(() => {
@@ -474,8 +482,16 @@ export default function CafeGame() {
     setActiveId(selected.id);
     setEntered(true);
     firstGoals.load(name);
-    guides.request("intro", `intro.${name}`); // the spy walks a new player through the basics (once per name)
+    if (!arrivingRef.current) guides.request("intro", `intro.${name}`); // the spy walks a new player through the basics (once per name); after an arrival it waits for the cutscene
   };
+
+  /** The train cutscene finished (or was skipped): now the spy intro (a new player's first time) and the floor tip may start. */
+  const finishArrival = useCallback(() => {
+    if (!arrivingRef.current) return;
+    arrivingRef.current = false;
+    setArriving(false);
+    guides.request("intro", `intro.${getUsername()}`);
+  }, []);
 
   const switchCharacter = (id: string) => {
     const c = chars.find((x) => x.id === id);
@@ -485,6 +501,11 @@ export default function CafeGame() {
     handleRef.current?.setCharacter(c.pixels);
     (document.activeElement as HTMLElement | null)?.blur(); // so WASD keeps moving, not the dropdown
   };
+
+  // Coming from the Character Studio: no "Enter the cafe" stop, walk straight in (the studio click already counts as the audio gesture).
+  useEffect(() => {
+    if (arriving && loaded && selected && !entered && !autoEnteredRef.current) { autoEnteredRef.current = true; enter(); }
+  });
 
   const returning = guides.seen(`intro.${username}`);
 
@@ -502,6 +523,9 @@ export default function CafeGame() {
       </div>
     );
   }
+
+  // ---- on the way in from the studio: a dark beat, then the cutscene over the cafe ----
+  if (arriving && !entered) return <div className="grid h-dvh place-items-center bg-[#1b1530] text-latte" role="status">All aboard…</div>;
 
   // ---- enter screen ----
   if (!entered) {
@@ -651,6 +675,7 @@ export default function CafeGame() {
       )}
       {modal === "jukebox" && <JukeboxMenu world={world} onClose={closeModal} sfx={playSfx} />}
       <SpyGuide />
+      {arriving && selected && <TrainArrival pixels={selected.pixels} onDone={finishArrival} />}
       {modal === "floors" && (
         <FloorPicker
           current={floor}

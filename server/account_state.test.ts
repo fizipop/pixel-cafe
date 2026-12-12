@@ -104,3 +104,17 @@ test("logging in from guest mode: the account's character and finished tutorials
     assert.deepEqual((await s.me(again.token)).guides, ["floor4"]);
   } finally { s.srv.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("the studio's train button: the drawn character is kept with the account before the cafe opens, and bad input is refused", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pixelcafe-acct-")), file = join(dir, "data.json");
+  const s = await boot(file);
+  try {
+    const reg = await s.post("/auth/register", { username: "studio_t", password: PW });
+    assert.equal((await s.post("/auth/character", { pixels: RED }, reg.token)).ok, true);
+    assert.deepEqual((await s.me(reg.token)).pixels, RED, "saved without having to join the cafe first");
+    assert.equal((await s.post("/auth/character", { pixels: BLUE })).ok, false, "no session");
+    assert.equal((await s.post("/auth/character", { pixels: ["<script>"] }, reg.token)).ok, false, "not a sprite");
+    assert.equal((await s.post("/auth/character", { pixels: RED.slice(0, 10) }, reg.token)).ok, false, "wrong size");
+    assert.deepEqual((await s.me(reg.token)).pixels, RED, "a refused save changes nothing");
+  } finally { s.srv.close(); rmSync(dir, { recursive: true, force: true }); }
+});

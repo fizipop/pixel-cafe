@@ -169,6 +169,14 @@ export class Accounts {
     return next;
   }
 
+  /** Keep this sprite as the account's character (same validation as joining the cafe). False for a bad session or an invalid sprite. */
+  saveCharacter(token: unknown, pixels: unknown): boolean {
+    const a = this.lookup(token);
+    if (!a || !cleanSprite(pixels)) return false;
+    saveAccountPixels(this.repo, a.id, pixels);
+    return true;
+  }
+
   logout(token: unknown): void {
     if (typeof token === "string" && TOKEN_RE.test(token)) this.repo.deleteSession(sha256(token));
   }
