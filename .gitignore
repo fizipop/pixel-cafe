@@ -53,4 +53,8 @@ next-env.d.ts
 
 # Cafe Beans earn/spend telemetry (generated next to the data file)
 server/*.economy.json
-server/*.economy.json.tmp
+server/*.economy.json.tmp*
+server/*.economy.json.corrupt-*
+
+# local browser-test scratch
+/.playwright-mcp/

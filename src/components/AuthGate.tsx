@@ -44,7 +44,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const playSolo = useCallback(() => { setSession(null); setOffline(true); setPhase("ready"); setEpoch((n) => n + 1); }, []);
   const loggedOut = useCallback(() => { stopAccountSync(); setSession(null); setPhase("form"); setEpoch((n) => n + 1); }, []);
 
-  if (phase === "checking") return <div className="grid h-screen place-items-center bg-espresso text-xl text-latte" role="status">Opening the cafe door…</div>;
+  if (phase === "checking") return <div className="grid h-dvh place-items-center bg-espresso text-xl text-latte" role="status">Opening the cafe door…</div>;
   if (phase === "form") return <LoginForm onDone={entered} onSolo={playSolo} />;
   return (
     <>
@@ -73,7 +73,7 @@ function LoginForm({ onDone, onSolo }: { onDone: (s: Session) => void; onSolo: (
   const tabBtn = (t: Tab, label: string) => <button type="button" role="tab" aria-selected={tab === t} className={`px-btn !px-3 !py-1 ${tab === t ? "" : "secondary"}`} onClick={() => { setTab(t); setMsg(null); }}>{label}</button>;
 
   return (
-    <main className="grid min-h-screen place-items-center bg-espresso p-4" data-testid="auth-gate">
+    <main className="grid min-h-dvh place-items-center bg-espresso p-4" data-testid="auth-gate">
       <form className="px-panel flex w-[min(26rem,96vw)] flex-col gap-3 p-5" onSubmit={submit} aria-label="Log in to Pixel Cafe">
         <h1 className="font-pixel text-sm text-amber">☕ PIXEL CAFE</h1>
         <div className="flex gap-2" role="tablist" aria-label="How to enter">{tabBtn("login", "Log in")}{tabBtn("register", "Create account")}{tabBtn("guest", "Guest")}</div>

@@ -39,7 +39,7 @@ export default function TrainArrival({ pixels, onDone }: { pixels: string[]; onD
   return (
     <div ref={rootRef} className="fixed inset-0 z-[80] grid place-items-center bg-[#1b1530]" role="dialog" aria-label="Arriving at Pixel Cafe" data-testid="train-arrival">
       <canvas ref={canvasRef} width={SCENE_W} height={SCENE_H} className="pixelated h-full w-full object-contain" aria-hidden />
-      <button className="px-btn secondary absolute right-4 top-4" onClick={() => doneRef.current()} data-testid="arrival-skip" autoFocus>
+      <button className="px-btn secondary absolute right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))]" onClick={() => doneRef.current()} data-testid="arrival-skip" autoFocus>
         Skip <span className="text-sm text-latte">(Esc)</span>
       </button>
     </div>

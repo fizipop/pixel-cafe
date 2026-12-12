@@ -86,6 +86,9 @@ export function isPhoneKey(e: KeyInfo): boolean {
   const tag = (e.target?.tagName ?? "").toUpperCase();
   return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable);
 }
+/** A press that counts as a TAP: short and barely moved. A finger that slid (a scroll or swipe) is not a tap, so double-tap-to-heart never fires while you scroll the feed. */
+export const isTap = (down: { x: number; y: number; t: number }, up: { x: number; y: number; t: number }, slop = 10, maxMs = 350) =>
+  Math.hypot(up.x - down.x, up.y - down.y) <= slop && up.t - down.t >= 0 && up.t - down.t <= maxMs;
 export const isDoubleTap = (prev: number, now: number, ms = 320) => prev > 0 && now - prev <= ms && now >= prev;
 
 /** Step through stories: the next index, or null when you walk off either end (the viewer closes at the end, stays on the first at the start). */

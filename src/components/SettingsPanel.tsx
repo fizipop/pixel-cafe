@@ -26,9 +26,9 @@ export default function SettingsPanel({ session, offline, onSession, onLoggedOut
 
   return (
     <>
-      <button data-guide="settings" className="px-btn fixed bottom-3 left-3 z-[26] !px-4 !py-2 !text-4xl leading-none shadow-[0_0_0_3px_#f5b942]" onClick={(e) => { setOpen((o) => !o); e.currentTarget.blur(); }} aria-label="Settings" aria-expanded={open} title="Settings: tutorials, graphics and account" data-testid="settings-button">⚙</button>
+      <button data-guide="settings" className="px-btn fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-[26] !px-4 !py-2 !text-4xl leading-none shadow-[0_0_0_3px_#f5b942]" onClick={(e) => { setOpen((o) => !o); e.currentTarget.blur(); }} aria-label="Settings" aria-expanded={open} title="Settings: tutorials, graphics and account" data-testid="settings-button">⚙</button>
       {open && (
-        <aside className="px-panel fixed bottom-16 left-3 z-[27] flex w-[min(22rem,94vw)] flex-col gap-3 p-4" role="dialog" aria-label="Settings" data-testid="settings-panel">
+        <aside className="px-panel fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-[27] flex w-[min(22rem,94vw)] flex-col gap-3 p-4" role="dialog" aria-label="Settings" data-testid="settings-panel">
           <div className="flex items-center justify-between"><h2 className="font-pixel text-xs text-amber">⚙ SETTINGS</h2><button className="px-btn secondary !py-1" onClick={() => setOpen(false)}>Close</button></div>
           <section aria-label="Tutorials">
             <h3 className="text-xl text-cream">Tutorials</h3>

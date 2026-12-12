@@ -134,7 +134,7 @@ export default function ChatPanel({
       </div>
 
       {/* chat log: nearby chat, or your private table's chat while seated */}
-      <div className="absolute bottom-3 left-3 z-10 w-72 max-w-[42vw]">
+      <div className="absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-[max(0.75rem,env(safe-area-inset-left))] z-10 w-72 max-w-[42vw]">
         <button
           className="px-btn secondary w-full !py-1 text-left"
           onClick={(e) => { setCollapsed((c) => !c); setUnread(0); e.currentTarget.blur(); }}
@@ -161,7 +161,7 @@ export default function ChatPanel({
       </div>
 
       {/* chat bar */}
-      <div className="absolute bottom-[5.5rem] left-1/2 z-10 w-[min(34rem,92vw)] max-md:bottom-14 -translate-x-1/2" data-guide="chat">
+      <div className="absolute bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-10 w-[min(34rem,92vw)] max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] -translate-x-1/2" data-guide="chat">
         {typing ? (
           <div className="px-panel flex items-center gap-2 !p-2" role="group" aria-label={atTable ? "Private table chat" : "Chat"}>
             {atTable && <span className="whitespace-nowrap text-amber" title="Only people seated at this table see your messages">🔒 Table</span>}

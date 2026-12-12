@@ -11,25 +11,28 @@
 import { fileURLToPath } from "node:url";
 import { createCafeServer } from "./app.ts";
 import { JsonFileRepository } from "./repository.ts";
+import { resolveDataPaths } from "./dataPaths.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const origins = process.env.CLIENT_ORIGIN?.split(",").map((s) => s.trim()).filter(Boolean);
 const admins = process.env.ADMIN_USERS?.split(",").map((s) => s.trim()).filter(Boolean);
 const open = process.env.PIXEL_CAFE_OPEN === "1";
 
-const dataFile = process.env.DATA_FILE ?? fileURLToPath(new URL("./data.json", import.meta.url));
+const paths = (() => { try { return resolveDataPaths(process.env, { dataFile: fileURLToPath(new URL("./data.json", import.meta.url)), mediaDir: fileURLToPath(new URL("./media", import.meta.url)) }); } catch (err) { console.error((err as Error).message); process.exit(1); } })();
+const dataFile = paths.dataFile;
 const repo = new JsonFileRepository(dataFile);
 try { repo.lock(); } catch (err) { console.error((err as Error).message); process.exit(1); }
-console.log("Saving game data (accounts, wallets, portfolios) to the data file.");
+console.log(`Saving game data (accounts, wallets, portfolios, Pixelgram) to ${dataFile}`);
+console.log("It is not part of git or the build: pulls, commits, pushes, builds and restarts leave it alone. Back it up by copying that file (and its .bak).");
 
 // poster pictures and videos live next to the data file (MEDIA_DIR overrides): they are cleaned up with the posters that use them
-const mediaDir = process.env.MEDIA_DIR ?? fileURLToPath(new URL("./media", import.meta.url));
+const mediaDir = paths.mediaDir;
 // with ADMIN_USERS set, only those players get the test commands; otherwise they follow PIXEL_CAFE_DEV_COMMANDS (on by default, for friends testing)
 const server = createCafeServer({ origins, admins, requireAuth: !open, trustProxy: process.env.TRUST_PROXY === "1", room: { repo, mediaDir, traders: process.env.PIXEL_CAFE_TRADERS !== "off", // the twelve live-trading NPCs on Bean Street Exchange
    ...(admins?.length ? { devCommands: false } : {}) } });
 // Cafe Beans earn/spend telemetry: daily totals per source (no player ids). Observation only; the day's table is printed at midnight.
 const economy = server.room.arcade.wallets.economy;
-economy.attachFile(process.env.ECONOMY_LOG_FILE ?? `${dataFile}.economy.json`);
+economy.attachFile(paths.economyFile);
 economy.onRollover = (day) => console.log(economy.report(day));
 if (open) console.warn("WARNING: PIXEL_CAFE_OPEN=1: logins are off and any page can claim any player id. Local testing only.");
 if (!origins?.length) console.warn("Note: CLIENT_ORIGIN is not set, so any website may connect. Set it when you host this publicly.");

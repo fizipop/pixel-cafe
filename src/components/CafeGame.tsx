@@ -34,6 +34,7 @@ import SpyGuide from "./SpyGuide";
 import TrainArrival from "./TrainArrival";
 import PocketPhone, { usePixelgramBadge } from "./phone/PocketPhone";
 import { isPhoneKey } from "@/lib/pixelgramMedia";
+import { lastRecoverAt, markRecovered, shouldRecover } from "@/lib/lifecycle";
 import { takeArrival } from "@/lib/arrival";
 import { GUIDES, guides, type GuideId } from "@/lib/guides";
 import { firstGoals } from "@/lib/firstGoals";
@@ -294,6 +295,7 @@ export default function CafeGame() {
       const connection = await NetClient.connect({ name: initialRef.current.username, pixels: initialRef.current.pixels, beans: loadProfile().beans });
       if (cancelled || !containerRef.current) { connection?.close(); return; }
       netRef.current = connection;
+      if (connection) hadNetRef.current = true;
       setNet(connection);
       const localLive = connection ? null : createLocalLive(() => setBeans(loadProfile().beans)); // no server: the same store and events run offline
       localRef.current = localLive;
@@ -390,6 +392,18 @@ export default function CafeGame() {
   }, [entered]);
   const takeSnapshot = useCallback(() => handleRef.current?.snapshot() ?? Promise.resolve(null), []);
 
+  // Back from the background (iOS freezes the page and drops the socket): if the connection died while away, rejoin by reloading. The server
+  // keeps everything, and a reload never replays the arrival cutscene. At most once per 30 s so a server that is really down can't loop.
+  const hadNetRef = useRef(false);
+  useEffect(() => {
+    const back = () => {
+      if (!shouldRecover({ visible: !document.hidden, hadConnection: hadNetRef.current, closed: !!netRef.current?.closed, now: Date.now(), lastRecoverAt: lastRecoverAt() })) return;
+      markRecovered(Date.now());
+      window.location.reload();
+    };
+    document.addEventListener("visibilitychange", back); window.addEventListener("pageshow", back);
+    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("pageshow", back); };
+  }, []);
   // Pause the game keyboard while a modal is open so typing never walks the character.
   useEffect(() => {
     handleRef.current?.setInputEnabled(!anyModal && !chatting && !arriving);
@@ -587,7 +601,7 @@ export default function CafeGame() {
       {vfx.mirage && <Hallucination />}
 
       {/* the whole left side is ONE column: the profile panel, then My Room and the pet menu underneath, so nothing can overlap the Cafe Bean readout */}
-      <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-1.5rem)] w-60 max-w-[46vw] flex-col max-lg:top-[6.5rem] max-lg:max-h-[calc(100%-11rem)] gap-2 overflow-y-auto overflow-x-hidden" data-testid="left-hud">
+      <div className="absolute left-[max(0.75rem,env(safe-area-inset-left))] top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex max-h-[calc(100%-1.5rem)] w-60 max-w-[46vw] flex-col max-lg:top-[calc(6.5rem+env(safe-area-inset-top))] max-lg:max-h-[calc(100%-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] gap-2 overflow-y-auto overflow-x-hidden" data-testid="left-hud">
       <div className="px-panel flex min-w-0 flex-col gap-2 p-3 text-lg">
         <span className="min-w-0 truncate text-amber" title={username}>{username}</span>
         <span className="min-w-0 break-words leading-tight text-mint" data-guide="floors" data-testid="floor-name" title={FLOOR_NAMES[floor]}>{FLOOR_NAMES[floor]}</span>
@@ -622,7 +636,7 @@ export default function CafeGame() {
       {net && !net.closed && <GoalLadder net={net} beans={netBeans >= 0 ? netBeans : beans} />}
       </div>
 
-      <div className="px-panel absolute right-3 top-3 z-10 flex max-w-[calc(100vw-1.5rem)] items-center gap-3 p-3 text-lg max-lg:left-3 max-lg:flex-wrap max-lg:justify-end max-lg:gap-1.5 max-lg:p-1.5 max-lg:text-base max-lg:[&_.px-btn]:!px-2 max-lg:[&_.px-btn]:!py-1 max-lg:[&_.px-btn]:!text-[0.6rem]" data-testid="right-hud">
+      <div className="px-panel absolute right-[max(0.75rem,env(safe-area-inset-right))] top-[max(0.75rem,env(safe-area-inset-top))] z-10 flex max-w-[calc(100vw-1.5rem-env(safe-area-inset-left)-env(safe-area-inset-right))] items-center gap-3 p-3 text-lg max-lg:left-[max(0.75rem,env(safe-area-inset-left))] max-lg:flex-wrap max-lg:justify-end max-lg:gap-1.5 max-lg:p-1.5 max-lg:text-base max-lg:[&_.px-btn]:!px-2 max-lg:[&_.px-btn]:!py-1 max-lg:[&_.px-btn]:!text-[0.6rem]" data-testid="right-hud">
         {floor === 2 && (
           <button
             className={`px-btn secondary ${tvMuted ? "" : "active"}`}
@@ -669,7 +683,7 @@ export default function CafeGame() {
         <OnlineBadge net={net} connecting={connecting} />
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 w-max min-w-[14rem] max-w-[min(46rem,calc(100vw-40rem))] -translate-x-1/2 bg-espresso/80 px-3 py-0.5 text-center text-base leading-tight text-latte max-md:hidden" data-testid="hint-bar">
+      <div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-10 w-max min-w-[14rem] max-w-[min(46rem,calc(100vw-40rem))] -translate-x-1/2 bg-espresso/80 px-3 py-0.5 text-center text-base leading-tight text-latte max-md:hidden" data-testid="hint-bar">
         WASD move · E interact · G gift drink · 1-4 emotes
         {floor === 1 && " · E at the corkboard: read and pin Rumour Board notes · 👑 Outfits (top left): vote for a favourite"}
         {floor === 2 && " · E at a machine to play, sit at a table to join · E at the big screen to change the channel"}

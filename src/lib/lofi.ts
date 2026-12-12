@@ -4,6 +4,7 @@
 // Layers: warm electric-piano chords (ii-V-I-vi in C), soft swung drums,
 // sleepy bass, sparse melody, vinyl crackle and a quiet cafe murmur.
 
+import { keepAudioAlive } from "./lifecycle.ts";
 import type { Mood } from "./moods.ts";
 
 const STEPS_PER_BAR = 16;
@@ -645,6 +646,7 @@ export class LofiPlayer {
   private rainOn = false;
   private rain: { setLevel: (v: number) => void; stop: () => void } | null = null;
 
+  private stopAlive: (() => void) | null = null;
   private onVisibility = () => {
     if (!this.ctx) return;
     // Browsers can reject these (e.g. context already closed); music is optional, so ignore.
@@ -671,6 +673,7 @@ export class LofiPlayer {
     this.step = 0;
     this.timer = window.setInterval(() => this.tick(), 25);
     document.addEventListener("visibilitychange", this.onVisibility);
+    this.stopAlive = keepAudioAlive(this.ctx); // iOS: resume after an interruption, from the first touch
   }
 
   private tick() {
@@ -749,6 +752,7 @@ export class LofiPlayer {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
     document.removeEventListener("visibilitychange", this.onVisibility);
+    this.stopAlive?.(); this.stopAlive = null;
     this.rain?.stop();
     this.rain = null;
     this.ctx?.close().catch(() => {});

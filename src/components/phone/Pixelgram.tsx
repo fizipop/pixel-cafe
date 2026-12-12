@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { NetClient } from "@/net/client";
 import { PG_LIMITS, PG_REACTIONS, sortFeed, type PgFeed, type PgItemView } from "@/shared/pixelgram";
-import { STORY_MS, ago, isDoubleTap, storyStep } from "@/lib/pixelgramMedia";
+import { STORY_MS, ago, isDoubleTap, isTap, storyStep } from "@/lib/pixelgramMedia";
 import { unescapeHtml } from "@/shared/text";
 import Composer from "./PixelgramComposer";
 import { AdminQueue, ReportSheet } from "./PixelgramReport";
@@ -96,8 +96,10 @@ function Post({ p, net, now, admin, onLike, onReport, onDelete, flash }: { p: Pg
   const [text, setText] = useState("");
   const [heart, setHeart] = useState(false);
   const lastTap = useRef(0);
-  const tap = () => { // double-tap (or double-click) the picture to heart it
-    const t = Date.now();
+  const down = useRef<{ x: number; y: number; t: number } | null>(null);
+  const tap = (e: React.PointerEvent) => { // double-tap (or double-click) the picture to heart it, but only a real tap: a scroll or swipe never counts
+    const t = Date.now(), d = down.current; down.current = null;
+    if (!d || !isTap(d, { x: e.clientX, y: e.clientY, t })) { lastTap.current = 0; return; }
     if (isDoubleTap(lastTap.current, t)) { lastTap.current = 0; if (!p.liked) onLike(); setHeart(true); window.setTimeout(() => setHeart(false), 700); } else lastTap.current = t;
   };
   const send = async () => {
@@ -111,7 +113,7 @@ function Post({ p, net, now, admin, onLike, onReport, onDelete, flash }: { p: Pg
         <div className="min-w-0 leading-tight"><div className="text-lg">Anonymous</div><div className="truncate text-sm text-latte">{p.loc}</div></div>
         <span className="ml-auto text-sm text-latte">{ago(p.at, now || p.at)}</span>
       </header>
-      <div className="relative select-none" onPointerUp={tap} onDoubleClick={(e) => e.preventDefault()}>
+      <div className="relative select-none" style={{ touchAction: "manipulation" }} onPointerDown={(e) => { down.current = { x: e.clientX, y: e.clientY, t: Date.now() }; }} onPointerCancel={() => { down.current = null; lastTap.current = 0; }} onPointerUp={tap} onDoubleClick={(e) => e.preventDefault()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={net.pgImageUrl(p.id)} alt={`Anonymous post from ${p.loc}`} className="block w-full bg-black" draggable={false} />
         {heart && <span className="pointer-events-none absolute inset-0 grid place-items-center text-7xl" style={{ animation: "pgHeart 700ms ease-out forwards" }} aria-hidden>❤️</span>}
