@@ -3,11 +3,12 @@ import { createServer, type IncomingMessage, type Server as HttpServer, type Ser
 import { createReadStream } from "node:fs";
 import { Server, type Socket } from "socket.io";
 import type { ClientToServer, JoinPayload, ServerToClient } from "../src/shared/protocol.ts";
-import { ARCADE_EVENTS, EXCHANGE_EVENTS, HOME_EVENTS, ROOM_EVENTS, MART_EVENTS, MOVE_HZ, PARTY_EVENTS, POSTER_EVENTS, ROOFTOP_EVENTS, BOX_EVENTS } from "../src/shared/protocol.ts";
+import { ARCADE_EVENTS, EXCHANGE_EVENTS, HOME_EVENTS, ROOM_EVENTS, MART_EVENTS, MOVE_HZ, PARTY_EVENTS, POSTER_EVENTS, PG_EVENTS, ROOFTOP_EVENTS, BOX_EVENTS } from "../src/shared/protocol.ts";
 import { MEDIA_FILE_RE, POSTER_TYPES, mimeOfFile } from "../src/shared/posters.ts";
 import { Room, type Conn, type RoomOptions } from "./room.ts";
 import { Accounts } from "./accounts.ts";
-import { RateLimiter, SECURITY_HEADERS, TokenBucket, clientIp, dangerousPayload } from "./security.ts";
+import { PAYLOAD_LIMITS, RateLimiter, SECURITY_HEADERS, TokenBucket, clientIp, dangerousPayload } from "./security.ts";
+import { PG_DATA_URL_MAX } from "../src/shared/pixelgram.ts";
 
 export type CafeServer = { room: Room; accounts: Accounts; http: HttpServer; io: Server<ClientToServer, ServerToClient>; close: () => Promise<void> };
 export type CafeServerOptions = {
@@ -26,11 +27,12 @@ export type CafeServerOptions = {
 };
 
 /** Per-event packet budgets (a token bucket each): [burst, per second]. Anything not listed gets the default. */
-const EVENT_BUDGET: Record<string, [number, number]> = { join: [4, 0.3], chat: [8, 2], "rumour:post": [4, 0.5], "guestbook:sign": [3, 0.2], "floor:go": [10, 2], "poster:ticket": [4, 0.5] };
+const EVENT_BUDGET: Record<string, [number, number]> = { join: [4, 0.3], chat: [8, 2], "rumour:post": [4, 0.5], "guestbook:sign": [3, 0.2], "floor:go": [10, 2], "poster:ticket": [4, 0.5], "pg:post": [3, 0.1] };
 const DEFAULT_BUDGET: [number, number] = [150, 100];
 /** Families of events that move money or broadcast to many people get tighter budgets than movement and game input. */
-const PREFIX_BUDGET: [string, [number, number]][] = [["poster:", [12, 3]], ["room:", [12, 3]], ["home:", [40, 15]], ["mart:", [40, 15]], ["ex:", [60, 25]], ["rumour:", [6, 1]], ["outfit:", [10, 2]]];
+const PREFIX_BUDGET: [string, [number, number]][] = [["poster:", [12, 3]], ["pg:", [20, 4]], ["room:", [12, 3]], ["home:", [40, 15]], ["mart:", [40, 15]], ["ex:", [60, 25]], ["rumour:", [6, 1]], ["outfit:", [10, 2]]];
 const budgetFor = (event: string): [number, number] => EVENT_BUDGET[event] ?? PREFIX_BUDGET.find(([p]) => event.startsWith(p))?.[1] ?? DEFAULT_BUDGET;
+const PG_PAYLOAD = { ...PAYLOAD_LIMITS, str: PG_DATA_URL_MAX };
 const MAX_AUTH_BODY = 4096;
 const MAX_SPRITE_BODY = 32 * 1024; // only /auth/character: a 32x32 sprite is up to ~12 KB of JSON
 
@@ -111,6 +113,14 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
     req.on("error", () => { try { json(req, res, 400, { ok: false, reason: "The upload was interrupted." }); } catch { /* the connection is gone */ } });
   };
 
+  /** GET /pixelgram/<id>: a post's picture. Only by the random id; hidden, expired and deleted ones are a 404. */
+  const handlePixelgramImage = (req: IncomingMessage, res: ServerResponse, id: string) => {
+    const img = room.pixelgram.image(id);
+    if (!img) { res.writeHead(404, { "access-control-allow-origin": "*" }).end("Not found"); return; }
+    res.writeHead(200, { "content-type": img.mime, "content-length": img.bytes.length, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox", "cache-control": "public, max-age=3600", "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" });
+    res.end(req.method === "HEAD" ? undefined : img.bytes);
+  };
+
   /** GET /media/<file>: a poster's picture or video, only by the random name the server made (anything else is a 404). */
   const handleMedia = (req: IncomingMessage, res: ServerResponse, file: string) => {
     if (!MEDIA_FILE_RE.test(file) || !room.posters.store.has(file)) { res.writeHead(404, { "access-control-allow-origin": "*" }).end("Not found"); return; }
@@ -136,6 +146,8 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
     if (path.startsWith("/auth/")) { void handleAuth(req, res, path).catch(() => { try { json(req, res, 500, { ok: false, reason: "Something went wrong." }); } catch { /* the connection is gone */ } }); return; }
     const up = /^\/posters\/upload\/([0-9a-f]{32})$/.exec(path);
     if (req.method === "POST" && up) return handleUpload(req, res, up[1]);
+    const pg = /^\/pixelgram\/([a-z0-9]{8,40})$/.exec(path);
+    if ((req.method === "GET" || req.method === "HEAD") && pg) return handlePixelgramImage(req, res, pg[1]);
     const media = /^\/media\/([^/]+)$/.exec(path);
     if ((req.method === "GET" || req.method === "HEAD") && media) return handleMedia(req, res, media[1]);
     if (req.url === "/health") {
@@ -150,7 +162,7 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
     serveClient: false, // the page brings its own client: don't serve one
     connectTimeout: 10_000,
     cors: { origin: opts.origins && opts.origins.length ? opts.origins : true },
-    maxHttpBufferSize: 64 * 1024, // a full 32x32 sprite is ~10 KB
+    maxHttpBufferSize: 128 * 1024, // a 32x32 sprite is ~10 KB; a Pixelgram picture (85 KB, sent as base64) is ~113 KB, and pg:post has its own tight rate limit
   });
 
   const asConn = (socket: Socket<ClientToServer, ServerToClient>): Conn => ({
@@ -203,7 +215,7 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
         let b = per.get(event);
         if (!b) { if (per.size > 200) bad = "Bad request."; else { b = new TokenBucket(cap, rate, t); per.set(event, b); } }
         if (!bad && b && !b.take(t)) bad = "Slow down.";
-        if (!bad && args.some((a) => dangerousPayload(a))) bad = "Bad request.";
+        if (!bad && args.some((a) => dangerousPayload(a, event === "pg:post" ? PG_PAYLOAD : undefined))) bad = "Bad request."; // (only a Pixelgram picture may be a long string)
       }
       if (!bad) return next();
       if (t - dropWindow > 10_000) { dropWindow = t; drops = 0; }
@@ -257,6 +269,13 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
       (socket as Socket).on(ev, safe((...args: unknown[]) => {
         const ack = args.at(-1);
         reply(ack, room.posterEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
+      }));
+    }
+    // Pixelgram, the Pocket Phone's anonymous photo app
+    for (const ev of PG_EVENTS) {
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        reply(ack, room.pixelgramEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
       }));
     }
     for (const ev of BOX_EVENTS) {

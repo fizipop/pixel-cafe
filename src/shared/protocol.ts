@@ -20,6 +20,7 @@ import type { Placed, Wing } from "./decor.ts";
 import type { VialFx, VialFxKind, VialId } from "./vials.ts";
 import type { BoxPrize } from "./mysterybox.ts";
 import type { PosterLatest, PosterTicket, PosterView } from "./posters.ts";
+import type { PgFeed, PgKind, PgSource } from "./pixelgram.ts";
 import type { BowlCallout, BowlResultMsg, BowlStateMsg, LaneView } from "./bowling.ts";
 import type { SpellView } from "./party/spelling.ts";
 import type { UnoView } from "./party/uno.ts";
@@ -102,6 +103,8 @@ export type InitPayload = {
   rumours: RumourView[];
   /** the newest few posters, for the Poster Wall display in the cafe */
   posterLatest?: PosterLatest[];
+  /** when the newest visible Pixelgram post or story went up (0 = none): the phone's "new posts" badge */
+  pixelgramNewest?: number;
   guestbook: GuestbookView;
   online: number;
   locks: string[]; // ids of locked private tables
@@ -366,6 +369,14 @@ export interface ClientToServer {
   "poster:like": (p: { id: string }, ack: (r: Result) => void) => void;
   "poster:comment": (p: { id: string; text: string }, ack: (r: Result) => void) => void;
   "poster:delete": (p: { id: string }, ack: (r: Result) => void) => void;
+  "pg:join": (ack: (r: Ack<{ feed: PgFeed }>) => void) => void;
+  "pg:leave": () => void;
+  "pg:post": (p: { img: string; caption: string; kind: PgKind; source: PgSource }, ack: (r: Result) => void) => void;
+  "pg:like": (p: { id: string }, ack: (r: Result) => void) => void;
+  "pg:comment": (p: { id: string; text: string }, ack: (r: Result) => void) => void;
+  "pg:react": (p: { id: string; emoji: string }, ack: (r: Result) => void) => void;
+  "pg:report": (p: { id: string }, ack: (r: Result) => void) => void;
+  "pg:delete": (p: { id: string }, ack: (r: Result) => void) => void;
   "bowl:state": (ack: (r: Ack<BowlStateMsg>) => void) => void;
   "bowl:start": (p: { lane: number }, ack: (r: Ack<BowlStateMsg>) => void) => void;
   "bowl:roll": (p: { aim: number; power: number; spin?: number }, ack: (r: Ack<BowlResultMsg>) => void) => void;
@@ -478,6 +489,9 @@ export interface ClientToServer {
 /** The Poster Wall requests (the file bytes themselves go over HTTP, see server/app.ts). */
 export const POSTER_EVENTS = ["poster:join", "poster:leave", "poster:ticket", "poster:like", "poster:comment", "poster:delete"] as const;
 export type PosterEvent = (typeof POSTER_EVENTS)[number];
+/** Pixelgram (the Pocket Phone's anonymous photo app) requests. */
+export const PG_EVENTS = ["pg:join", "pg:leave", "pg:post", "pg:like", "pg:comment", "pg:react", "pg:report", "pg:delete"] as const;
+export type PgEvent = (typeof PG_EVENTS)[number];
 
 /** The rooftop requests the server routes to the Rooftop class (see server/rooftop.ts). */
 export const ROOFTOP_EVENTS = ["roast:start", "roast:pull", "stars:join", "stars:leave", "stars:wish", "polaroid:take", "polaroid:wall"] as const;
@@ -585,6 +599,8 @@ export interface ServerToClient {
   "vial:end": (p: { k: VialFxKind }) => void; // one wore off or was cleared
   "posters": (p: PosterView[]) => void; // the Poster Wall as you see it (only while you are looking at it)
   "posters:latest": (p: PosterLatest[]) => void; // the newest few, for the poster display in the cafe
+  "pg:feed": (p: PgFeed) => void; // Pixelgram as you see it (only while the app is open)
+  "pg:newest": (p: number) => void; // a new post or story went up (everyone: drives the phone's badge)
   "bowl:lanes": (p: LaneView[]) => void; // the bowling alley: how all six lanes stand (everyone on Floor 2)
   "bowl:callout": (p: BowlCallout) => void; // a strike, a spare or a finished game
   "player:fx": (p: { id: string; fx: ActiveFx[] }) => void; // someone's snack effects changed

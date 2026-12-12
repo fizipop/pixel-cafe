@@ -30,6 +30,8 @@ export type CafeHandle = {
   standUp: () => void;
   /** An announcer line went out: arcade NPCs near the player react to it. */
   crowdReact: (mood: "jackpot" | "big" | "win" | "lose" | "neutral") => void;
+  /** A picture of the game world as it is right now (the canvas only: none of the page's buttons or panels). Null if it can't be taken. */
+  snapshot: () => Promise<HTMLCanvasElement | null>;
   destroy: () => void;
 };
 
@@ -90,6 +92,18 @@ export function createCafeGame(
   }
 
   return {
+    snapshot: () => new Promise((resolve) => {
+      try {
+        const r = game.renderer as Phaser.Renderer.WebGL.WebGLRenderer | Phaser.Renderer.Canvas.CanvasRenderer;
+        const timer = window.setTimeout(() => resolve(null), 1500);
+        r.snapshot((img: Phaser.Display.Color | HTMLImageElement) => {
+          window.clearTimeout(timer);
+          const el = img as HTMLImageElement;
+          const done = () => { const c = document.createElement("canvas"); c.width = el.naturalWidth || el.width; c.height = el.naturalHeight || el.height; if (!c.width || !c.height) return resolve(null); c.getContext("2d")!.drawImage(el, 0, 0); resolve(c); };
+          if (el.complete && el.naturalWidth) done(); else { el.onload = done; el.onerror = () => resolve(null); }
+        });
+      } catch { resolve(null); }
+    }),
     setCharacter: (pixels) => game.registry.set("pixels", pixels),
     setInputEnabled: (enabled) => scene()?.setInputEnabled(enabled),
     lockView: (locked) => scene()?.lockView(locked),
