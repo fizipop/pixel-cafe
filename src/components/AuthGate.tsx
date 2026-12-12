@@ -19,9 +19,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let live = true;
     (async () => {
-      const s = loadSession();
-      if (!s) { if (live) setPhase("form"); return; }
-      const r = await authApi.me(s.token);
+      const s0 = loadSession();
+      if (!s0) { if (live) setPhase("form"); return; }
+      const r = await authApi.me(s0.token);
+      const s = loadSession() ?? s0; // (me() may have filled in the alias)
       if (!live) return;
       if (r === "expired") { clearSession(); setPhase("form"); return; }
       if (r === "offline") setOffline(true); else await restoreAccount(s); // the account's character and finished tutorials, before the game mounts
@@ -37,7 +38,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(AUTH_LOST_EVENT, lost);
   }, []);
 
-  useEffect(() => { if (session?.username) storeUsername(session.username); }, [session]); // the display name follows the account on every join
+  useEffect(() => { if (session) storeUsername(session.alias ?? "Guest"); }, [session]); // the in-game name is the anonymous alias on every join, never the login username
 
   const entered = useCallback((s: Session) => { setSession(s); setOffline(false); setPhase("ready"); setEpoch((n) => n + 1); }, []);
   const playSolo = useCallback(() => { setSession(null); setOffline(true); setPhase("ready"); setEpoch((n) => n + 1); }, []);

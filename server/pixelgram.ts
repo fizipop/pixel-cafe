@@ -5,7 +5,7 @@
 // Pictures arrive as data URLs and are checked as hard as the poster wall checks files: the claimed type, the REAL file signature, the byte
 // size, and the picture's own width and height. Captions and comments follow the Rumour Board's text rules.
 import { randomBytes } from "node:crypto";
-import { PG_DATA_URL_MAX, PG_DATA_URL_RE, PG_LIMITS, PG_REACTIONS, locationTag, type PgFeed, type PgItemView, type PgKind, type PgSource } from "../src/shared/pixelgram.ts";
+import { PG_DATA_URL_MAX, PG_DATA_URL_RE, PG_LIMITS, PG_REACTIONS, PG_REPORT_REASONS, locationTag, type PgFeed, type PgItemView, type PgKind, type PgQueueItem, type PgReportReason, type PgSource } from "../src/shared/pixelgram.ts";
 import { validateText } from "../src/lib/rumours.ts";
 import { escapeHtml } from "../src/shared/text.ts";
 import type { Result } from "../src/shared/protocol.ts";
@@ -79,8 +79,8 @@ export class Pixelgram {
     return true;
   }
 
-  private visible() { return this.repo.listPixelgram().filter((r) => !r.hidden); }
-  private find(id: unknown) { return typeof id === "string" ? this.repo.listPixelgram().find((r) => r.id === id && !r.hidden) : undefined; }
+  private visible() { return this.repo.listPixelgram(); } // reported content stays up until an admin decides
+  private find(id: unknown) { return typeof id === "string" ? this.repo.listPixelgram().find((r) => r.id === id) : undefined; }
   private save() { this.repo.setPixelgram(this.repo.listPixelgram()); }
 
   submit(clientId: string, d: { img?: unknown; caption?: unknown; kind?: unknown; source?: unknown }, floorName: string): ({ ok: true; id: string }) | { ok: false; reason: string } {
@@ -99,7 +99,7 @@ export class Pixelgram {
     if (kind === "story" && this.repo.listPixelgram().filter((r) => r.kind === "story" && r.by === clientId).length >= PG_LIMITS.storiesPerPlayer) return fail(`You already have ${PG_LIMITS.storiesPerPlayer} stories up. They fade after 24 hours.`);
     const id = newId();
     this.last.set(key, t);
-    this.repo.setPixelgram([{ id, by: clientId, kind, mime: img.mime, data: img.data, caption, loc: locationTag(source, floorName), at: t, likes: [], comments: [], reactions: {}, reports: [], hidden: false }, ...this.repo.listPixelgram()]);
+    this.repo.setPixelgram([{ id, by: clientId, kind, mime: img.mime, data: img.data, caption, loc: locationTag(source, floorName), at: t, likes: [], comments: [], reactions: {}, reports: [] }, ...this.repo.listPixelgram()]);
     this.prune();
     return { ok: true, id };
   }
@@ -139,16 +139,40 @@ export class Pixelgram {
     return { ok: true };
   }
 
-  /** Report a post or story. A player counts once; enough different players hide it for everyone. Returns whether it just got hidden. */
-  report(clientId: string, id: unknown): Result & { hidden?: boolean } {
+  /**
+   * Report a post or story, with a quick reason and an optional short note. A player counts once. NOTHING happens to the content: it is not hidden,
+   * blurred or removed at any number of reports. The reports wait in the admin queue (ADMIN_USERS) for a Delete or a Dismiss.
+   */
+  report(clientId: string, id: unknown, d: { reason?: unknown; note?: unknown } | null | undefined): Result {
     const r = this.find(id);
     if (!r) return fail("That one is already gone.");
+    const reason = (PG_REPORT_REASONS as readonly unknown[]).includes(d?.reason) ? (d!.reason as PgReportReason) : null;
+    if (!reason) return fail("Pick a reason for the report.");
+    let note = "";
+    const rawNote = typeof d?.note === "string" ? d.note : "";
+    if (rawNote.trim() !== "") { const v = validateText(rawNote, PG_LIMITS.reportNote); if (!v.ok) return v; note = escapeHtml(v.text); }
     if (r.by === clientId) return fail("That one is yours: delete it instead.");
-    if (r.reports.includes(clientId)) return fail("You already reported that one.");
-    r.reports.push(clientId);
-    if (r.reports.length >= PG_LIMITS.reportsToHide) r.hidden = true;
+    if (r.reports.some((x) => x.by === clientId)) return fail("You already reported that one.");
+    if (r.reports.length >= PG_LIMITS.maxReports) return { ok: true }; // plenty for an admin to act on already
+    r.reports.push({ by: clientId, reason, note, at: this.now() });
     this.save();
-    return { ok: true, hidden: r.hidden };
+    return { ok: true };
+  }
+
+  /** The admin queue: every post or story with reports waiting, oldest report first. Never says who posted or who reported. */
+  queue(): PgQueueItem[] {
+    return this.repo.listPixelgram().filter((r) => r.reports.length > 0)
+      .map((r) => ({ id: r.id, kind: r.kind, caption: r.caption, loc: r.loc, at: r.at, reports: r.reports.map((x) => ({ reason: x.reason as PgReportReason, note: x.note, at: x.at })) }))
+      .sort((a, b) => Math.min(...a.reports.map((x) => x.at)) - Math.min(...b.reports.map((x) => x.at)));
+  }
+  /** An admin looked and decided it is fine: the reports are cleared and the content carries on as it was. */
+  dismiss(admin: boolean, id: unknown): Result {
+    if (!admin) return fail("Only an admin can review reports.");
+    const r = this.find(id);
+    if (!r) return fail("That one is already gone.");
+    r.reports = [];
+    this.save();
+    return { ok: true };
   }
 
   /** The poster can take their own down; an admin (ADMIN_USERS) can remove anyone's. */
@@ -167,7 +191,7 @@ export class Pixelgram {
     return r ? { mime: r.mime, bytes: Buffer.from(r.data, "base64") } : null;
   }
 
-  view(clientId: string): PgFeed {
+  view(clientId: string, admin = false): PgFeed {
     this.prune();
     const item = (r: PgRecord): PgItemView => {
       const reactions: Record<string, number> = {};
@@ -177,12 +201,15 @@ export class Pixelgram {
         likes: r.likes.length, liked: r.likes.includes(clientId),
         comments: r.comments.map((c) => ({ id: c.id, text: c.text, at: c.at, mine: c.by === clientId })),
         reactions, myReaction: r.reactions[clientId] ?? null,
+        reported: r.reports.some((x) => x.by === clientId),
       };
     };
     const v = this.visible();
-    return { posts: v.filter((r) => r.kind === "post").map(item), stories: v.filter((r) => r.kind === "story").map(item) };
+    const feed: PgFeed = { posts: v.filter((r) => r.kind === "post").map(item), stories: v.filter((r) => r.kind === "story").map(item) };
+    if (admin) feed.queue = v.filter((r) => r.reports.length > 0).length; // only an admin's feed carries the badge count
+    return feed;
   }
 
-  /** Time of the newest visible post or story (0 if none): all the phone's "new posts" badge needs to know. */
+  /** Time of the newest post or story (0 if none): all the phone's "new posts" badge needs to know. */
   newest(): number { return this.visible().reduce((m, r) => Math.max(m, r.at), 0); }
 }

@@ -693,7 +693,7 @@ export default function CafeGame() {
         />
       )}
       {modal === "jukebox" && <JukeboxMenu world={world} onClose={closeModal} sfx={playSfx} />}
-      {phoneOpen && <PocketPhone net={net && !net.closed ? net : null} snapshot={takeSnapshot} flash={flash} onClose={() => setPhoneOpen(false)} />}
+      {phoneOpen && <PocketPhone net={net && !net.closed ? net : null} floor={floor} snapshot={takeSnapshot} flash={flash} onClose={() => setPhoneOpen(false)} />}
       <SpyGuide />
       {arriving && selected && <TrainArrival pixels={selected.pixels} onDone={finishArrival} />}
       {modal === "floors" && (

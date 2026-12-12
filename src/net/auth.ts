@@ -3,13 +3,14 @@
 import { socketUrl } from "./url.ts";
 
 const SESSION_KEY = "pixelcafe.session.v1";
-export type Session = { token: string; username: string; guest: boolean };
+/** `username` is the login name: it is never shown in the game. `alias` is the anonymous name everyone (you included) sees in the cafe. */
+export type Session = { token: string; username: string; guest: boolean; alias?: string };
 export type AuthResult = { ok: true; session: Session } | { ok: false; reason: string; offline?: boolean };
 
 export function loadSession(): Session | null {
   try {
     const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null");
-    if (s && typeof s.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(s.token) && typeof s.username === "string") return { token: s.token, username: s.username, guest: !!s.guest };
+    if (s && typeof s.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(s.token) && typeof s.username === "string") return { token: s.token, username: s.username, guest: !!s.guest, ...(typeof s.alias === "string" && /^Anon-[A-Z0-9]{4}$/.test(s.alias) ? { alias: s.alias } : {}) };
   } catch { /* fall through */ }
   return null;
 }
@@ -35,7 +36,7 @@ const post = (path: string, body: unknown, token?: string) => call(path, { metho
 
 function toResult(r: Record<string, unknown>): AuthResult {
   if (r.ok === true && typeof r.token === "string" && typeof r.username === "string") {
-    const session = { token: r.token, username: r.username, guest: !!r.guest };
+    const session: Session = { token: r.token, username: r.username, guest: !!r.guest, ...(typeof r.alias === "string" && /^Anon-[A-Z0-9]{4}$/.test(r.alias) ? { alias: r.alias } : {}) };
     saveSession(session);
     return { ok: true, session };
   }
@@ -48,7 +49,8 @@ export const authApi = {
   guest: async (): Promise<AuthResult> => toResult(await post("/auth/guest", { legacyId: legacyId() })),
   /** Is the stored session still good? "offline" when the server can't be reached (the game then runs solo). */
   me: async (token: string): Promise<"ok" | "expired" | "offline"> => {
-    const r = await call("/auth/me", { headers: { authorization: `Bearer ${token}` } }, 4000);
+    const r = (await call("/auth/me", { headers: { authorization: `Bearer ${token}` } }, 4000)) as Record<string, unknown>;
+    if (r.ok === true && typeof r.alias === "string" && /^Anon-[A-Z0-9]{4}$/.test(r.alias)) { const cur = loadSession(); if (cur && cur.token === token && cur.alias !== r.alias) saveSession({ ...cur, alias: r.alias }); } // sessions from before aliases pick theirs up here
     return r.ok === true ? "ok" : r.offline ? "offline" : "expired";
   },
   /** What the account has saved (its character, the tutorials it finished). Null when it can't be fetched: the game just carries on with this browser's own. */

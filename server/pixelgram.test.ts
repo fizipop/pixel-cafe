@@ -153,19 +153,50 @@ test("stories: expire after 24 hours (picture too), a few per player, and capped
   assert.equal(w.pg.view("x").stories.length, PG_LIMITS.maxStories);
 });
 
-test("reports: each player counts once, three different players hide it for everyone, and you can't report your own", () => {
+const R = { reason: "spam" as const };
+test("reports: a reason is required, each player counts once, and NOTHING is hidden or removed however many reports pile up", () => {
   const u = unit(); post(u, "owner");
   const id = u.pg.view("a").posts[0].id;
-  assert.match((u.pg.report("owner", id) as any).reason, /yours/);
-  assert.equal((u.pg.report("r1", id) as any).ok, true);
-  assert.match((u.pg.report("r1", id) as any).reason, /already reported/);
-  u.pg.report("r1", id); assert.equal(u.pg.view("a").posts.length, 1, "one player reporting twice is still one report");
-  u.pg.report("r2", id); assert.equal(u.pg.view("a").posts.length, 1);
-  assert.equal((u.pg.report("r3", id) as any).hidden, true);
-  assert.equal(u.pg.view("a").posts.length, 0, "hidden for everyone"); assert.equal(u.pg.view("owner").posts.length, 0);
-  assert.equal(u.pg.image(id), null, "its picture stops being served too");
-  assert.equal(u.pg.newest(), 0);
-  assert.equal((u.pg.report("r4", id) as any).ok, false);
+  assert.match((u.pg.report("owner", id, R) as any).reason, /yours/);
+  assert.match((u.pg.report("r1", id, {}) as any).reason, /reason/, "no reason, no report");
+  assert.match((u.pg.report("r1", id, { reason: "banned!" }) as any).reason, /reason/, "only the listed reasons");
+  assert.equal((u.pg.report("r1", id, R) as any).ok, true);
+  assert.match((u.pg.report("r1", id, R) as any).reason, /already reported/);
+  for (const [i, reason] of (["rude", "unsafe", "personal", "other", "spam"] as const).entries()) u.pg.report(`more${i}`, id, { reason });
+  assert.equal(u.pg.view("a").posts.length, 1, "six reports later it is still up");
+  assert.equal(u.pg.view("owner").posts.length, 1);
+  assert.ok(u.pg.image(id), "and its picture is still served");
+  assert.ok(u.pg.newest() > 0);
+  assert.equal(u.pg.view("a").posts[0].reported, false); assert.equal(u.pg.view("r1").posts[0].reported, true, "you can see that YOU reported it");
+});
+
+test("reports: a note is optional, at most 160 characters, and follows the Rumour Board text rules", () => {
+  const u = unit(); post(u, "owner");
+  const id = u.pg.view("a").posts[0].id;
+  assert.match((u.pg.report("r1", id, { reason: "rude", note: "x".repeat(PG_LIMITS.reportNote + 1) }) as any).reason, /160|long|characters/i);
+  assert.match((u.pg.report("r1", id, { reason: "rude", note: "see https://evil.example" }) as any).ok === false ? "ok" : "bad", /ok/, "links are refused");
+  assert.equal((u.pg.report("r1", id, { reason: "rude", note: "<b>mean</b> to me" }) as any).ok, true);
+  const q = u.pg.queue();
+  assert.equal(q.length, 1); assert.equal(q[0].reports[0].note, "&lt;b&gt;mean&lt;/b&gt; to me", "stored escaped");
+});
+
+test("admin queue: lists reported content with reasons, never who posted or who reported; Dismiss clears the reports and keeps the post", () => {
+  const u = unit(); post(u, "owner");
+  const id = u.pg.view("a").posts[0].id;
+  assert.deepEqual(u.pg.queue(), []);
+  u.pg.report("r1", id, { reason: "spam", note: "buy now" }); u.pg.report("r2", id, { reason: "rude" });
+  const q = u.pg.queue();
+  assert.equal(q.length, 1); assert.deepEqual(q[0].reports.map((r) => r.reason).sort(), ["rude", "spam"]);
+  const wire = JSON.stringify(q);
+  for (const key of ["by", "owner", "r1", "r2", "clientId", "data"]) assert.ok(!wire.includes(key === "by" ? '"by"' : key === "owner" || key === "r1" || key === "r2" ? `"${key}"` : `"${key}"`), `no ${key}`);
+  assert.equal(u.pg.view("a").queue, undefined, "a normal player's feed never carries the queue count");
+  assert.equal(u.pg.view("admin", true).queue, 1, "an admin's feed does");
+  assert.match((u.pg.dismiss(false, id) as any).reason, /admin/);
+  assert.equal(u.pg.queue().length, 1, "a player cannot dismiss");
+  assert.equal((u.pg.dismiss(true, id) as any).ok, true);
+  assert.deepEqual(u.pg.queue(), []); assert.equal(u.pg.view("a").posts.length, 1, "the post carries on");
+  assert.equal((u.pg.report("r1", id, R) as any).ok, true, "after a dismiss the same player may report again if it gets worse");
+  assert.equal((u.pg.remove("admin1", true, id) as any).ok, true); assert.deepEqual(u.pg.queue(), [], "Delete removes it from the queue too");
 });
 
 test("deleting: the poster can remove their own; a stranger can't; an admin can remove anyone's", () => {
@@ -183,7 +214,7 @@ test("deleting: the poster can remove their own; a stranger can't; an admin can 
 
 test("sorting: latest is newest first; trending favours engagement but lets fresh posts compete", () => {
   const now = 1_000_000_000;
-  const mk = (id: string, ago: number, likes: number, comments = 0): PgItemView => ({ id, kind: "post", caption: "", loc: "", at: now - ago * 3_600_000, mine: false, likes, liked: false, comments: Array.from({ length: comments }, (_, i) => ({ id: `${i}`, text: "", at: 0, mine: false })), reactions: {}, myReaction: null });
+  const mk = (id: string, ago: number, likes: number, comments = 0): PgItemView => ({ id, kind: "post", caption: "", loc: "", at: now - ago * 3_600_000, mine: false, likes, liked: false, comments: Array.from({ length: comments }, (_, i) => ({ id: `${i}`, text: "", at: 0, mine: false })), reactions: {}, myReaction: null, reported: false });
   const list = [mk("old-hit", 20, 9), mk("new", 0, 0), mk("mid", 5, 2, 2)];
   assert.deepEqual(sortFeed(list, "latest", now).map((p) => p.id), ["new", "mid", "old-hit"]);
   assert.deepEqual(sortFeed(list, "trending", now).map((p) => p.id), ["old-hit", "mid", "new"]);
@@ -197,7 +228,7 @@ test("persistence: posts, stories, comments, likes and reports survive a restart
     pg.submit("c1", { img: OK, caption: "kept", kind: "post", source: "camera" }, "Floor 1 · Main Cafe");
     clock.t += 31_000; pg.submit("c1", { img: OK, caption: "", kind: "story", source: "upload" }, "My Room");
     const post1 = pg.view("x").posts[0].id, story = pg.view("x").stories[0].id;
-    pg.like("c2", post1); clock.t += 6000; pg.comment("c2", post1, "hi"); pg.react("c2", story, "❤️"); pg.report("c3", post1);
+    pg.like("c2", post1); clock.t += 6000; pg.comment("c2", post1, "hi"); pg.react("c2", story, "❤️"); pg.report("c3", post1, { reason: "other", note: "hm" });
     a.flush();
     const b = new JsonFileRepository(file), pg2 = new Pixelgram(b, () => clock.t);
     const v = pg2.view("c2");
@@ -205,9 +236,9 @@ test("persistence: posts, stories, comments, likes and reports survive a restart
     assert.equal(v.stories[0].loc, "Cafe Upload"); assert.deepEqual(v.stories[0].reactions, { "❤️": 1 });
     assert.ok(pg2.image(post1), "the picture is still there");
     // one more report from a different player continues the same count (the earlier report was saved)
-    pg2.report("c4", post1); assert.equal((pg2.report("c5", post1) as any).hidden, true);
+    assert.equal(pg2.queue()[0].reports[0].reason, "other", "the report from before restart is still there");
     const dirty = sanitizeData({ pixelgram: [
-      { id: "goodgoodgood", by: "c", kind: "post", mime: "image/webp", data: "AAAA", caption: "ok", loc: "x", at: 1, likes: ["a", "a", 3], comments: [], reactions: { z: "💩", y: "🔥" }, reports: [], hidden: false },
+      { id: "goodgoodgood", by: "c", kind: "post", mime: "image/webp", data: "AAAA", caption: "ok", loc: "x", at: 1, likes: ["a", "a", 3], comments: [], reactions: { z: "💩", y: "🔥" }, reports: ["old-reporter", { by: "n", reason: "bogus", note: "x", at: 5 }, { by: "n", reason: "rude", note: "dup", at: 6 }], hidden: true },
       { id: "BAD ID!", by: "c", kind: "post", mime: "image/webp", data: "AAAA", caption: "", loc: "", at: 1 },
       { id: "svgsvgsvgsvg", by: "c", kind: "post", mime: "image/svg+xml", data: "AAAA", caption: "", loc: "", at: 1 },
       { id: "scriptscript", by: "c", kind: "post", mime: "image/png", data: "<script>", caption: "", loc: "", at: 1 },
@@ -217,6 +248,8 @@ test("persistence: posts, stories, comments, likes and reports survive a restart
     ] });
     assert.deepEqual(dirty.pixelgram.map((r) => r.id), ["goodgoodgood"]);
     assert.deepEqual(dirty.pixelgram[0].likes, ["a"]); assert.deepEqual(dirty.pixelgram[0].reactions, { y: "🔥" });
+    assert.deepEqual(dirty.pixelgram[0].reports.map((r) => [r.by, r.reason]), [["old-reporter", "other"], ["n", "other"]], "an old plain reporter list becomes reports; an unknown reason becomes 'other'; one report per reporter");
+    assert.equal((dirty.pixelgram[0] as any).hidden, undefined, "the old hidden flag is gone: reported content stays up");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

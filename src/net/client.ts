@@ -13,7 +13,7 @@ import { shownBalance } from "@/shared/vials";
 import { HomeStore } from "./home";
 import type { PosterLatest, PosterTicket, PosterView } from "@/shared/posters";
 import type { PgFeed } from "@/shared/pixelgram";
-import type { BoxAck, FeedAck, HomeAck, HomeEvent, HomeView, PgEvent, PosterEvent, RoomEvent, UseAck } from "@/shared/protocol";
+import type { BoxAck, FeedAck, HomeAck, HomeEvent, HomeView, PgEvent, PhoneEvent, PosterEvent, RoomEvent, UseAck } from "@/shared/protocol";
 import type { BoxEvent, MartEvent } from "@/shared/protocol";
 import type { BoxView } from "@/shared/boxing";
 import type { MartItem } from "@/shared/mart";
@@ -353,6 +353,10 @@ export class NetClient {
       xhr.send(file);
     });
   }
+
+  // ------------------------------------------------------------ Pocket Phone
+  /** The Floor Map's requests: anonymous headcounts and the fast warp (the scene changes floor when the server's `floor:state` arrives, as it does for the elevator). */
+  phoneCall<T = object>(event: PhoneEvent, payload?: unknown): Promise<Ack<T>> { return this.request<T>(event, payload, "The phone didn't get an answer. Try again."); }
 
   // ------------------------------------------------------------ Pixelgram
   /** Where a Pixelgram picture is served from (by its random id; nothing in the address says who posted it). */

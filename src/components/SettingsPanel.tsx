@@ -69,7 +69,7 @@ function AccountBox({ session, onSession, onLoggedOut }: { session: Session; onS
   };
   return (
     <div className="flex flex-col gap-2 text-base text-latte">
-      <p>Signed in as <b className="text-cream" data-testid="whoami">{session.username}</b>{session.guest ? " (guest)" : ""}.</p>
+      <p>Signed in. In the cafe you are <b className="text-cream" data-testid="whoami">{session.alias ?? "Anonymous"}</b>{session.guest ? " (guest)" : ""}. Your login name is never shown to anyone.</p>
       {session.guest && !claim && <button className="px-btn secondary !py-1" onClick={() => setClaim(true)}>Create an account to keep this progress</button>}
       {claim && (
         <form className="flex flex-col gap-2" onSubmit={submit}>

@@ -21,12 +21,15 @@ import {
   CHAT_COOLDOWN_MS, CHAT_MAX, CHAT_RADIUS, NAME_MAX, SIT_REACH, playerOccupant,
   type ChatMessage, type InitPayload, type JoinPayload, type MoveUpdate, type OutfitView, type PlayerState, type Result, type TableInfo,
 } from "../src/shared/protocol.ts";
-import { FLOOR_NAMES, STAIRS, STAIRS_REACH, STORE_DOOR_1, STORE_DOOR_5, STORE_FLOOR, ROOM_FLOOR, clampToFloor, floorOfSeat, isFloor, type Floor } from "../src/shared/floors.ts";
+import { FLOORS, FLOOR_NAMES, STAIRS, STAIRS_REACH, STORE_DOOR_1, STORE_DOOR_5, STORE_FLOOR, ROOM_FLOOR, clampToFloor, floorOfSeat, isFloor, type Floor } from "../src/shared/floors.ts";
 import { DOOR, INVITE_MS, MAX_GUESTS, decorSeats, parseRoomSeat, type Placed } from "../src/shared/decor.ts";
 import { Homes } from "./home.ts";
 import { Exchange } from "./exchange.ts";
+import { aliasOf } from "./alias.ts";
+
+const PHONE_WARP_COOLDOWN_MS = 3000; // the Pocket Phone's fast warp: one jump every few seconds (the server's own check, whatever the budget says)
 import type { ExchangeEvent } from "../src/shared/protocol.ts";
-import type { HomeEvent, PetXpMsg, PgEvent, PosterEvent, RoomView } from "../src/shared/protocol.ts";
+import type { HomeEvent, PetXpMsg, PgEvent, PhoneEvent, PosterEvent, RoomView } from "../src/shared/protocol.ts";
 import { Posters, MediaStore } from "./posters.ts";
 import { Pixelgram } from "./pixelgram.ts";
 import { tmpdir } from "node:os";
@@ -108,6 +111,7 @@ export class Room {
   readonly rumours: RumourBoard;
   readonly posters: Posters;
   readonly pixelgram: Pixelgram;
+  private warpAt = new Map<string, number>(); // Pocket Phone fast-warp cooldowns, by socket
   private pgWatchers = new Set<string>(); // sockets that have Pixelgram open
   private posterWatchers = new Set<string>(); // sockets that have the Poster Wall open
   readonly guestbook: Guestbook;
@@ -325,7 +329,7 @@ export class Room {
     const clientId = auth ? auth.accountId : typeof payload?.clientId === "string" ? payload.clientId.slice(0, 64) : "";
     if (!clientId) return { ok: false, reason: "Missing client id." };
     if (!isSafeProfileId(clientId)) return { ok: false, reason: "Bad client id." };
-    const name = escapeHtml(cleanLine(typeof payload.name === "string" ? payload.name : "").slice(0, NAME_MAX)) || "Guest";
+    const name = auth ? aliasOf(clientId) : escapeHtml(cleanLine(typeof payload.name === "string" ? payload.name : "").slice(0, NAME_MAX)) || "Guest"; // (a logged-in player is always their alias, whatever the page sends)
 
     const state: PlayerState = { id: conn.id, name, pixels, x: SPAWN.x, y: SPAWN.y, flip: false, moving: false, drink: null, floor: 1, pet: this.homes.home(clientId).companion, petStage: stageOf(this.homes.home(clientId).petXp[this.homes.home(clientId).companion ?? ""] ?? 0) };
     const others = [...this.players.values()].filter((p) => p.floor === 1).map((p) => p.state); // everyone starts on Floor 1
@@ -376,6 +380,7 @@ export class Room {
     if (![...this.players.values()].some((q) => q.clientId === p.clientId)) { this.mart.leave(p.clientId); this.flash.leave(p.clientId); this.vials.leave(p.clientId); }
     this.posterWatchers.delete(id);
     this.pgWatchers.delete(id);
+    this.warpAt.delete(id);
     this.near(p, "player:left", { id });
     if (hadSeat) this.pushSeatsOf(p);
     if (p.floor === ROOM_FLOOR) {
@@ -1115,21 +1120,53 @@ export class Room {
 
   // ------------------------------------------------- Pixelgram (the Pocket Phone's anonymous photo app)
 
-  private pushPixelgram() { for (const sid of this.pgWatchers) { const q = this.players.get(sid); if (q) q.conn.emit("pg:feed", this.pixelgram.view(q.clientId)); } }
+  private pushPixelgram() { for (const sid of this.pgWatchers) { const q = this.players.get(sid); if (q) q.conn.emit("pg:feed", this.pixelgram.view(q.clientId, q.admin)); } }
   private pushPgNewest() { const n = this.pixelgram.newest(); for (const q of this.players.values()) q.conn.emit("pg:newest", n); }
+
+  // ------------------------------------------------- Pocket Phone: Floor Map
+
+  /** Headcounts per floor (numbers only) and the fast warp. The warp keeps the elevator's rules (not seated, not inside a room, a real floor) and adds a short cooldown. */
+  phoneEvent(id: string, event: PhoneEvent, d: unknown): unknown {
+    const p = this.get(id);
+    if (!p) return { ok: false, reason: "Not in the cafe." };
+    const x = (d ?? {}) as Record<string, unknown>;
+    switch (event) {
+      case "phone:floors": return { ok: true, here: p.floor, floors: FLOORS.map((floor) => ({ floor, count: [...this.players.values()].filter((q) => q.floor === floor).length })) };
+      case "phone:warp": {
+        const t = this.now();
+        if (t - (this.warpAt.get(id) ?? -Infinity) < PHONE_WARP_COOLDOWN_MS) return { ok: false, reason: "Hold on a second before warping again." };
+        if (p.seat) return { ok: false, reason: "Stand up first." };
+        let r: Result;
+        if (x.room === true) r = this.roomEnter(id, {});
+        else {
+          const to = x.floor;
+          if (!isFloor(to)) return { ok: false, reason: "No such floor." };
+          if (p.floor === ROOM_FLOOR) return { ok: false, reason: "Use the door to leave your room." };
+          if (to === p.floor) return { ok: false, reason: "You are already on that floor." };
+          this.moveTo(p, to, STAIRS[to].arrive.x, STAIRS[to].arrive.y, null);
+          r = { ok: true };
+        }
+        if (r.ok) this.warpAt.set(id, t);
+        return r;
+      }
+      default: return { ok: false, reason: "Unknown request." };
+    }
+  }
 
   pixelgramEvent(id: string, event: PgEvent, d: unknown): unknown {
     const p = this.get(id);
     if (!p) return { ok: false, reason: "Not in the cafe." };
     const x = (d ?? {}) as Record<string, unknown>;
     switch (event) {
-      case "pg:join": this.pgWatchers.add(id); return { ok: true, feed: this.pixelgram.view(p.clientId) };
+      case "pg:join": this.pgWatchers.add(id); return { ok: true, feed: this.pixelgram.view(p.clientId, p.admin) };
       case "pg:leave": this.pgWatchers.delete(id); return { ok: true };
       case "pg:post": { const r = this.pixelgram.submit(p.clientId, x, FLOOR_NAMES[p.floor]); if (r.ok) { this.pushPixelgram(); this.pushPgNewest(); } return r.ok ? { ok: true } : r; }
       case "pg:like": { const r = this.pixelgram.like(p.clientId, x.id); if (r.ok) this.pushPixelgram(); return r; }
       case "pg:comment": { const r = this.pixelgram.comment(p.clientId, x.id, x.text); if (r.ok) this.pushPixelgram(); return r; }
       case "pg:react": { const r = this.pixelgram.react(p.clientId, x.id, x.emoji); if (r.ok) this.pushPixelgram(); return r; }
-      case "pg:report": { const r = this.pixelgram.report(p.clientId, x.id); if (r.ok) { this.pushPixelgram(); if (r.hidden) this.pushPgNewest(); } return r.ok ? { ok: true } : { ok: false, reason: r.reason }; }
+      case "pg:report": { const r = this.pixelgram.report(p.clientId, x.id, x); if (r.ok) this.pushPixelgram(); return r; }
+      case "pg:queue": return p.admin ? { ok: true, items: this.pixelgram.queue() } : { ok: false, reason: "Only an admin can review reports." };
+      case "pg:dismiss": { const r = this.pixelgram.dismiss(p.admin, x.id); if (r.ok) this.pushPixelgram(); return r; }
       case "pg:delete": { const r = this.pixelgram.remove(p.clientId, p.admin, x.id); if (r.ok) { this.pushPixelgram(); this.pushPgNewest(); } return r; }
     }
   }
