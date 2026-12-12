@@ -21,13 +21,14 @@ import {
   CHAT_COOLDOWN_MS, CHAT_MAX, CHAT_RADIUS, NAME_MAX, SIT_REACH, playerOccupant,
   type ChatMessage, type InitPayload, type JoinPayload, type MoveUpdate, type OutfitView, type PlayerState, type Result, type TableInfo,
 } from "../src/shared/protocol.ts";
-import { STAIRS, STAIRS_REACH, STORE_DOOR_1, STORE_DOOR_5, STORE_FLOOR, ROOM_FLOOR, clampToFloor, floorOfSeat, isFloor, type Floor } from "../src/shared/floors.ts";
+import { FLOOR_NAMES, STAIRS, STAIRS_REACH, STORE_DOOR_1, STORE_DOOR_5, STORE_FLOOR, ROOM_FLOOR, clampToFloor, floorOfSeat, isFloor, type Floor } from "../src/shared/floors.ts";
 import { DOOR, INVITE_MS, MAX_GUESTS, decorSeats, parseRoomSeat, type Placed } from "../src/shared/decor.ts";
 import { Homes } from "./home.ts";
 import { Exchange } from "./exchange.ts";
 import type { ExchangeEvent } from "../src/shared/protocol.ts";
-import type { HomeEvent, PetXpMsg, PosterEvent, RoomView } from "../src/shared/protocol.ts";
+import type { HomeEvent, PetXpMsg, PgEvent, PosterEvent, RoomView } from "../src/shared/protocol.ts";
 import { Posters, MediaStore } from "./posters.ts";
+import { Pixelgram } from "./pixelgram.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -106,6 +107,8 @@ export class Room {
   readonly world: WorldStore;
   readonly rumours: RumourBoard;
   readonly posters: Posters;
+  readonly pixelgram: Pixelgram;
+  private pgWatchers = new Set<string>(); // sockets that have Pixelgram open
   private posterWatchers = new Set<string>(); // sockets that have the Poster Wall open
   readonly guestbook: Guestbook;
   readonly outfits: OutfitBoard;
@@ -140,6 +143,7 @@ export class Room {
     this.devCommands = opts.devCommands ?? (typeof process !== "undefined" ? process.env.PIXEL_CAFE_DEV_COMMANDS !== "off" : true);
     this.repo = opts.repo ?? new MemoryRepository();
     this.rumours = new RumourBoard(this.repo, this.now);
+    this.pixelgram = new Pixelgram(this.repo, () => this.now());
     this.posters = new Posters(this.repo, new MediaStore(opts.mediaDir ?? join(tmpdir(), `pixel-cafe-media-${randomBytes(4).toString("hex")}`)), () => this.now());
     this.guestbook = new Guestbook(this.repo, this.now);
     this.outfits = new OutfitBoard(this.repo, this.now);
@@ -345,6 +349,7 @@ export class Room {
         world: this.world.getState(),
         rumours: this.rumours.view(clientId),
         posterLatest: this.posters.latest(),
+        pixelgramNewest: this.pixelgram.newest(),
         guestbook: this.guestbook.view(clientId),
         online: this.online,
         locks: [...this.locked.keys()],
@@ -370,6 +375,7 @@ export class Room {
     this.players.delete(id);
     if (![...this.players.values()].some((q) => q.clientId === p.clientId)) { this.mart.leave(p.clientId); this.flash.leave(p.clientId); this.vials.leave(p.clientId); }
     this.posterWatchers.delete(id);
+    this.pgWatchers.delete(id);
     this.near(p, "player:left", { id });
     if (hadSeat) this.pushSeatsOf(p);
     if (p.floor === ROOM_FLOOR) {
@@ -1107,6 +1113,27 @@ export class Room {
     }
   }
 
+  // ------------------------------------------------- Pixelgram (the Pocket Phone's anonymous photo app)
+
+  private pushPixelgram() { for (const sid of this.pgWatchers) { const q = this.players.get(sid); if (q) q.conn.emit("pg:feed", this.pixelgram.view(q.clientId)); } }
+  private pushPgNewest() { const n = this.pixelgram.newest(); for (const q of this.players.values()) q.conn.emit("pg:newest", n); }
+
+  pixelgramEvent(id: string, event: PgEvent, d: unknown): unknown {
+    const p = this.get(id);
+    if (!p) return { ok: false, reason: "Not in the cafe." };
+    const x = (d ?? {}) as Record<string, unknown>;
+    switch (event) {
+      case "pg:join": this.pgWatchers.add(id); return { ok: true, feed: this.pixelgram.view(p.clientId) };
+      case "pg:leave": this.pgWatchers.delete(id); return { ok: true };
+      case "pg:post": { const r = this.pixelgram.submit(p.clientId, x, FLOOR_NAMES[p.floor]); if (r.ok) { this.pushPixelgram(); this.pushPgNewest(); } return r.ok ? { ok: true } : r; }
+      case "pg:like": { const r = this.pixelgram.like(p.clientId, x.id); if (r.ok) this.pushPixelgram(); return r; }
+      case "pg:comment": { const r = this.pixelgram.comment(p.clientId, x.id, x.text); if (r.ok) this.pushPixelgram(); return r; }
+      case "pg:react": { const r = this.pixelgram.react(p.clientId, x.id, x.emoji); if (r.ok) this.pushPixelgram(); return r; }
+      case "pg:report": { const r = this.pixelgram.report(p.clientId, x.id); if (r.ok) { this.pushPixelgram(); if (r.hidden) this.pushPgNewest(); } return r.ok ? { ok: true } : { ok: false, reason: r.reason }; }
+      case "pg:delete": { const r = this.pixelgram.remove(p.clientId, p.admin, x.id); if (r.ok) { this.pushPixelgram(); this.pushPgNewest(); } return r; }
+    }
+  }
+
   /** The upload endpoint hands over the bytes it received for a ticket (see app.ts). */
   posterUpload(token: string, bytes: Uint8Array) {
     const r = this.posters.upload(token, bytes);
@@ -1157,6 +1184,7 @@ export class Room {
   /** Housekeeping, run once a minute: expire old rumours and stale outfits, roll the daily crown over at midnight. */
   sweep() {
     if (this.rumours.prune()) this.pushRumours();
+    if (this.pixelgram.prune()) { this.pushPixelgram(); this.pushPgNewest(); } // stories that turned 24 hours old
     this.outfits.prune();
     this.pushCrowns();
   }

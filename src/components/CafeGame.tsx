@@ -32,6 +32,8 @@ import type { PartyKind } from "@/shared/party/common";
 import FloorPicker from "./FloorPicker";
 import SpyGuide from "./SpyGuide";
 import TrainArrival from "./TrainArrival";
+import PocketPhone, { usePixelgramBadge } from "./phone/PocketPhone";
+import { isPhoneKey } from "@/lib/pixelgramMedia";
 import { takeArrival } from "@/lib/arrival";
 import { GUIDES, guides, type GuideId } from "@/lib/guides";
 import { firstGoals } from "@/lib/firstGoals";
@@ -101,6 +103,7 @@ export default function CafeGame() {
   const [selectedId, setSelectedId] = useState<string>("");
   const [username, setUsername] = useState("");
   const [entered, setEntered] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false); // the Pocket Phone (Pixelgram lives inside it)
   const [arriving, setArriving] = useState(false); // the train-to-cafe cutscene is on screen (it plays once, right after the Character Studio)
   const arrivalRef = useRef<boolean | null>(null); // read-once flag (kept in a ref so React's dev double-mount can't lose it)
   const arrivingRef = useRef(false);
@@ -168,7 +171,8 @@ export default function CafeGame() {
   const floor: Floor = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.floor : 1), () => 1);
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
-  const anyModal = modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
+  const pgBadge = usePixelgramBadge(net);
+  const anyModal = phoneOpen || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -376,6 +380,15 @@ export default function CafeGame() {
     handleRef.current?.lockView(arcade === "bowling");
     return () => handleRef.current?.lockView(false);
   }, [arcade, net]);
+
+  // P opens and closes the Pocket Phone (never while typing in chat or a form).
+  useEffect(() => {
+    if (!entered) return;
+    const k = (e: KeyboardEvent) => { if (!arrivingRef.current && isPhoneKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat, target: e.target as HTMLElement | null })) { e.preventDefault(); setPhoneOpen((o) => !o); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [entered]);
+  const takeSnapshot = useCallback(() => handleRef.current?.snapshot() ?? Promise.resolve(null), []);
 
   // Pause the game keyboard while a modal is open so typing never walks the character.
   useEffect(() => {
@@ -588,9 +601,15 @@ export default function CafeGame() {
         >
           {chars.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <button className="px-btn secondary !py-1" onClick={(e) => { setModal("outfits"); e.currentTarget.blur(); }} title="See outfits, vote for your favourite and check today's top three">
-          👑 Outfits
-        </button>
+        <div className="flex gap-2">
+          <button className="px-btn secondary min-w-0 flex-1 !py-1" onClick={(e) => { setModal("outfits"); e.currentTarget.blur(); }} title="See outfits, vote for your favourite and check today's top three">
+            👑 Outfits
+          </button>
+          <button className="px-btn secondary relative !px-2 !py-1" onClick={(e) => { setPhoneOpen((o) => !o); e.currentTarget.blur(); }} title="Pocket Phone (P)" aria-label={pgBadge ? "Phone, new posts" : "Phone"} aria-pressed={phoneOpen} data-testid="phone-button">
+            📱
+            {pgBadge && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#05030c] bg-[#d9304a]" aria-hidden />}
+          </button>
+        </div>
         <TableStatus net={net} />
         <div className="flex gap-3">
           <Link href="/create" className="text-latte underline">Edit</Link>
@@ -674,6 +693,7 @@ export default function CafeGame() {
         />
       )}
       {modal === "jukebox" && <JukeboxMenu world={world} onClose={closeModal} sfx={playSfx} />}
+      {phoneOpen && <PocketPhone net={net && !net.closed ? net : null} snapshot={takeSnapshot} flash={flash} onClose={() => setPhoneOpen(false)} />}
       <SpyGuide />
       {arriving && selected && <TrainArrival pixels={selected.pixels} onDone={finishArrival} />}
       {modal === "floors" && (

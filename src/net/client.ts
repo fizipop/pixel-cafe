@@ -12,7 +12,8 @@ import { AUTH_LOST_EVENT, clearSession, loadSession } from "./auth";
 import { shownBalance } from "@/shared/vials";
 import { HomeStore } from "./home";
 import type { PosterLatest, PosterTicket, PosterView } from "@/shared/posters";
-import type { BoxAck, FeedAck, HomeAck, HomeEvent, HomeView, PosterEvent, RoomEvent, UseAck } from "@/shared/protocol";
+import type { PgFeed } from "@/shared/pixelgram";
+import type { BoxAck, FeedAck, HomeAck, HomeEvent, HomeView, PgEvent, PosterEvent, RoomEvent, UseAck } from "@/shared/protocol";
 import type { BoxEvent, MartEvent } from "@/shared/protocol";
 import type { BoxView } from "@/shared/boxing";
 import type { MartItem } from "@/shared/mart";
@@ -63,6 +64,9 @@ export class NetClient {
   /** The Poster Wall: the newest few posters (for the display in the cafe) and the full wall while you have it open. */
   posterLatest: PosterLatest[] = [];
   posterList: PosterView[] = [];
+  /** Pixelgram (the Pocket Phone's photo app): the feed while the app is open, and when the newest post went up (drives the badge). */
+  pgFeed: PgFeed = { posts: [], stories: [] };
+  pgNewest = 0;
   /** Which floor you are on (replaced by the server's `floor:state`). */
   floor: Floor;
   /** Your Cafe Beans (fictional currency); the server is the source of truth. */
@@ -102,6 +106,7 @@ export class NetClient {
     this.online = init.online;
     this.rumours = init.rumours;
     this.posterLatest = init.posterLatest ?? [];
+    this.pgNewest = init.pixelgramNewest ?? 0;
     this.guestbook = init.guestbook;
     this.table = init.table;
     this.locks = init.locks;
@@ -167,6 +172,8 @@ export class NetClient {
     socket.on("rumours", (p: RumourView[]) => { this.rumours = p; this.emit(); });
     socket.on("posters", (p: PosterView[]) => { this.posterList = p; this.emit(); });
     socket.on("posters:latest", (p: PosterLatest[]) => { this.posterLatest = p; this.emit(); });
+    socket.on("pg:feed", (p: PgFeed) => { this.pgFeed = p; this.emit(); });
+    socket.on("pg:newest", (n: number) => { this.pgNewest = n; this.emit(); });
     socket.on("guestbook", (p: GuestbookView) => { this.guestbook = p; this.emit(); });
     socket.on("table:info", (p: TableInfo | null) => { this.table = p; this.emit(); });
     socket.on("locks", (p: string[]) => { this.locks = p; this.emit(); });
@@ -346,6 +353,13 @@ export class NetClient {
       xhr.send(file);
     });
   }
+
+  // ------------------------------------------------------------ Pixelgram
+  /** Where a Pixelgram picture is served from (by its random id; nothing in the address says who posted it). */
+  pgImageUrl(id: string) { return `${this.serverBase()}/pixelgram/${id}`; }
+  pgCall<T = object>(event: PgEvent, payload?: unknown): Promise<Ack<T>> { return this.request<T>(event, payload, "Pixelgram didn't answer. Try again."); }
+  async pgOpen() { const r = await this.pgCall<{ feed: PgFeed }>("pg:join"); if (r.ok) { this.pgFeed = r.feed; this.emit(); } return r; }
+  pgClose() { if (!this.closed) this.socket.emit("pg:leave"); }
 
   private request<T>(event: string, payload: unknown, timeoutMsg: string): Promise<Ack<T>> {
     return new Promise((resolve) => {

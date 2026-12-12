@@ -13,6 +13,7 @@ import { cleanInventory, type Inventory } from "../src/shared/mart.ts";
 import { cleanHome, emptyHome, type HomeRecord } from "../src/shared/decor.ts";
 import { isPackedSprite, type PackedSprite } from "../src/shared/rooftop.ts";
 import { MEDIA_FILE_RE, POSTER_LIMITS, POSTER_TYPES } from "../src/shared/posters.ts";
+import { PG_IMG_ID_RE, PG_LIMITS, PG_MIMES, PG_REACTIONS } from "../src/shared/pixelgram.ts";
 import { SPORTS, type Sport } from "../src/shared/sports.ts";
 import type { Leg, MarketKind } from "../src/shared/sportsbook.ts";
 import { freshExchange, sanitizeExchange, type ExchangeRecord } from "./exchangeData.ts";
@@ -43,6 +44,12 @@ export type SbTicketRecord = {
 };
 /** Poster Wall: the media itself lives in a file on disk (see posters.ts); this is everything about it that is saved in the data file. */
 export type PosterCommentRecord = { id: string; by: string; name: string; text: string; at: number };
+/** Pixelgram: a post or a 24h story. `by` and the keys of `reactions` / the entries of `likes`, `reports` and comments' `by` are private player keys: they never leave the server. */
+export type PgCommentRecord = { id: string; by: string; text: string; at: number };
+export type PgRecord = {
+  id: string; by: string; kind: "post" | "story"; mime: string; data: string; caption: string; loc: string; at: number;
+  likes: string[]; comments: PgCommentRecord[]; reactions: Record<string, string>; reports: string[]; hidden: boolean;
+};
 export type PosterRecord = { id: string; owner: string; author: string; caption: string; kind: "image" | "video"; mime: string; file: string; size: number; at: number; likes: string[]; comments: PosterCommentRecord[] };
 export type PolaroidRecord = { id: string; ts: number; by: string; people: { name: string; sprite: PackedSprite }[] };
 
@@ -118,6 +125,9 @@ export interface Repository {
   // the Poster Wall (newest first)
   listPosters(): PosterRecord[];
   setPosters(list: PosterRecord[]): void;
+  // Pixelgram (newest first; posts and stories together)
+  listPixelgram(): PgRecord[];
+  setPixelgram(list: PgRecord[]): void;
   // the hourly lottery: pending tickets and recent draws
   listLotteryTickets(): LotteryTicketRecord[];
   setLotteryTickets(t: LotteryTicketRecord[]): void;
@@ -154,6 +164,7 @@ export type PersistedData = {
   wishes: WishRecord[];
   polaroids: PolaroidRecord[];
   posters: PosterRecord[];
+  pixelgram: PgRecord[];
   lotteryTickets: LotteryTicketRecord[];
   lotteryDraws: LotteryDrawRecord[];
   sbTickets: SbTicketRecord[];
@@ -165,7 +176,7 @@ export type PersistedData = {
 
 export const emptyData = (): PersistedData => ({
   version: 1, rumours: [], rumourLikes: {}, guestbook: [], guestbookDays: {}, outfits: {}, votes: [],
-  wallets: {}, inventories: {}, homes: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], posters: [], lotteryTickets: [], lotteryDraws: [], sbTickets: [], sbHistory: [], exchange: freshExchange(), accounts: {}, sessions: {},
+  wallets: {}, inventories: {}, homes: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], posters: [], pixelgram: [], lotteryTickets: [], lotteryDraws: [], sbTickets: [], sbHistory: [], exchange: freshExchange(), accounts: {}, sessions: {},
 });
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -234,6 +245,17 @@ export function sanitizeData(raw: unknown): PersistedData {
     out.posters.push({ id: p.id, owner: p.owner, author: p.author.slice(0, 60), caption: p.caption.slice(0, 600), kind: p.kind, mime: p.mime, file: p.file, size: p.size, at: p.at, likes: [...new Set(likes)], comments });
   }
   out.posters = out.posters.slice(0, POSTER_LIMITS.maxPosters);
+  const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+  for (const r of list(raw.pixelgram)) { // Pixelgram: only well-formed records survive a restart (a damaged file can't smuggle in a bad picture or type)
+    if (!isObj(r) || !isStr(r.id) || !PG_IMG_ID_RE.test(r.id) || !isStr(r.by) || (r.kind !== "post" && r.kind !== "story") || !isStr(r.mime) || !(PG_MIMES as readonly string[]).includes(r.mime)) continue;
+    if (!isStr(r.data) || !B64.test(r.data) || r.data.length > Math.ceil((PG_LIMITS.imageBytes * 4) / 3) + 4 || !isStr(r.caption) || !isStr(r.loc) || !isNum(r.at)) continue;
+    const comments: PgCommentRecord[] = [];
+    for (const c of list(r.comments)) if (isObj(c) && isStr(c.id) && isStr(c.by) && isStr(c.text) && isNum(c.at) && comments.length < PG_LIMITS.commentsPer) comments.push({ id: c.id, by: c.by, text: c.text.slice(0, 400), at: c.at });
+    const reactions: Record<string, string> = {};
+    if (isObj(r.reactions)) for (const [who, e] of Object.entries(r.reactions)) if (isStr(e) && (PG_REACTIONS as readonly string[]).includes(e)) reactions[who] = e;
+    out.pixelgram.push({ id: r.id, by: r.by, kind: r.kind, mime: r.mime, data: r.data, caption: r.caption.slice(0, 600), loc: r.loc.slice(0, 60), at: r.at, likes: [...new Set(list(r.likes).filter(isStr))].slice(0, 5000), comments, reactions, reports: [...new Set(list(r.reports).filter(isStr))].slice(0, 100), hidden: r.hidden === true });
+  }
+  out.pixelgram = out.pixelgram.slice(0, PG_LIMITS.maxPosts + PG_LIMITS.maxStories);
   const isPick = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 1000;
   for (const t of list(raw.lotteryTickets)) {
     if (isObj(t) && isStr(t.id) && isStr(t.clientId) && isStr(t.name) && isPick(t.pick) && isNum(t.drawAt)) out.lotteryTickets.push({ id: t.id, clientId: t.clientId, name: t.name, pick: t.pick, drawAt: t.drawAt, boughtAt: isNum(t.boughtAt) ? t.boughtAt : 0 });
@@ -389,6 +411,8 @@ export class MemoryRepository implements Repository {
     if (this.data.polaroids.length > cap) this.data.polaroids.length = cap;
     this.changed();
   }
+  listPixelgram() { return this.data.pixelgram; }
+  setPixelgram(list: PgRecord[]) { this.data.pixelgram = list; this.changed(); }
   listPosters() { return this.data.posters; }
   setPosters(list: PosterRecord[]) { this.data.posters = list; this.changed(); }
   listLotteryTickets() { return this.data.lotteryTickets; }
