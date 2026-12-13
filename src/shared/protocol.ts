@@ -495,6 +495,8 @@ export interface ClientToServer {
   "pgm:join": (ack: (r: Ack<{ view: PgmView }>) => void) => void;
   "pgm:leave": (ack: (r: Ack) => void) => void;
   "pgm:act": (p: { a: string }) => void;
+  "pgm:skip": (ack: (r: Ack) => void) => void;
+  "pgm:return": (ack: (r: Ack) => void) => void;
 }
 
 /** The Poster Wall requests (the file bytes themselves go over HTTP, see server/app.ts). */
@@ -513,7 +515,7 @@ export const ROOFTOP_EVENTS = ["roast:start", "roast:pull", "stars:join", "stars
 export type RooftopEvent = (typeof ROOFTOP_EVENTS)[number];
 
 /** The Pixel Games requests the server routes to the PixelGames class (see server/pixelgames.ts). */
-export const PGM_EVENTS = ["pgm:open", "pgm:close", "pgm:join", "pgm:leave", "pgm:act"] as const;
+export const PGM_EVENTS = ["pgm:open", "pgm:close", "pgm:join", "pgm:leave", "pgm:act", "pgm:skip", "pgm:return"] as const;
 export type PgmEvent = (typeof PGM_EVENTS)[number];
 
 /** The boxing club requests the server routes to the Boxing class (see server/boxing.ts). */

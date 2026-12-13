@@ -332,6 +332,10 @@ export class NetClient {
   pgmCall<T = object>(event: PgmEvent, payload?: unknown): Promise<Ack<T>> {
     return this.request<T>(event, payload, "The Vault Circuit didn't answer. Try again.");
   }
+  /** Press Return to Lobby after the finale: the server drops your seat, and the answer (the lobby as you now see it) replaces the local state so no overlay can stay up. */
+  async pgmReturn() { const r = await this.pgmCall<{ view: PgmView }>("pgm:return"); if (r.ok && r.view) { this.pgm = r.view; this.emit(); } return r; }
+  /** Ask the server for the real tournament state (a safety net if a push was missed). */
+  async pgmResync() { const r = await this.pgmCall<{ view: PgmView }>("pgm:open"); if (r.ok && r.view) { this.pgm = r.view; this.emit(); } return r; }
   /** A button press in a Pixel Games round (fire-and-forget: the server decides what it does). */
   sendPgmAct(a: string) { if (!this.closed) this.socket.emit("pgm:act", { a }); }
   /** Your held buttons in the ring (fire-and-forget; only sent when they change). */

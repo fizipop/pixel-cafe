@@ -1,7 +1,7 @@
 // Pixel Games: the Vault Circuit tournament. Pure rules (no sockets, no wallet): the economy numbers, the rank-based point split and the
 // ten-game catalogue. The server (server/pixelgames.ts) runs everything; the browser only draws what it is sent and sends button presses.
 //
-// Lore (original): beneath Bean Street sleeps the Vault Circuit, a ring of ten neon trials built by the Architect. Contenders ("runners") pay a
+// Lore (original): beneath the city sleeps the Vault Circuit, a ring of ten neon trials built by the Architect. Contenders ("runners") pay a
 // 100-Bean entry to the Vault, play ten rounds, and the runner with the most Circuit Points after Round 10 is crowned Vault Champion and
 // takes the 10,000-Bean purse. Beans are the cafe's fictional, non-purchasable, non-redeemable token. There is nothing cafe-related in the trials.
 
@@ -20,7 +20,7 @@ export const PG_COLORS = ["#58e1ff", "#c07aff", "#ff8a4a", "#ffd23f", "#7dff9b",
 export const PG_LORE = {
   place: "The Vault Circuit",
   host: "The Architect",
-  intro: "Beneath Bean Street, the Architect keeps a ring of ten neon trials. Pay the 100-Bean entry, outlast the circuit, and the Vault opens for one champion.",
+  intro: "Beneath the city, the Architect keeps a ring of ten neon trials. Pay the 100-Bean entry, outlast the circuit, and the Vault opens for one champion.",
 };
 
 /** Per-rank weights for `n` runners: squares, so first place is worth clearly more than second but last still earns a little. */
@@ -83,22 +83,20 @@ export function pickChampion(points: readonly number[], lastRound: readonly numb
 }
 
 export type PgGameId = "freeze" | "collapse" | "hotcore" | "overclock" | "lasers" | "heist" | "mirror" | "surge" | "sabotage" | "core";
-/** How a round is controlled: "tap" (one big button), "dpad" (four directions), "dpad+tap", "codes" (six symbol keys), "nodes" (3x3 pads), "tap+sab" (run and sabotage). */
-export type PgControls = "tap" | "dpad" | "codes" | "nodes" | "tap+sab";
-export type PgGameInfo = { id: PgGameId; name: string; icon: string; rule: string; ms: number; controls: PgControls };
+export type PgGameInfo = { id: PgGameId; name: string; icon: string; rule: string; ms: number; /** three short "key moves" shown in the round preview */ tips: [string, string, string] };
 
 /** The ten trials, in the order they are played. `ms` is the round timer. */
 export const PG_GAMES: readonly PgGameInfo[] = [
-  { id: "freeze", name: "Signal Freeze", icon: "🚦", ms: 30_000, controls: "tap", rule: "Mash ADVANCE while the signal is GO. When it flips to FREEZE, stop: a tap on freeze throws you back and stuns you." },
-  { id: "collapse", name: "Grid Collapse", icon: "🧊", ms: 40_000, controls: "dpad", rule: "Tiles flash, then fall away. Step onto a tile that is staying. Last runner standing scores the most." },
-  { id: "hotcore", name: "Hot Core", icon: "☢️", ms: 45_000, controls: "tap", rule: "The core is burning one runner. Mash CHARGE to pass it on before the fuse ends. Whoever holds it at the blast is out." },
-  { id: "overclock", name: "Overclock Tug", icon: "⚡", ms: 20_000, controls: "tap", rule: "Tap inside the glowing pulse window for +3. Tapping outside it costs 1, so wait for the beat." },
-  { id: "lasers", name: "Laser Labyrinth", icon: "🔴", ms: 40_000, controls: "dpad", rule: "Climb the rows. Beams sweep sideways: step in a gap, never into a beam. A zap drops you two rows." },
-  { id: "heist", name: "Vault Heist", icon: "🔐", ms: 50_000, controls: "codes", rule: "Crack the 4-symbol vault code (all different). Each guess shows how many are right and how many are misplaced. Fewer guesses, faster crack, more points." },
-  { id: "mirror", name: "Mirror Sequence", icon: "🪞", ms: 40_000, controls: "dpad", rule: "Watch the arrows, then enter them reversed: up for down, left for right. Three slips and you are out." },
-  { id: "surge", name: "Surge Blitz", icon: "💥", ms: 30_000, controls: "nodes", rule: "Nodes surge for a moment. The first runner to hit one claims it. Tapping a dark node costs a point." },
-  { id: "sabotage", name: "Sabotage Lane", icon: "🛠️", ms: 30_000, controls: "tap+sab", rule: "Race down the lane. Spend a sabotage charge to freeze the runner just ahead of you." },
-  { id: "core", name: "Final Core", icon: "🔆", ms: 35_000, controls: "tap", rule: "Everyone charges the core. The runner with the most charge holds it, and holding earns the score. Charge fades fast." },
+  { id: "freeze", name: "Signal Freeze", icon: "🚦", ms: 30_000, rule: "Sprint on GO, freeze on FREEZE. Dash with stamina, ride boost pads on risky lanes, and don't fall for the Architect's fake scans.", tips: ["ADVANCE on GO only", "DASH burns stamina for +6", "Lane 3 pays big but has traps"] },
+  { id: "collapse", name: "Grid Collapse", icon: "🧊", ms: 40_000, rule: "Tiles crack, then shatter. Dash to knock rivals back, and keep to the middle as the outer rings crumble.", tips: ["Cracked tiles break on the next hit", "DASH shatters the tile you leave", "Outer rings fall at 12s and 26s"] },
+  { id: "hotcore", name: "Hot Core", icon: "☢️", ms: 45_000, rule: "Mash CHARGE to pass the burning core. Dash to steal it, PARRY to bounce a thief, and watch the fuse arc: overtime surges.", tips: ["CHARGE to pass it on", "STEAL grabs it from the holder", "PARRY stuns anyone who steals"] },
+  { id: "overclock", name: "Overclock Tug", icon: "⚡", ms: 20_000, rule: "Lock the sweeping needle in the green for points and the gold for Overdrive. Streaks multiply; misses cost. ZAP the leader's needle.", tips: ["Gold = 5, green = 2, miss = -2", "Every 3 hits raises the multiplier", "ZAP makes the leader's needle jitter"] },
+  { id: "lasers", name: "Laser Labyrinth", icon: "🔴", ms: 40_000, rule: "Climb the rows through sweeping beams. PHASE to slip through a beam, and grab Data Shards in the risky corners.", tips: ["Step into the gaps", "PHASE gives 0.6s of immunity", "Corner shards are worth 150"] },
+  { id: "heist", name: "Vault Heist", icon: "🔐", ms: 50_000, rule: "Grab cores, then bank them on an extraction pad. Each core slows you, and rivals can bump-steal what you carry.", tips: ["Pick up cores by walking onto them", "Bank on a glowing end pad", "Bump a carrier to steal a core"] },
+  { id: "mirror", name: "Mirror Sequence", icon: "🪞", ms: 40_000, rule: "Watch the neon arrows, then enter them reversed. From wave 5, red decoy flashes must be skipped. Fast clears earn a bonus.", tips: ["Up becomes down, left becomes right", "Ignore the red decoys", "Quick answers score extra"] },
+  { id: "surge", name: "Surge Blitz", icon: "💥", ms: 30_000, rule: "Dodge telegraphed plasma strikes and collect charge cells. JUMP to dodge, and your landing shockwave breaks nearby strikes and staggers rivals.", tips: ["Orange tiles are about to be struck", "JUMP is a dodge with a shockwave", "Charge cells are worth 10"] },
+  { id: "sabotage", name: "Sabotage Lane", icon: "🛠️", ms: 30_000, rule: "Sprint a three-lane track, dodge obstacles, and run over switches to drop barriers in front of your rivals.", tips: ["Change lanes to dodge obstacles", "Switches drop a barrier for rivals", "Barriers hit once and fade"] },
+  { id: "core", name: "Final Core", icon: "🔆", ms: 35_000, rule: "Stand near the core and charge it to hold it. Dodge laser lines as the arena shrinks. Overtime holds count double.", tips: ["Charge only inside the inner ring", "Laser lines stun and drain you", "Outer rings fall at 10s and 28s"] },
 ];
 
 export const pgGame = (round: number): PgGameInfo => PG_GAMES[Math.max(0, Math.min(PG_GAMES.length - 1, round - 1))];
@@ -106,18 +104,24 @@ export const pgGame = (round: number): PgGameInfo => PG_GAMES[Math.max(0, Math.m
 // ------------------------------------------------------------------------------------------------ what goes over the wire
 /** One seat as everyone in the tournament sees it. Callsigns and numbers only: never a login name, an account id, a device id or a socket id. */
 export type PgSeatView = { cs: string; color: string; pts: number; last: number | null; you: boolean; online: boolean; out: boolean; hist: number[] };
-export type PgPhase = "lobby" | "intro" | "play" | "result" | "final";
+export type PgPhase = "lobby" | "prologue" | "intro" | "play" | "result" | "final";
+/** True while the arena overlay should cover the cafe: you hold a seat in a tournament that is not just a lobby. Everything else (scene input, HUD, movement) is normal. */
+export const pgmOverlayActive = (v: PgmView | null | undefined): boolean => !!v && v.you !== null && v.phase !== "lobby";
+
 export type PgmView = {
   phase: PgPhase;
   fee: number; payout: number; rounds: number; roundPoints: number; totalPoints: number; min: number; max: number;
   /** Lobby: how many are in, when it starts (ms from now, or null while waiting for a second runner) and whether you are one of them. */
-  lobby: { count: number; startsInMs: number | null; youIn: boolean; closed: boolean };
+  lobby: { count: number; startsInMs: number | null; youIn: boolean; closed: boolean; /** you entered while the last tournament was wrapping up: you open the next lobby */ queued: boolean };
   you: number | null;
   seats: PgSeatView[];
   round: number;
   game: PgGameInfo | null;
-  /** Milliseconds left in this phase. */
+  /** Milliseconds left in this phase, and how long the phase is in all. */
   left: number;
+  phaseMs: number;
+  /** Cutscene phases can be skipped early once every runner who is still here presses Skip: how many have, how many are needed, and whether you did. */
+  skip: { have: number; need: number; you: boolean };
   /** The live round (phase "play"), drawn from `game.id`. */
   play: Record<string, unknown> | null;
   champion: { cs: string; you: boolean; payout: number } | null;

@@ -15,7 +15,7 @@ import { PG_CHAMPION_PAYOUT, PG_ENTRY_FEE, PG_GAMES, PG_ROUNDS, PG_ROUND_POINTS,
 
 type Msg = { ev: string; p: any };
 const pixels = Array.from({ length: 1024 }, (_, i) => (i % 7 === 0 ? "#ff0000" : ""));
-const TIMING = { fillMs: 1000, soloMs: 5000, fullMs: 300, introMs: 200, resultMs: 200, finalMs: 400, offlineAbortMs: 3000 };
+const TIMING = { fillMs: 1000, soloMs: 5000, fullMs: 300, prologueMs: 300, introMs: 200, resultMs: 200, finalMs: 400, offlineAbortMs: 3000 };
 
 function setup(repo: Repository = new MemoryRepository(), t0 = Date.UTC(2026, 11, 13, 12, 0, 0)) {
   const clock = { t: t0 };
@@ -35,7 +35,7 @@ function setup(repo: Repository = new MemoryRepository(), t0 = Date.UTC(2026, 11
   const eco = () => Object.fromEntries(room.arcade.wallets.economy.rows(new Date(clock.t).toISOString().slice(0, 10)).map((r) => [r.source, r]));
   return { room, clock, add, pg, beans, advance, last, logs, eco };
 }
-const ACT: Record<string, string> = { freeze: "tap", collapse: "r", hotcore: "tap", overclock: "tap", lasers: "u", heist: "g0123", mirror: "u", surge: "n4", sabotage: "run", core: "tap" };
+const ACT: Record<string, string> = { freeze: "tap", collapse: "r", hotcore: "tap", overclock: "tap", lasers: "u", heist: "r", mirror: "u", surge: "r", sabotage: "run", core: "tap" };
 
 /** Run a whole tournament; `players` mash their game's button, the rest idle. Returns the per-round point snapshots seen from the first runner. */
 function playAll(s: ReturnType<typeof setup>, socks: string[], mashers: string[]) {
@@ -109,6 +109,8 @@ test("a lobby that never fills past one runner cancels and refunds; two runners 
   assert.equal(s.last("a").phase, "lobby");
   assert.ok(s.last("a").lobby.startsInMs! > 0 && s.last("a").lobby.startsInMs! <= TIMING.fillMs);
   s.advance(TIMING.fillMs);
+  assert.equal(s.last("a").phase, "prologue", "the Vault descent cutscene comes first");
+  s.advance(TIMING.prologueMs);
   assert.equal(s.last("a").phase, "intro");
   assert.equal(s.last("a").round, 1);
   assert.equal(s.last("a").game!.id, "freeze");
@@ -121,6 +123,8 @@ test("a full lobby of 10 starts quickly; 10 runners share exactly 500 points a r
   const socks = Array.from({ length: 10 }, (_, i) => `r${i}`);
   for (const k of socks) { s.add(k); assert.equal(s.pg(k, "pgm:join").ok, true); }
   s.advance(TIMING.fullMs);
+  assert.equal(s.last("r0").phase, "prologue");
+  s.advance(TIMING.prologueMs);
   assert.equal(s.last("r0").phase, "intro");
   const { rounds } = playAll(s, socks, ["r0", "r1"]);
   assert.equal(rounds.length, PG_ROUNDS);
@@ -169,13 +173,13 @@ test("anti-cheat: you can't send a score, press buttons you don't have, act outs
   s.pg("outsider", "pgm:open");
   s.pg("a", "pgm:join"); s.pg("b", "pgm:join");
   s.pg("outsider", "pgm:act", { a: "tap" }); // lobby: nothing happens
-  s.advance(TIMING.fillMs + TIMING.introMs / 2);
+  s.advance(TIMING.fillMs + TIMING.prologueMs + TIMING.introMs / 2);
   assert.equal(s.last("a").phase, "intro");
   s.pg("a", "pgm:act", { a: "tap" }); // intro: no live round yet
   s.advance(TIMING.introMs);
   assert.equal(s.last("a").phase, "play");
   const before = (s.last("a").play as any).dist.slice();
-  for (const bad of [{ a: "score" }, { a: 999 }, { a: { x: 1 } }, { score: 99999 }, { a: "tap".repeat(50) }, { a: "g0123" }, null, "tap"]) s.pg("a", "pgm:act", bad);
+  for (const bad of [{ a: "score" }, { a: 999 }, { a: { x: 1 } }, { score: 99999 }, { a: "tap".repeat(50) }, { a: "dash\n" }, null, "tap"]) s.pg("a", "pgm:act", bad);
   s.pg("outsider", "pgm:act", { a: "tap" });
   s.advance(100);
   assert.deepEqual((s.last("a").play as any).dist.map((x: number) => x), before.map((x: number) => x), "nothing invalid moved anyone");
@@ -307,4 +311,144 @@ test("accounts: a guest starts with 1,000 Beans through the real signup path", (
   const who = accounts.verify(g.token)!;
   const j: any = room.join({ id: "s", emit() {}, emitVolatile() {} } as Conn, { name: "x", pixels } as any, { accountId: who.accountId, admin: false });
   assert.equal(j.init.beans, 1000);
+});
+
+// ------------------------------------------------------------------------------------------------ cutscenes, skip, and the return to lobby
+const startTwo = (s: ReturnType<typeof setup>) => { s.add("a"); s.add("b"); s.pg("a", "pgm:join"); s.pg("b", "pgm:join"); s.advance(TIMING.fillMs); };
+
+test("cutscene flow: prologue, then intro / play / result for each round, all timed by the server; the view says how long each phase lasts", () => {
+  const s = startTwo2();
+  function startTwo2() { const x = setup(); startTwo(x); return x; }
+  const seen: string[] = [];
+  let lastPhase = "";
+  for (let g = 0; g < 20_000 && s.last("a").phase !== "final"; g++) {
+    s.advance(50);
+    const v = s.last("a");
+    if (v.phase + v.round !== lastPhase) { lastPhase = v.phase + v.round; seen.push(v.phase + ":" + v.round); }
+  }
+  assert.deepEqual(seen.slice(0, 5), ["prologue:0", "intro:1", "play:1", "result:1", "intro:2"]);
+  assert.equal(seen.filter((x) => x.startsWith("play")).length, PG_ROUNDS);
+  assert.equal(seen.filter((x) => x.startsWith("result")).length, PG_ROUNDS);
+  assert.equal(seen[seen.length - 1], "final:10", "round 10's result leads straight into the finale");
+  assert.equal(s.last("a").phaseMs > 0, true);
+});
+
+test("the prologue shows the stakes (100 in, 10,000 out), and the result carries rank swings and the round's 500-point tally", () => {
+  const s = setup(); startTwo(s);
+  const v = s.last("a");
+  assert.equal(v.phase, "prologue"); assert.equal(v.fee, 100); assert.equal(v.payout, 10_000); assert.equal(v.totalPoints, 5000); assert.equal(v.seats.length, 2);
+  assert.equal(v.phaseMs, TIMING.prologueMs);
+  while (s.last("a").phase !== "result") s.advance(50);
+  const res = s.last("a").play as any;
+  assert.equal(res.gain.reduce((a: number, b: number) => a + b, 0), PG_ROUND_POINTS);
+  assert.deepEqual(Object.keys(res.facts).sort(), ["climber", "faller", "gap", "leader", "leaderChanged", "upset", "winner"]);
+  assert.equal(res.before.length, 2); assert.equal(res.after.length, 2); assert.equal(res.tot.reduce((a: number, b: number) => a + b, 0), PG_ROUND_POINTS);
+});
+
+test("skip: it needs every online runner, ends the cutscene early, and can't be used to skip a live round", () => {
+  const s = setup(); startTwo(s);
+  assert.equal(s.last("a").skip.need, 2); assert.equal(s.last("a").skip.have, 0);
+  assert.equal(s.pg("a", "pgm:skip").ok, true);
+  assert.equal(s.last("a").skip.you, true); assert.equal(s.last("a").skip.have, 1); assert.equal(s.last("b").skip.you, false);
+  assert.equal(s.last("a").phase, "prologue", "one skip is not enough");
+  s.pg("b", "pgm:skip");
+  assert.equal(s.last("a").phase, "intro", "everyone skipped: on to Round 1 at once");
+  assert.equal(s.last("a").skip.have, 0, "the skip count resets for the next scene");
+  s.pg("a", "pgm:skip"); s.pg("b", "pgm:skip");
+  assert.equal(s.last("a").phase, "play", "the preview can be skipped too");
+  s.pg("a", "pgm:skip"); s.pg("b", "pgm:skip");
+  assert.equal(s.last("a").phase, "play", "never during a round");
+  assert.equal(s.pg("outsiderless", "pgm:skip").ok, false);
+});
+
+test("return to lobby: the finale ends on its own timer, tears the tournament down, and the lobby is immediately reusable", () => {
+  const s = setup(); startTwo(s);
+  const { final } = playAll(s, ["a", "b"], ["a"]);
+  assert.equal(final.phase, "final");
+  s.advance(TIMING.finalMs + 200);
+  const v = s.last("a");
+  assert.equal(v.phase, "lobby"); assert.equal(v.you, null, "no seat, so no overlay"); assert.equal(v.play, null); assert.equal(v.champion, null); assert.equal(v.round, 0);
+  assert.equal(s.room.pixelgames.status.phase, "lobby");
+  assert.equal(s.room.pixelgames.status.simLive, false, "no ghost match is left running");
+  assert.equal(s.room.arcade.wallets.economy.rows(new Date(s.clock.t).toISOString().slice(0, 10)).length > 0, true);
+  // queue again straight away
+  const before = s.beans("client_a");
+  assert.equal(s.pg("a", "pgm:join").ok, true);
+  assert.equal(s.beans("client_a"), before - PG_ENTRY_FEE);
+  assert.equal(s.last("a").lobby.count, 1);
+});
+
+test("return to lobby: pressing the button frees you instantly, the others still watch, and when every runner has returned the lobby opens at once", () => {
+  const s = setup(); startTwo(s);
+  playAll(s, ["a", "b"], ["a"]);
+  const r = s.pg("a", "pgm:return");
+  assert.equal(r.ok, true); assert.equal(r.view.you, null); assert.equal(r.view.phase, "final", "the finale is still on for b");
+  assert.equal(s.last("b").phase, "final");
+  assert.equal(s.pg("a", "pgm:return").ok, true, "pressing it twice is harmless");
+  s.pg("b", "pgm:return");
+  assert.equal(s.last("b").phase, "lobby", "all returned: no waiting for the timer");
+  assert.equal(s.last("b").you, null);
+  assert.equal(s.pg("a", "pgm:return").ok, true, "and pressing it in the lobby is harmless");
+  assert.equal(s.room.pixelgames.status.phase, "lobby");
+});
+
+test("return to lobby: can't be used mid-tournament to leave for free", () => {
+  const s = setup(); startTwo(s);
+  const r = s.pg("a", "pgm:return");
+  assert.equal(r.ok, false);
+  assert.equal(s.last("a").you, 0, "still seated");
+  assert.equal(s.beans("client_a"), START_BEANS - PG_ENTRY_FEE);
+});
+
+test("a second tournament right after the first runs cleanly: fresh points, fresh escrow, and a second 10,000 purse", () => {
+  const s = setup(); startTwo(s);
+  const one = playAll(s, ["a", "b"], ["a", "b"]);
+  const champ1 = one.final.champion!.cs;
+  s.advance(TIMING.finalMs + 200);
+  assert.equal(s.last("a").phase, "lobby");
+  const total1 = s.beans("client_a") + s.beans("client_b");
+  assert.equal(total1, 2 * START_BEANS - 2 * PG_ENTRY_FEE + PG_CHAMPION_PAYOUT);
+  s.pg("a", "pgm:join"); s.pg("b", "pgm:join"); s.advance(TIMING.fillMs);
+  assert.equal(s.last("a").phase, "prologue");
+  assert.deepEqual(s.last("a").seats.map((x) => x.pts), [0, 0], "points start again from zero");
+  const two = playAll(s, ["a", "b"], ["a", "b"]);
+  assert.equal(two.final.seats.reduce((x, y) => x + y.pts, 0), PG_TOTAL_POINTS);
+  assert.ok(typeof champ1 === "string");
+  s.advance(TIMING.finalMs + 200);
+  assert.equal(s.beans("client_a") + s.beans("client_b"), 2 * START_BEANS - 4 * PG_ENTRY_FEE + 2 * PG_CHAMPION_PAYOUT);
+  assert.deepEqual(s.room.arcade.wallets.economy.rows(new Date(s.clock.t).toISOString().slice(0, 10)).filter((x) => x.source === "pixelgames.win").map((x) => x.in), [2 * PG_CHAMPION_PAYOUT]);
+});
+
+test("joining during the finale queues you (fee paid, escrowed) and seats you the moment the lobby reopens; leaving the queue refunds", () => {
+  const s = setup(); startTwo(s); s.add("c"); s.add("d");
+  playAll(s, ["a", "b"], ["a"]);
+  assert.equal(s.pg("c", "pgm:open").view.lobby.queued, false);
+  assert.equal(s.pg("c", "pgm:join").ok, true);
+  assert.equal(s.beans("client_c"), START_BEANS - PG_ENTRY_FEE);
+  assert.equal(s.pg("c", "pgm:open").view.lobby.queued, true); assert.equal(s.pg("c", "pgm:open").view.you, null);
+  assert.equal(s.pg("c", "pgm:join").ok, false, "no double entry");
+  s.pg("d", "pgm:join"); assert.equal(s.pg("d", "pgm:leave").ok, true);
+  assert.equal(s.beans("client_d"), START_BEANS, "leaving the queue refunds");
+  s.advance(TIMING.finalMs + 200);
+  const cv = s.pg("c", "pgm:open").view as PgmView;
+  assert.equal(cv.phase, "lobby"); assert.equal(cv.lobby.count, 1); assert.equal(cv.lobby.queued, false);
+  assert.equal(s.beans("client_c"), START_BEANS - PG_ENTRY_FEE, "still one fee, no second charge");
+  assert.equal(cv.lobby.startsInMs !== null || cv.lobby.count === 1, true);
+});
+
+test("a runner who disconnects during the finale is simply returned: no stuck seat, and the lobby still opens", () => {
+  const s = setup(); startTwo(s);
+  playAll(s, ["a", "b"], ["a"]);
+  s.room.leave("a"); s.room.leave("b");
+  s.advance(200);
+  assert.equal(s.room.pixelgames.status.phase, "lobby");
+  assert.equal(s.room.pixelgames.status.simLive, false);
+});
+
+test("a stale finale can't stick: if the client asks again after the lobby reopened, it just gets the lobby", () => {
+  const s = setup(); startTwo(s);
+  playAll(s, ["a", "b"], ["a"]);
+  s.advance(TIMING.finalMs + 300);
+  const r = s.pg("a", "pgm:open");
+  assert.equal(r.ok, true); assert.equal(r.view.phase, "lobby"); assert.equal(r.view.you, null);
 });

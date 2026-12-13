@@ -49,7 +49,10 @@ export default function PixelGamesApp({ net, flash }: { net: NetClient | null; f
             <ul className="space-y-0.5"><li>Entry: <b className="text-amber">{fmt(fee)} Beans</b> (refunded if the lobby cancels)</li><li>Each round shares <b>{view?.roundPoints ?? 500}</b> points by rank: {fmt(view?.totalPoints ?? 5000)} in all</li><li>Vault Champion takes <b className="text-amber">{fmt(payout)} Beans</b></li><li>Your Beans: <b>{fmt(beans)}</b></li></ul>
             {view?.note && <p className="border-2 border-amber bg-[#1b1530] p-2">{view.note}</p>}
             {view && view.phase !== "lobby" ? (
-              <p className="border-2 border-[#3a2d4d] p-2 text-latte" data-testid="pgm-live">{view.you !== null ? "Your tournament is live. Jump back into the arena." : `A tournament is underway (round ${view.round} of ${view.rounds}). The next lobby opens when it ends.`}</p>
+              <div className="space-y-2 border-2 border-[#3a2d4d] p-2 text-latte" data-testid="pgm-live">
+                <p>{view.you !== null ? "Your tournament is live. Jump back into the arena." : view.lobby.queued ? "You're queued for the next lobby. Your entry is paid and you'll be seated the moment it opens." : view.phase === "final" ? "The finale is wrapping up. Enter now to queue for the next lobby." : `A tournament is underway (round ${view.round} of ${view.rounds}). The next lobby opens when it ends.`}</p>
+                {view.you === null && (view.lobby.queued ? <button className="px-btn secondary !px-3 !py-1" disabled={busy} onClick={() => void act("pgm:leave")} data-testid="pgm-leave-queue">Leave the queue and get {fmt(fee)} back</button> : view.phase === "final" ? <button className="px-btn !px-3 !py-1" disabled={busy || beans < fee} onClick={() => void act("pgm:join")} data-testid="pgm-queue">{beans < fee ? `Need ${fmt(fee)} Beans` : `Queue for the next lobby (${fmt(fee)} Beans)`}</button> : null)}
+              </div>
             ) : (
               <div className="border-2 border-[#3a2d4d] p-2" data-testid="pgm-lobby">
                 <p>Runners in the lobby: <b className="text-amber" data-testid="pgm-count">{view?.lobby.count ?? 0}</b> / {view?.max ?? 10}</p>
