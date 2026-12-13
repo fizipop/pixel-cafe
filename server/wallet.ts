@@ -15,8 +15,11 @@ export class Wallets {
 
   private repo: Repository;
   private now: () => number;
+  private startBeans: number;
 
-  constructor(repo: Repository, now: () => number) {
+  /** `startBeans` is what a brand-new wallet gets (START_BEANS; only tests that need small, exact balances pass something else). */
+  constructor(repo: Repository, now: () => number, startBeans = START_BEANS) {
+    this.startBeans = startBeans;
     this.repo = repo;
     this.now = now;
     this.economy = new EconomyLog(now);
@@ -29,7 +32,7 @@ export class Wallets {
       if (cur.name !== name) this.repo.setWallet(clientId, { ...cur, name });
       return cur.beans;
     }
-    const start = Math.max(START_BEANS, Math.min(SEED_MAX, Math.floor(Number.isFinite(seed) ? seed : 0)));
+    const start = Math.max(this.startBeans, Math.min(SEED_MAX, Math.floor(Number.isFinite(seed) ? seed : 0)));
     this.repo.setWallet(clientId, { beans: start, name, topupDay: "", updated: this.now() });
     this.economy.record("start", "in", start);
     return start;

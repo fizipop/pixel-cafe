@@ -108,6 +108,10 @@ export interface Repository {
   getWallet(clientId: string): WalletRecord | undefined;
   setWallet(clientId: string, w: WalletRecord): void;
   listWallets(): { clientId: string; wallet: WalletRecord }[];
+  // Pixel Games: entry fees held for a tournament that has not finished (refunded if the server restarts first)
+  getPgEscrow(clientId: string): number;
+  setPgEscrow(clientId: string, beans: number): void; // 0 clears it
+  listPgEscrow(): { clientId: string; beans: number }[];
   // Yes Frills & Beyond: what each device owns and how their private room is laid out
   getHome(clientId: string): HomeRecord;
   setHome(clientId: string, h: HomeRecord): void;
@@ -155,6 +159,7 @@ export type PersistedData = {
   outfits: Record<string, OutfitRecord>; // by client id
   votes: VoteRecord[];
   wallets: Record<string, WalletRecord>;
+  pgEscrow: Record<string, number>;
   inventories: Record<string, Inventory>;
   homes: Record<string, HomeRecord>;
   penguin: Record<string, ScoreRecord>;
@@ -177,7 +182,7 @@ export type PersistedData = {
 
 export const emptyData = (): PersistedData => ({
   version: 1, rumours: [], rumourLikes: {}, guestbook: [], guestbookDays: {}, outfits: {}, votes: [],
-  wallets: {}, inventories: {}, homes: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], posters: [], pixelgram: [], lotteryTickets: [], lotteryDraws: [], sbTickets: [], sbHistory: [], exchange: freshExchange(), accounts: {}, sessions: {},
+  wallets: {}, pgEscrow: {}, inventories: {}, homes: {}, penguin: {}, moon: {}, drift: {}, beat: {}, fighter: {}, wishes: [], polaroids: [], posters: [], pixelgram: [], lotteryTickets: [], lotteryDraws: [], sbTickets: [], sbHistory: [], exchange: freshExchange(), accounts: {}, sessions: {},
 });
 
 const isStr = (v: unknown): v is string => typeof v === "string";
@@ -220,6 +225,7 @@ export function sanitizeData(raw: unknown): PersistedData {
       }
     }
   }
+  if (isObj(raw.pgEscrow)) for (const [id, n] of Object.entries(raw.pgEscrow)) if (isNum(n) && n > 0) out.pgEscrow[id] = Math.min(1_000_000, Math.floor(n));
   for (const board of BOARD_IDS) {
     const src = raw[board];
     if (!isObj(src)) continue;
@@ -385,6 +391,12 @@ export class MemoryRepository implements Repository {
     this.changed();
   }
   listWallets() { return Object.entries(this.data.wallets).map(([clientId, wallet]) => ({ clientId, wallet })); }
+  getPgEscrow(clientId: string) { return Object.hasOwn(this.data.pgEscrow, clientId) ? this.data.pgEscrow[clientId] : 0; }
+  setPgEscrow(clientId: string, beans: number) {
+    if (beans > 0) this.data.pgEscrow[clientId] = Math.floor(beans); else delete this.data.pgEscrow[clientId];
+    this.changed();
+  }
+  listPgEscrow() { return Object.entries(this.data.pgEscrow).map(([clientId, beans]) => ({ clientId, beans })); }
   getInventory(clientId: string) { return { ...(Object.hasOwn(this.data.inventories, clientId) ? this.data.inventories[clientId] : {}) }; }
   setInventory(clientId: string, inv: Inventory) {
     if (Object.keys(inv).length) this.data.inventories[clientId] = { ...inv }; else delete this.data.inventories[clientId];

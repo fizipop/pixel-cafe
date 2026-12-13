@@ -36,10 +36,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ARCADE_XP_COOLDOWN_MS, BIG_WIN_BEANS, HANGOUT_MS, XP_ARCADE_BIG_WIN, XP_ARCADE_WIN, XP_HANGOUT, stageOf } from "../src/shared/pets.ts";
-import type { ArcadeEvent, BoxEvent, PartyEvent, RooftopEvent } from "../src/shared/protocol.ts";
+import type { ArcadeEvent, BoxEvent, PartyEvent, PgmEvent, RooftopEvent } from "../src/shared/protocol.ts";
 import { Arcade } from "./arcade.ts";
 import { Rooftop } from "./rooftop.ts";
 import { Boxing } from "./boxing.ts";
+import { PixelGames, type PgTiming } from "./pixelgames.ts";
 import { Party } from "./party.ts";
 import { BEANS_MAX, mulberry32 } from "../src/shared/arcade.ts";
 import { parseBeanAmount } from "../src/shared/betInput.ts";
@@ -91,6 +92,8 @@ export type RoomOptions = {
   exchangeRng?: () => number; // the exchange market's randomness (tests seed it)
   traders?: boolean; // run the twelve live-trading NPCs on Bean Street Exchange (server/index.ts turns it on)
   sports?: { matchMs?: number; breakMs?: number; mcRuns?: number; rng?: () => number }; // the sportsbook's pacing and randomness (tests run short, seeded matches)
+  startBeans?: number; // the balance of a brand-new wallet (default START_BEANS = 1,000; tests that count exact Beans pass a small one)
+  pixelGames?: Partial<PgTiming>; // Pixel Games lobby and round pacing (tests run it fast)
 };
 
 export const MAX_PLAYERS = 40;
@@ -120,6 +123,7 @@ export class Room {
   readonly arcade: Arcade;
   readonly rooftop: Rooftop;
   readonly boxing: Boxing;
+  readonly pixelgames: PixelGames;
   readonly party: Party;
   readonly mart: Mart;
   readonly flash: Flash;
@@ -153,6 +157,7 @@ export class Room {
     this.outfits = new OutfitBoard(this.repo, this.now);
     this.arcade = new Arcade(this.repo, {
       now: () => this.now(),
+      startBeans: opts.startBeans,
       rng: opts.rng ?? Math.random,
       emitTo: (id, event, payload) => this.players.get(id)?.conn.emit(event, payload),
       socketsOf: (clientId) => [...this.players.values()].filter((q) => q.clientId === clientId).map((q) => q.conn.id),
@@ -184,6 +189,16 @@ export class Room {
       wallets: this.arcade.wallets,
       pushWallet: (clientId) => this.arcade.pushWallet(clientId),
     });
+    this.pixelgames = new PixelGames({
+      now: () => this.now(),
+      rng: opts.rng ?? Math.random,
+      emitTo: (id, event, payload) => this.players.get(id)?.conn.emit(event, payload),
+      who: (id) => { const q = this.players.get(id); return q ? { clientId: q.clientId } : undefined; },
+      socketsOf: (clientId) => [...this.players.values()].filter((q) => q.clientId === clientId).map((q) => q.conn.id),
+      wallets: this.arcade.wallets,
+      repo: this.repo,
+      pushWallet: (clientId) => this.arcade.pushWallet(clientId),
+    }, opts.pixelGames);
     this.party = new Party({
       now: () => this.now(),
       rng: opts.rng ?? Math.random,
@@ -374,6 +389,7 @@ export class Room {
     this.arcade.leftFloor(id);
     this.rooftop.leftFloor(id);
     this.boxing.leftFloor(id);
+    this.pixelgames.dropped(id); // (before the player is removed: it asks who this socket belongs to)
     this.party.leftFloor(id);
     this.exchange.leave(id);
     this.players.delete(id);
@@ -410,6 +426,7 @@ export class Room {
   fastTick() {
     this.arcade.tickFast(this.now());
     this.boxing.tick(this.now());
+    this.pixelgames.tick(this.now());
   }
 
   /** Called ~15 times a second: one batched, droppable packet with everybody who moved. */
@@ -1069,6 +1086,17 @@ export class Room {
       case "box:corner": return this.boxing.corner(id, ((d ?? {}) as Record<string, unknown>).side, ((d ?? {}) as Record<string, unknown>).bot);
       case "box:leave": this.boxing.leave(id); return { ok: true };
       default: this.boxing.input(id, ((d ?? {}) as Record<string, unknown>).bits); return { ok: true };
+    }
+  }
+
+  /** Every Pixel Games request (open the app, enter, leave, a button press) comes through here (see server/pixelgames.ts). */
+  pgmEvent(id: string, event: PgmEvent, d: unknown): unknown {
+    switch (event) {
+      case "pgm:open": return this.pixelgames.open(id);
+      case "pgm:close": this.pixelgames.close(id); return { ok: true };
+      case "pgm:join": return this.pixelgames.join(id);
+      case "pgm:leave": return this.pixelgames.leave(id);
+      default: this.pixelgames.act(id, ((d ?? {}) as Record<string, unknown>).a); return { ok: true };
     }
   }
 

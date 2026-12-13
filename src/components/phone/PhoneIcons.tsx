@@ -23,3 +23,8 @@ export const FloorMapIcon = () => <Icon label="floors" bg="#1c3342" rects={[
   [4, 6, 2, 2, "#58e1ff"], [7, 6, 2, 2, "#f2c36b"], [10, 6, 2, 2, "#f2c36b"], [4, 9, 2, 2, "#f2c36b"], [10, 9, 2, 2, "#58e1ff"],
   [7, 10, 2, 4, "#3a2d4d"], [7, 12, 1, 1, "#f2c36b"], [2, 14, 12, 1, "#05030c"], [7, 0, 2, 2, "#d9304a"],
 ]} />;
+/** A neon vault door on a dark violet board. */
+export const PixelGamesIcon = () => <Icon label="pixelgames" bg="#1a0f3a" rects={[
+  [2, 2, 12, 12, "#3a2d6a"], [3, 3, 10, 10, "#120a2a"], [4, 4, 8, 8, "#58e1ff"], [5, 5, 6, 6, "#120a2a"], [7, 4, 2, 8, "#c07aff"], [4, 7, 8, 2, "#c07aff"], [7, 7, 2, 2, "#ffd23f"],
+  [1, 7, 1, 2, "#ff5a8a"], [14, 7, 1, 2, "#ff5a8a"],
+]} />;

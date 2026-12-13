@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server as HttpServer, type Ser
 import { createReadStream } from "node:fs";
 import { Server, type Socket } from "socket.io";
 import type { ClientToServer, JoinPayload, ServerToClient } from "../src/shared/protocol.ts";
-import { ARCADE_EVENTS, EXCHANGE_EVENTS, HOME_EVENTS, ROOM_EVENTS, MART_EVENTS, MOVE_HZ, PARTY_EVENTS, POSTER_EVENTS, PG_EVENTS, PHONE_EVENTS, ROOFTOP_EVENTS, BOX_EVENTS } from "../src/shared/protocol.ts";
+import { ARCADE_EVENTS, EXCHANGE_EVENTS, HOME_EVENTS, ROOM_EVENTS, MART_EVENTS, MOVE_HZ, PARTY_EVENTS, POSTER_EVENTS, PG_EVENTS, PHONE_EVENTS, ROOFTOP_EVENTS, BOX_EVENTS, PGM_EVENTS } from "../src/shared/protocol.ts";
 import { MEDIA_FILE_RE, POSTER_TYPES, mimeOfFile } from "../src/shared/posters.ts";
 import { Room, type Conn, type RoomOptions } from "./room.ts";
 import { Accounts } from "./accounts.ts";
@@ -285,6 +285,12 @@ const json = (req: IncomingMessage, res: ServerResponse, status: number, body: u
       (socket as Socket).on(ev, safe((...args: unknown[]) => {
         const ack = args.at(-1);
         reply(ack, room.phoneEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
+      }));
+    }
+    for (const ev of PGM_EVENTS) { // Pixel Games: the Vault Circuit tournament
+      (socket as Socket).on(ev, safe((...args: unknown[]) => {
+        const ack = args.at(-1);
+        reply(ack, room.pgmEvent(id, ev, typeof args[0] === "function" ? undefined : args[0]));
       }));
     }
     for (const ev of BOX_EVENTS) {

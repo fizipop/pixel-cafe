@@ -187,7 +187,7 @@ test("the gamble really is about 80/20 with a fair dice", () => {
 // ------------------------------------------------------------------------------------------------ in the real room
 function setup(seed = 11) {
   const now = { t: Date.UTC(2026, 10, 24, 15, 0, 0) };
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(seed) });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(seed) });
   const conns = new Map<string, ReturnType<typeof fake>>();
   const add = (id: string) => { const c = fake(id); conns.set(id, c); room.join(c, { clientId: `dev-${id}`, name: id.toUpperCase(), pixels, beans: 500 }); return c; };
   const inBack = (id: string) => { const p = room.players.get(id)!; p.floor = 5; p.state.x = ALLEY.x + 40; p.state.y = ALLEY.y + 40; };

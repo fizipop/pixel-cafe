@@ -20,7 +20,7 @@ function setup(rngValues: number[] = [], seed = 0) {
   const now = { t: Date.UTC(2026, 10, 24, 15, 0, 0) };
   const queue = [...rngValues];
   const fallback = seed ? mulberry32(seed) : () => 0.5;
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng: () => (queue.length ? (queue.shift() as number) : fallback()) });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng: () => (queue.length ? (queue.shift() as number) : fallback()) });
   const add = (id: string, beans = 500) => { assert.equal(room.join(fake(id), { clientId: id, name: id, pixels, beans }).ok, true); };
   const up = (id: string) => {
     const p = room.players.get(id)!;

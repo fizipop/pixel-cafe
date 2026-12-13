@@ -59,7 +59,7 @@ test("economy log: saved to a file, reloaded after a restart, and the file holds
 });
 
 test("wallets: every way beans move is recorded with its source, and the amounts are the real ones", () => {
-  const t = { v: T0 }, w = new Wallets(new MemoryRepository(), () => t.v);
+  const t = { v: T0 }, w = new Wallets(new MemoryRepository(), () => t.v, 50);
   w.ensure("a", "Ann"); // starts with 50
   assert.equal(w.debit("a", 20, "mart.shop"), true);
   assert.equal(w.debit("a", 9999, "mart.shop"), false, "a refused debit records nothing");

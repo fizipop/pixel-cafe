@@ -21,7 +21,7 @@ const MATCH_MS = 60_000, BREAK_MS = 15_000;
 // (wallets start at no more than SEED_MAX beans, whatever the browser claims)
 function setup(repo = new MemoryRepository(), seed = 42) {
   const now = { t: Date.UTC(2026, 10, 25, 18, 0, 0) };
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo, rng: mulberry32(seed), sports: { matchMs: MATCH_MS, breakMs: BREAK_MS, mcRuns: 60, rng: mulberry32(seed * 7 + 1) } });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo, rng: mulberry32(seed), sports: { matchMs: MATCH_MS, breakMs: BREAK_MS, mcRuns: 60, rng: mulberry32(seed * 7 + 1) } });
   const conns = new Map<string, ReturnType<typeof fake>>();
   const add = (id: string, beans = 2000) => { const c = fake(id); conns.set(id, c); assert.equal(room.join(c, { clientId: id, name: id, pixels, beans }).ok, true); };
   const up = (id: string) => {

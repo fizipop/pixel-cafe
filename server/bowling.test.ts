@@ -227,7 +227,7 @@ test("the alley is shared: every lane change and callout is broadcast, a lane fr
 function fake(id: string): Conn & { log: { event: string; payload: any }[] } { const log: { event: string; payload: any }[] = []; return { id, log, emit: (event, payload) => void log.push({ event, payload }), emitVolatile: () => {} }; }
 const pixels = Array.from({ length: 1024 }, (_, i) => (i % 7 === 0 ? "#ff0000" : ""));
 function setup() {
-  const room = new Room({ now: () => Date.UTC(2026, 10, 24, 15, 0, 0), schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(12) });
+  const room = new Room({ startBeans: 50, now: () => Date.UTC(2026, 10, 24, 15, 0, 0), schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(12) });
   const conns = new Map<string, ReturnType<typeof fake>>();
   const add = (id: string) => { const c = fake(id); conns.set(id, c); assert.equal(room.join(c, { clientId: id, name: id.toUpperCase(), pixels, beans: 500 }).ok, true); return c; };
   const up = (id: string) => { const p = room.players.get(id)!; p.state.x = STAIRS[1].spot.x; p.state.y = STAIRS[1].spot.y; assert.equal(room.goFloor(id, { floor: 2 }).ok, true); };

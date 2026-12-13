@@ -27,7 +27,7 @@ const last = (c: { log: Msg[] }, ev: string) => got(c, ev).at(-1)?.payload;
 function setup(rngValues: number[] = [], repo = new MemoryRepository()) {
   const now = { t: Date.UTC(2026, 10, 23, 15, 0, 0) };
   const queue = [...rngValues];
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo, rng: () => (queue.length ? (queue.shift() as number) : 0.5) });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo, rng: () => (queue.length ? (queue.shift() as number) : 0.5) });
   const add = (id: string, name = id, clientId = id, beans?: number) => {
     const c = fake(id);
     const r = room.join(c, { clientId, name, pixels, beans });
@@ -156,14 +156,14 @@ test("wallet: new devices start with beans, drink beans seed it (capped), balanc
   s1.add("a", "A", "dev-a");
   s1.add("b", "B", "dev-b", 300);
   s1.add("c", "C", "dev-c", 99999);
-  assert.equal(s1.beans("dev-a"), START_BEANS);
+  assert.equal(s1.beans("dev-a"), 50, "(this suite builds rooms with startBeans: 50 so it can count exact Beans; the real default is START_BEANS, tested in pixelgames.test.ts)");
   assert.equal(s1.beans("dev-b"), 300);
   assert.equal(s1.beans("dev-c"), 500);
   assert.equal(last(s1.room.players.get("b")!.conn as any, "wallet"), undefined); // balance arrives in the join ack
   s1.room.arcade.wallets.debit("dev-a", 20);
   const s2 = setup([], repo); // a "restart" with the same data
   const c = s2.add("a2", "A", "dev-a", 400);
-  assert.equal(s2.beans("dev-a"), START_BEANS - 20, "the seed only applies to a brand-new wallet");
+  assert.equal(s2.beans("dev-a"), 50 - 20, "the seed only applies to a brand-new wallet");
   void c;
 });
 
@@ -562,7 +562,7 @@ test("arcade scores and wallets survive a restart (JsonFileRepository) and bad d
 test("real sockets: floors scope broadcasts, arcade acks work (with and without a payload), wallet pushes arrive", async () => {
   const { createCafeServer } = await import("./app.ts");
   const { io: connect } = await import("socket.io-client");
-  const srv = createCafeServer();
+  const srv = createCafeServer(); // (the production default: new wallets start at START_BEANS)
   await new Promise<void>((r) => srv.http.listen(0, r));
   const url = `http://localhost:${(srv.http.address() as any).port}`;
   const mk = () => connect(url, { transports: ["websocket"], forceNew: true });
@@ -574,10 +574,10 @@ test("real sockets: floors scope broadcasts, arcade acks work (with and without 
       sock.on(event, h);
     });
   try {
-    const ja = await a.timeout(2000).emitWithAck("join", { clientId: "sa", name: "Alice", pixels, beans: 100 });
+    const ja = await a.timeout(2000).emitWithAck("join", { clientId: "sa", name: "Alice", pixels, beans: 1500 });
     const jb = await b.timeout(2000).emitWithAck("join", { clientId: "sb", name: "Bob", pixels });
     assert.equal(ja.init.floor, 1);
-    assert.equal(ja.init.beans, 100);
+    assert.equal(ja.init.beans, START_BEANS, "a drink-making seed below the starting balance never lowers it");
     assert.equal(jb.init.beans, START_BEANS);
     assert.equal(jb.init.players.length, 1);
 
