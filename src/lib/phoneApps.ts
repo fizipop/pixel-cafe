@@ -2,9 +2,10 @@
 // Plain logic (no React, no network) so it is tested. Nothing here is a second economy: Stonks only decides WHAT to send to the
 // exchange's own order handler, and the server does all the pricing, checking and paying.
 import { FREE_REWARD_CAP, FREE_REWARD_WINDOW_MS, START_BEANS, TOPUP_BEANS, TOPUP_BELOW } from "../shared/arcade.ts";
+import { PG_CHAMPION_PAYOUT, PG_ENTRY_FEE, PG_ROUND_POINTS, PG_TOTAL_POINTS } from "../shared/pixelgames.ts";
 import { FLOORS_BOTTOM_UP, FLOOR_LABEL, type Floor } from "../shared/floors.ts";
 
-export type PhoneApp = "home" | "pixelgram" | "google" | "stonks" | "floors";
+export type PhoneApp = "home" | "pixelgram" | "google" | "stonks" | "floors" | "pixelgames";
 
 // ------------------------------------------------------------------------------------------------ Google
 export type Knowledge = { id: string; title: string; icon: string; tags: string[]; lines: string[] };
@@ -26,6 +27,11 @@ export const KNOWLEDGE: Knowledge[] = [
     "Make a drink at the counter and serve or gift it: up to 20 Beans each, about 60 Beans a minute at most.",
     `A new wallet starts with ${START_BEANS} Beans. Down to under ${TOPUP_BELOW}? A free ${TOPUP_BEANS}-Bean top-up arrives once a day.`,
     "Win games on Floor 2, or trade on Bean Street. Beans are pretend: they can't be bought or cashed out.",
+  ] },
+  { id: "pixelgames", title: "Pixel Games", icon: "🎮", tags: ["pixel games", "games", "tournament", "vault", "circuit", "architect", "champion", "entry", "compete", "multiplayer", "purse"], lines: [
+    `Open Pixel Games on this phone to enter the Vault Circuit: ${PG_ENTRY_FEE} Beans to enter, up to 10 runners, 10 trials.`,
+    `Every round shares ${PG_ROUND_POINTS} points by rank (${PG_TOTAL_POINTS} over the tournament). The Vault Champion wins ${PG_CHAMPION_PAYOUT.toLocaleString("en-US")} Beans.`,
+    "Runners are callsigns only. If the lobby cancels before Round 1, your entry is refunded.",
   ] },
   { id: "floors", title: "Floor directory", icon: "🛗", tags: ["floor", "floors", "elevator", "directory", "where", "map", "lift"], lines: [
     ...FLOORS_BOTTOM_UP.map((f) => `${FLOOR_LABEL[f]}: ${FLOOR_BLURB[f]}`),

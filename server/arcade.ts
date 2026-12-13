@@ -22,6 +22,8 @@ import { Wallets } from "./wallet.ts";
 export type ArcadeHost = {
   now: () => number;
   rng: () => number;
+  /** The balance of a brand-new wallet (default START_BEANS). */
+  startBeans?: number;
   emitTo: (sockId: string, event: string, payload: unknown) => void;
   socketsOf: (clientId: string) => string[];
   who: (sockId: string) => Who | undefined;
@@ -61,7 +63,7 @@ export class Arcade {
   constructor(repo: Repository, host: ArcadeHost) {
     this.repo = repo;
     this.host = host;
-    this.wallets = new Wallets(repo, host.now);
+    this.wallets = new Wallets(repo, host.now, host.startBeans);
     const ctx: EngineCtx = { now: host.now, rng: host.rng, wallets: this.wallets, touch: (id) => this.pushWallet(id), bonus: (venue, profit) => host.happy?.(venue, profit) ?? 0, boost: (id, win, stake) => host.boost?.(id, win, stake) ?? win };
     this.solo = new SoloGames(ctx, repo);
     this.hourly = new HourlyLottery(ctx, repo);

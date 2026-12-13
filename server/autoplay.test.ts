@@ -15,7 +15,7 @@ function fake(id: string): Conn {
 const pixels = Array.from({ length: 1024 }, (_, i) => (i % 7 === 0 ? "#ff0000" : ""));
 
 function setup(seed = 5, beans = 5000) {
-  const room = new Room({ now: () => Date.UTC(2026, 10, 24, 15), schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(seed) });
+  const room = new Room({ startBeans: 50, now: () => Date.UTC(2026, 10, 24, 15), schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(seed) });
   assert.equal(room.join(fake("a"), { clientId: "dev-a", name: "Ann", pixels, beans }).ok, true);
   const p = room.players.get("a")!;
   p.state.x = STAIRS[1].spot.x; p.state.y = STAIRS[1].spot.y;

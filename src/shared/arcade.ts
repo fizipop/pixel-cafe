@@ -9,7 +9,7 @@ export const BEANS_MAX = 1_000_000_000_000;
 export const MIN_BET = 1;
 /** There is no table cap any more: you can bet whatever you have (the server checks you do), up to the wallet ceiling. */
 export const MAX_BET = BEANS_MAX;
-export const START_BEANS = 50; // a brand-new wallet (or the local drink-making balance, whichever is higher, up to SEED_MAX)
+export const START_BEANS = 1000; // a brand-new wallet (or the local drink-making balance, whichever is higher, up to SEED_MAX). Existing wallets are never touched.
 export const SEED_MAX = 500;
 export const TOPUP_BEANS = 50; // daily starter top-up when you are down to the last few beans
 export const TOPUP_BELOW = 5;

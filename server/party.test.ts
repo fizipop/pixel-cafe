@@ -21,7 +21,7 @@ const lastView = (c: { log: Msg[] }): PartyView | null => c.log.filter((m) => m.
 
 function setup(seed = 3) {
   const now = { t: Date.UTC(2026, 10, 24, 15, 0, 0) };
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(seed) });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng: mulberry32(seed) });
   const conns = new Map<string, ReturnType<typeof fake>>();
   const add = (id: string, name = id, beans = 500) => {
     const c = fake(id); conns.set(id, c);

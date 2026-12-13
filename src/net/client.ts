@@ -14,7 +14,8 @@ import { HomeStore } from "./home";
 import type { PosterLatest, PosterTicket, PosterView } from "@/shared/posters";
 import type { PgFeed } from "@/shared/pixelgram";
 import type { BoxAck, FeedAck, HomeAck, HomeEvent, HomeView, PgEvent, PhoneEvent, PosterEvent, RoomEvent, UseAck } from "@/shared/protocol";
-import type { BoxEvent, MartEvent } from "@/shared/protocol";
+import type { BoxEvent, MartEvent, PgmEvent } from "@/shared/protocol";
+import type { PgmView } from "@/shared/pixelgames";
 import type { BoxView } from "@/shared/boxing";
 import type { MartItem } from "@/shared/mart";
 import type { Venue } from "@/shared/flash";
@@ -80,6 +81,8 @@ export class NetClient {
   poker: PokerView | null = null;
   pool: PoolView | null = null;
   fighter: FighterView | null = null;
+  /** Pixel Games (the phone's Vault Circuit tournament): the lobby / round as the server last described it to you. Replaced, never mutated. */
+  pgm: PgmView | null = null;
   /** Floor 8: the boxing ring as the server last described it (who is in it, the live bout). Replaced, never mutated. */
   box: BoxView | null = null;
   /** Listeners for the hits, knockdowns and bell in each ring snapshot (sounds and callouts). */
@@ -197,6 +200,7 @@ export class NetClient {
     socket.on("pl:state", (p: PoolView | null) => { this.pool = p; this.emit(); });
     socket.on("fg:state", (p: FighterView | null) => { this.fighter = p; this.emit(); });
     socket.on("box:state", (p: BoxView) => { this.box = p; this.boxListeners.forEach((fn) => fn(p)); this.emit(); });
+    socket.on("pgm:state", (p: PgmView) => { this.pgm = p; this.emit(); });
     socket.on("pty:state", (p: PartyView | null) => { this.party = p; this.emit(); });
     socket.on("disconnect", () => {
       this.closed = true;
@@ -324,6 +328,12 @@ export class NetClient {
   boxCall<T = object>(event: BoxEvent, payload?: unknown): Promise<Ack<T>> {
     return this.request<T>(event, payload, "The ring didn't answer. Try again.");
   }
+  /** A Pixel Games request (open the app, enter the lobby, leave). Resolves with the server's answer (never throws). */
+  pgmCall<T = object>(event: PgmEvent, payload?: unknown): Promise<Ack<T>> {
+    return this.request<T>(event, payload, "The Vault Circuit didn't answer. Try again.");
+  }
+  /** A button press in a Pixel Games round (fire-and-forget: the server decides what it does). */
+  sendPgmAct(a: string) { if (!this.closed) this.socket.emit("pgm:act", { a }); }
   /** Your held buttons in the ring (fire-and-forget; only sent when they change). */
   sendBoxInput(bits: number) { if (!this.closed) this.socket.emit("box:input", { bits }); }
   onBox(fn: (v: BoxView) => void) { this.boxListeners.add(fn); return () => { this.boxListeners.delete(fn); }; }

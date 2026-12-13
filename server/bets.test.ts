@@ -17,7 +17,7 @@ const sys = (c: { log: Msg[] }) => c.log.filter((m) => m.event === "system").map
 
 function setup(opts: { devCommands?: boolean; repo?: any } = {}) {
   const now = { t: Date.UTC(2026, 10, 24, 15, 0, 0) };
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo: opts.repo ?? new MemoryRepository(), rng: mulberry32(7), devCommands: opts.devCommands });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo: opts.repo ?? new MemoryRepository(), rng: mulberry32(7), devCommands: opts.devCommands });
   const conns = new Map<string, ReturnType<typeof fake>>();
   const add = (id: string, beans = 500) => { const c = fake(id); conns.set(id, c); room.join(c, { clientId: `dev-${id}`, name: id.toUpperCase(), pixels, beans }); return c; };
   const up = (id: string) => { const p = room.players.get(id)!; p.state.x = STAIRS[1].spot.x; p.state.y = STAIRS[1].spot.y; assert.equal(room.goFloor(id, { floor: 2 }).ok, true); };

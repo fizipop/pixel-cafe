@@ -20,7 +20,7 @@ const evs = (c: { log: Msg[] }, ev: string) => c.log.filter((m) => m.event === e
 function setup(seed = 4) {
   const now = { t: Date.UTC(2026, 10, 24, 15, 0, 0) };
   const repo = new MemoryRepository();
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo, rng: mulberry32(seed) });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo, rng: mulberry32(seed) });
   const conns = new Map<string, ReturnType<typeof fake>>();
   const add = (id: string, beans = 1000) => {
     const c = fake(id); conns.set(id, c);

@@ -27,7 +27,7 @@ function setup(rngValues: number[] = [], repo = new MemoryRepository(), seed = 0
   const now = { t: Date.UTC(2026, 10, 24, 15, 0, 0) };
   const queue = [...rngValues];
   const fallback = seed ? mulberry32(seed) : () => 0.5;
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo, rng: () => (queue.length ? (queue.shift() as number) : fallback()) });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo, rng: () => (queue.length ? (queue.shift() as number) : fallback()) });
   const add = (id: string, name = id, clientId = id, beans = 500) => {
     const c = fake(id);
     assert.equal(room.join(c, { clientId, name, pixels, beans }).ok, true);

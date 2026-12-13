@@ -20,6 +20,7 @@ import MartWindow from "./mart/MartWindow";
 import HomeHud, { HomeButtons } from "./home/HomeHud";
 import VialShop from "./vials/VialShop";
 import BoxingHud from "./boxing/BoxingHud";
+import PixelGamesHud from "./pixelgames/PixelGamesHud";
 import { Hallucination, VialBadges, useVials } from "./vials/VialHud";
 import Hotbar from "./mart/Hotbar";
 import Scratch from "./mart/Scratch";
@@ -173,7 +174,8 @@ export default function CafeGame() {
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
   const pgBadge = usePixelgramBadge(net);
-  const anyModal = phoneOpen || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
+  const pgmLive = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => !!(net && !net.closed && net.pgm && net.pgm.you !== null && net.pgm.phase !== "lobby"), () => false); // a Pixel Games tournament has you in it
+  const anyModal = pgmLive || phoneOpen || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);
   useEffect(() => { musicRef.current?.setMuffled(vfx.muffle); sfxRef.current?.setMuffled(vfx.muffle); }, [vfx.muffle]); // the muffled lo-fi world
@@ -707,7 +709,8 @@ export default function CafeGame() {
         />
       )}
       {modal === "jukebox" && <JukeboxMenu world={world} onClose={closeModal} sfx={playSfx} />}
-      {phoneOpen && <PocketPhone net={net && !net.closed ? net : null} floor={floor} snapshot={takeSnapshot} flash={flash} onClose={() => setPhoneOpen(false)} />}
+      {pgmLive && net && !net.closed && <PixelGamesHud net={net} />}
+      {phoneOpen && !pgmLive && <PocketPhone net={net && !net.closed ? net : null} floor={floor} snapshot={takeSnapshot} flash={flash} onClose={() => setPhoneOpen(false)} />}
       <SpyGuide />
       {arriving && selected && <TrainArrival pixels={selected.pixels} onDone={finishArrival} />}
       {modal === "floors" && (

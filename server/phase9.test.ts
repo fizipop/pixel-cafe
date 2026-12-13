@@ -23,7 +23,7 @@ const last = (c: { log: Msg[] }, ev: string) => c.log.filter((m) => m.event === 
 function setup(seed = 1) {
   const now = { t: Date.UTC(2026, 10, 24, 15, 0, 0) };
   const rng = mulberry32(seed);
-  const room = new Room({ now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng });
+  const room = new Room({ startBeans: 50, now: () => now.t, schedule: () => {}, repo: new MemoryRepository(), rng });
   const add = (id: string, name = id, clientId = id, beans = 500) => {
     const c = fake(id);
     assert.equal(room.join(c, { clientId, name, pixels, beans }).ok, true);

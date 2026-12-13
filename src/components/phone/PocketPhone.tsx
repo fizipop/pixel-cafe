@@ -7,7 +7,8 @@ import Pixelgram from "./Pixelgram";
 import GoogleApp from "./GoogleApp";
 import StonksApp from "./StonksApp";
 import FloorMapApp from "./FloorMapApp";
-import { FloorMapIcon, GoogleIcon, StonksIcon } from "./PhoneIcons";
+import PixelGamesApp from "./PixelGamesApp";
+import { FloorMapIcon, GoogleIcon, PixelGamesIcon, StonksIcon } from "./PhoneIcons";
 
 const SEEN_KEY = "pixelcafe.pg.lastOpen.v1";
 const noopSub = () => () => {};
@@ -25,7 +26,7 @@ const markOpened = (net: NetClient | null) => {
 };
 
 /**
- * The handheld Pocket Phone: a home screen with a clock and four apps (Pixelgram, Google, Stonks, Floor Map). It sits at the right on wide screens and fills the width
+ * The handheld Pocket Phone: a home screen with a clock and five apps (Pixelgram, Google, Stonks, Floor Map, Pixel Games). It sits at the right on wide screens and fills the width
  * of a phone-sized window, below the audio bar at the top. P, Esc or the Home / Close buttons work it (the game wires the P key).
  */
 export default function PocketPhone({ net, floor, snapshot, flash, onClose }: { net: NetClient | null; floor: number; snapshot: () => Promise<HTMLCanvasElement | null>; flash: (t: string) => void; onClose: () => void }) {
@@ -73,12 +74,14 @@ export default function PocketPhone({ net, floor, snapshot, flash, onClose }: { 
               <button className="flex flex-col items-center gap-1" onClick={() => setApp("google")} aria-label="Google" data-testid="app-google"><GoogleIcon /><span className="text-sm">Google</span></button>
               <button className="flex flex-col items-center gap-1" onClick={() => setApp("stonks")} aria-label="Stonks" data-testid="app-stonks"><StonksIcon /><span className="text-sm">Stonks</span></button>
               <button className="flex flex-col items-center gap-1" onClick={() => setApp("floors")} aria-label="Floor Map" data-testid="app-floors"><FloorMapIcon /><span className="text-sm">Floor Map</span></button>
+              <button className="flex flex-col items-center gap-1" onClick={() => setApp("pixelgames")} aria-label="Pixel Games" data-testid="app-pixelgames"><PixelGamesIcon /><span className="text-sm">Games</span></button>
             </div>
             <p className="mt-auto text-center text-sm text-latte">Press P to put the phone away.</p>
           </div>
         ) : app === "pixelgram" ? <Pixelgram net={net} snapshot={snapshot} flash={flash} registerBack={registerBack} />
           : app === "google" ? <GoogleApp />
           : app === "stonks" ? <StonksApp net={net} floor={floor} flash={flash} onWarp={() => void warp()} />
+          : app === "pixelgames" ? <PixelGamesApp net={net} flash={flash} />
           : <FloorMapApp net={net} flash={flash} onWarped={onClose} />}
       </div>
       <div className="flex items-center justify-around bg-[#05030c] py-1">
