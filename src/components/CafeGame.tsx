@@ -21,6 +21,7 @@ import HomeHud, { HomeButtons } from "./home/HomeHud";
 import VialShop from "./vials/VialShop";
 import BoxingHud from "./boxing/BoxingHud";
 import PixelGamesHud from "./pixelgames/PixelGamesHud";
+import { pgmOverlayActive } from "@/shared/pixelgames";
 import { Hallucination, VialBadges, useVials } from "./vials/VialHud";
 import Hotbar from "./mart/Hotbar";
 import Scratch from "./mart/Scratch";
@@ -174,7 +175,7 @@ export default function CafeGame() {
   const netBeans = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.shownBeans : -1), () => -1);
   const topup = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => (net && !net.closed ? net.topupNote : null), () => null);
   const pgBadge = usePixelgramBadge(net);
-  const pgmLive = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => !!(net && !net.closed && net.pgm && net.pgm.you !== null && net.pgm.phase !== "lobby"), () => false); // a Pixel Games tournament has you in it
+  const pgmLive = useSyncExternalStore(net ? net.subscribe : noopSubscribe, () => !!(net && !net.closed && pgmOverlayActive(net.pgm)), () => false); // a Pixel Games tournament has you in it
   const anyModal = pgmLive || phoneOpen || modal !== null || arcade !== null || rooftop !== null || party !== null || mart !== null || scratch !== null || vialShop || boxSide !== null || exchange || trader !== null || tipster || gazette !== false;
   const live: LiveStore | null = net && !net.closed ? net.live : local?.live ?? null;
   const vfx = useVials(live);

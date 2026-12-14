@@ -1096,6 +1096,8 @@ export class Room {
       case "pgm:close": this.pixelgames.close(id); return { ok: true };
       case "pgm:join": return this.pixelgames.join(id);
       case "pgm:leave": return this.pixelgames.leave(id);
+      case "pgm:skip": return this.pixelgames.skip(id);
+      case "pgm:return": return this.pixelgames.returnToLobby(id);
       default: this.pixelgames.act(id, ((d ?? {}) as Record<string, unknown>).a); return { ok: true };
     }
   }
